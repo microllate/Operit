@@ -3044,9 +3044,12 @@ class ChatViewModel(private val context: Context) : ViewModel() {
                     return@launch
                 }
 
-                val segments = if (ttsProfile.serviceType == VoiceServiceFactory.VoiceServiceType.HTTP_TTS &&
-                    ttsProfile.httpConfig.readWholeMessage
-                ) {
+                val readWholeMessage = when (ttsProfile.serviceType) {
+                    VoiceServiceFactory.VoiceServiceType.EDGE_TTS -> true
+                    VoiceServiceFactory.VoiceServiceType.HTTP_TTS -> ttsProfile.httpConfig.readWholeMessage
+                    else -> false
+                }
+                val segments = if (readWholeMessage) {
                     listOf(cleanMessage)
                 } else {
                     TtsSegmenter.split(cleanMessage)

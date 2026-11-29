@@ -5,6 +5,8 @@ import com.ai.assistance.operit.util.AppLogger
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import com.ai.assistance.operit.R
+import com.ai.assistance.operit.api.voice.VoiceServiceFactory
+import com.ai.assistance.operit.data.preferences.SpeechServiceProfilesPreferences
 import com.ai.assistance.operit.api.chat.EnhancedAIService
 import com.ai.assistance.operit.core.chat.AIMessageManager
 import com.ai.assistance.operit.core.chat.logMessageTiming
@@ -1059,6 +1061,16 @@ class MessageProcessingDelegate(
 
                 val waifuPreferences = WaifuPreferences.getInstance(context)
                 isWaifuModeEnabled = hiddenSummaryResult == null && waifuPreferences.enableWaifuModeFlow.first()
+                val streamAutoRead = if (hiddenSummaryResult == null && !isWaifuModeEnabled) {
+                    val profile = SpeechServiceProfilesPreferences(context).getCurrentTtsProfile()
+                    when (profile.serviceType) {
+                        VoiceServiceFactory.VoiceServiceType.EDGE_TTS -> false
+                        VoiceServiceFactory.VoiceServiceType.HTTP_TTS -> !profile.httpConfig.readWholeMessage
+                        else -> true
+                    }
+                } else {
+                    false
+                }
                 val waifuCharDelay = waifuPreferences.waifuCharDelayFlow.first()
                 val waifuRemovePunctuation =
                     if (isWaifuModeEnabled) {
@@ -1232,7 +1244,7 @@ class MessageProcessingDelegate(
                             val autoReadBuffer = StringBuilder()
                             var isFirstAutoReadSegment = true
                             val autoReadStream =
-                                if (!isWaifuModeEnabled && hiddenSummaryResult == null) {
+                                if (streamAutoRead) {
                                     WaifuMessageProcessor.streamTtsText(sharedCharStream)
                                 } else {
                                     null
@@ -1392,7 +1404,7 @@ class MessageProcessingDelegate(
                             autoReadJob?.join()
                             waifuSegmentsJob?.join()
 
-                            if (hiddenSummaryResult == null && getIsAutoReadEnabled() && !isWaifuModeEnabled) {
+                            if (streamAutoRead && getIsAutoReadEnabled()) {
                                 val remaining = autoReadBuffer.toString()
                                 autoReadBuffer.clear()
                                 AppLogger.d(
@@ -1532,7 +1544,7 @@ class MessageProcessingDelegate(
                             activeChatId = activeChatId,
                             aiMessageProvider = { aiMessage },
                             isWaifuModeEnabled = isWaifuModeEnabled,
-                            skipFinalAutoRead = didStreamAutoRead && !isWaifuModeEnabled,
+                            skipFinalAutoRead = hiddenSummaryResult != null || (didStreamAutoRead && !isWaifuModeEnabled),
                             syncWaifuMessageMetrics = { sourceMessage ->
                                 syncWaifuMessageMetricsHandler?.invoke(sourceMessage)
                             },

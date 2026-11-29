@@ -71,10 +71,12 @@ import com.ai.assistance.operit.R
 import com.ai.assistance.operit.api.speech.SpeechServiceFactory
 import com.ai.assistance.operit.api.voice.HttpTtsResponsePipelineStep
 import androidx.compose.material3.Switch
+import com.ai.assistance.operit.api.voice.EdgeVoiceProvider
 import com.ai.assistance.operit.api.voice.VoiceServiceFactory
 import com.ai.assistance.operit.data.preferences.SpeechServiceProfilesPreferences
 import com.ai.assistance.operit.data.preferences.SpeechServicesPreferences
 import com.ai.assistance.operit.util.AppLogger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -149,6 +151,7 @@ fun SpeechServicesSettingsScreen(
 
     var ttsServiceTypeInput by remember(ttsServiceType) { mutableStateOf(ttsServiceType) }
     var ttsUrlTemplateInput by remember(httpConfig) { mutableStateOf(httpConfig.urlTemplate) }
+    var edgeEndpointInput by remember(httpConfig.edgeEndpoint) { mutableStateOf(httpConfig.edgeEndpoint) }
     var ttsReadWholeMessageInput by remember(httpConfig) { mutableStateOf(httpConfig.readWholeMessage) }
     var ttsApiKeyInput by remember(httpConfig) { mutableStateOf(httpConfig.apiKey) }
     var ttsHeadersInput by remember(httpConfig) { mutableStateOf(Json.encodeToString(httpConfig.headers)) }
@@ -200,6 +203,7 @@ fun SpeechServicesSettingsScreen(
         ttsServiceTypeInput != ttsServiceType ||
             ttsUrlTemplateInput != httpConfig.urlTemplate ||
             ttsReadWholeMessageInput != httpConfig.readWholeMessage ||
+            edgeEndpointInput.trim() != httpConfig.edgeEndpoint ||
             ttsApiKeyInput != httpConfig.apiKey ||
             ttsHeadersInput != Json.encodeToString(httpConfig.headers) ||
             ttsHttpMethodInput != httpConfig.httpMethod ||
@@ -224,6 +228,7 @@ fun SpeechServicesSettingsScreen(
         ttsServiceTypeInput,
         ttsUrlTemplateInput,
         ttsReadWholeMessageInput,
+        edgeEndpointInput,
         ttsApiKeyInput,
         ttsHeadersInput,
         ttsHttpMethodInput,
@@ -307,6 +312,7 @@ fun SpeechServicesSettingsScreen(
             voiceId = ttsVoiceIdInput,
             modelName = ttsModelNameInput,
             readWholeMessage = ttsReadWholeMessageInput,
+            edgeEndpoint = edgeEndpointInput.trim(),
             responsePipeline = responsePipeline
         )
 
@@ -497,6 +503,7 @@ fun SpeechServicesSettingsScreen(
                                     VoiceServiceFactory.VoiceServiceType.DOUBAO_TTS -> stringResource(R.string.speech_services_tts_type_doubao)
                                     VoiceServiceFactory.VoiceServiceType.OPENAI_TTS -> stringResource(R.string.speech_services_tts_type_openai)
                                     VoiceServiceFactory.VoiceServiceType.VITS_TTS -> stringResource(R.string.speech_services_tts_type_vits)
+                                    VoiceServiceFactory.VoiceServiceType.EDGE_TTS -> stringResource(R.string.speech_services_tts_type_edge)
                                 },
                                 onValueChange = {},
                                 readOnly = true,
@@ -524,6 +531,7 @@ fun SpeechServicesSettingsScreen(
                                                     VoiceServiceFactory.VoiceServiceType.DOUBAO_TTS -> stringResource(R.string.speech_services_tts_type_doubao)
                                                     VoiceServiceFactory.VoiceServiceType.OPENAI_TTS -> stringResource(R.string.speech_services_tts_type_openai)
                                                     VoiceServiceFactory.VoiceServiceType.VITS_TTS -> stringResource(R.string.speech_services_tts_type_vits)
+                                                    VoiceServiceFactory.VoiceServiceType.EDGE_TTS -> stringResource(R.string.speech_services_tts_type_edge)
                                                 },
                                                 fontWeight = if (ttsServiceTypeInput == type) FontWeight.Medium else FontWeight.Normal
                                             ) 
@@ -1020,6 +1028,59 @@ fun SpeechServicesSettingsScreen(
                                         modifier = Modifier.padding(top = 4.dp)
                                     )
                                 }
+                                    }
+                                }
+                            }
+                        }
+
+                        AnimatedVisibility(visible = ttsServiceTypeInput == VoiceServiceFactory.VoiceServiceType.EDGE_TTS) {
+                            Column(modifier = Modifier.padding(top = 16.dp)) {
+                                OutlinedTextField(
+                                    value = edgeEndpointInput,
+                                    onValueChange = { edgeEndpointInput = it },
+                                    label = { Text(stringResource(R.string.speech_services_edge_endpoint)) },
+                                    placeholder = { Text(EdgeVoiceProvider.DEFAULT_ENDPOINT) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true,
+                                    supportingText = { Text(stringResource(R.string.speech_services_edge_endpoint_hint)) }
+                                )
+                                var previewing by remember { mutableStateOf(false) }
+                                Row {
+                                    TextButton(onClick = { edgeEndpointInput = EdgeVoiceProvider.DEFAULT_ENDPOINT }) {
+                                        Text(stringResource(R.string.speech_services_edge_reset_endpoint))
+                                    }
+                                    TextButton(
+                                        enabled = !previewing,
+                                        onClick = {
+                                            previewing = true
+                                            scope.launch {
+                                                val provider = EdgeVoiceProvider(
+                                                    context.applicationContext,
+                                                    edgeEndpointInput.trim(),
+                                                    ttsSpeechRateInput,
+                                                    ttsPitchInput
+                                                )
+                                                try {
+                                                    check(provider.initialize()) {
+                                                        context.getString(R.string.speech_services_edge_endpoint_hint)
+                                                    }
+                                                    check(provider.speak(context.getString(R.string.speech_services_edge_preview_text))) {
+                                                        context.getString(R.string.chat_speak_failed)
+                                                    }
+                                                } catch (e: CancellationException) {
+                                                    throw e
+                                                } catch (e: Exception) {
+                                                    snackbarHostState.showSnackbar(
+                                                        context.getString(R.string.chat_speak_message_failed, e.message.orEmpty())
+                                                    )
+                                                } finally {
+                                                    provider.shutdown()
+                                                    previewing = false
+                                                }
+                                            }
+                                        }
+                                    ) {
+                                        Text(stringResource(R.string.speech_services_edge_preview))
                                     }
                                 }
                             }

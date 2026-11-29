@@ -8513,4 +8513,10 @@
     <string name="token_stats_cost_total">总费用</string>
     <string name="token_stats_cost_no_breakdown">暂无可拆分的费用数据</string>
     <string name="speech_services_http_read_whole_message">整段朗读聊天消息</string>
+    <string name="speech_services_tts_type_edge">微软晓晓（在线）</string>
+    <string name="speech_services_edge_endpoint">WebSocket 服务地址</string>
+    <string name="speech_services_edge_endpoint_hint">朗读文字会发送到该地址。仅支持 wss://。</string>
+    <string name="speech_services_edge_reset_endpoint">恢复微软默认地址</string>
+    <string name="speech_services_edge_preview">试听</string>
+    <string name="speech_services_edge_preview_text">你好，我是晓晓。很高兴为你朗读。</string>
 </resources>

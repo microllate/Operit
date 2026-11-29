@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.ai.assistance.operit.api.speech.SpeechServiceFactory
 import com.ai.assistance.operit.api.voice.HttpTtsResponsePipelineStep
+import com.ai.assistance.operit.api.voice.EdgeVoiceProvider
 import com.ai.assistance.operit.api.voice.VoiceServiceFactory
 
 import kotlinx.coroutines.flow.Flow
@@ -44,7 +45,8 @@ class SpeechServicesPreferences(private val context: Context) {
         val voiceId: String = "", // 特定于TTS提供商的音色ID
         val modelName: String = "", // TTS模型名称（用于SiliconFlow等）
         val responsePipeline: List<HttpTtsResponsePipelineStep> = emptyList(),
-        val readWholeMessage: Boolean = false
+        val readWholeMessage: Boolean = false,
+        val edgeEndpoint: String = EdgeVoiceProvider.DEFAULT_ENDPOINT
     )
 
     @Serializable
