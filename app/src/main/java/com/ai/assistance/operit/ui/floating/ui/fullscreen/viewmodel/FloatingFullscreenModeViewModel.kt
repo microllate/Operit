@@ -186,7 +186,7 @@ class FloatingFullscreenModeViewModel(
                         isVoiceCapturePausedForAi = false
                         lastVoiceActivityAtMs = System.currentTimeMillis()
                         if (!speechManager.isRecording && !speechManager.isProcessingSpeech) {
-                            startVoiceCapture()
+                            startVoiceCapture(microphoneHandedOff = true)
                         }
                         return@launch
                     }

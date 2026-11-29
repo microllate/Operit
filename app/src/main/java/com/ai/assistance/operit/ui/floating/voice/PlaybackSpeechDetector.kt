@@ -24,6 +24,7 @@ internal class PlaybackSpeechDetector(private val context: Context) {
         const val SAMPLE_RATE = 16_000
         const val FRAME_SAMPLES = 512
         const val REQUIRED_FRAMES = 7
+        const val PREROLL_FRAMES = 8
         const val MIN_MEAN_AMPLITUDE = 320
     }
 
@@ -57,7 +58,7 @@ internal class PlaybackSpeechDetector(private val context: Context) {
                 capture.startRecording()
                 if (capture.recordingState != AudioRecord.RECORDSTATE_RECORDING) return@withContext null
                 val frame = ShortArray(FRAME_SAMPLES)
-                val onset = ShortArray(FRAME_SAMPLES * REQUIRED_FRAMES)
+                val recentFrames = ArrayDeque<ShortArray>(PREROLL_FRAMES + REQUIRED_FRAMES)
                 var filled = 0
                 var speechFrames = 0
                 // Let the platform echo canceller settle before enabling interruption.
@@ -72,12 +73,19 @@ internal class PlaybackSpeechDetector(private val context: Context) {
                     }
                     filled = 0
                     if (SystemClock.elapsedRealtime() < enableAt) continue
+                    if (recentFrames.size == PREROLL_FRAMES + REQUIRED_FRAMES) recentFrames.removeFirst()
+                    recentFrames.addLast(frame.copyOf())
                     val voiced = vad.isSpeech(frame)
                     val mean = frame.sumOf { abs(it.toInt()) } / FRAME_SAMPLES
                     if (voiced && mean >= MIN_MEAN_AMPLITUDE) {
-                        frame.copyInto(onset, speechFrames * FRAME_SAMPLES)
                         speechFrames++
-                        if (speechFrames == REQUIRED_FRAMES) return@withContext onset
+                        if (speechFrames == REQUIRED_FRAMES) {
+                            val onset = ShortArray(recentFrames.size * FRAME_SAMPLES)
+                            recentFrames.forEachIndexed { index, samples ->
+                                samples.copyInto(onset, index * FRAME_SAMPLES)
+                            }
+                            return@withContext onset
+                        }
                     } else {
                         speechFrames = 0
                     }

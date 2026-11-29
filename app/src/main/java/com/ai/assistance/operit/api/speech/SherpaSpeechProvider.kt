@@ -238,22 +238,6 @@ class SherpaSpeechProvider(private val context: Context) : SpeechService {
             _recognitionResult.value = SpeechService.RecognitionResult(text = "", isFinal = false, confidence = 0f)
             recognizer?.reset(false) // 使用SherpaNcnn中的reset方法，参数为false不重新创建识别器
 
-            val pendingPcm = SpeechPrerollStore.consumePending()
-            if (pendingPcm != null && pendingPcm.isNotEmpty()) {
-                try {
-                    recognizer?.let { recognizerInstance ->
-                        val samples = FloatArray(pendingPcm.size) { i -> pendingPcm[i] / 32768.0f }
-                        recognizerInstance.acceptSamples(samples)
-                        while (recognizerInstance.isReady()) {
-                            recognizerInstance.decode()
-                        }
-                    }
-                    AppLogger.d(TAG, "Applied preroll: samples=${pendingPcm.size}")
-                } catch (e: Exception) {
-                    AppLogger.w(TAG, "Failed to apply preroll", e)
-                }
-            }
-
             val sampleRateInHz = 16000
             val channelConfig = AudioFormat.CHANNEL_IN_MONO
             val audioFormat = AudioFormat.ENCODING_PCM_16BIT
@@ -291,6 +275,7 @@ class SherpaSpeechProvider(private val context: Context) : SpeechService {
                 _recognitionError.value = SpeechService.RecognitionError(-4, e.message ?: "AudioRecord start failed")
                 return@withLock false
             }
+            val pendingPcm = SpeechPrerollStore.consumePending()
             _recognitionState.value = SpeechService.RecognitionState.RECOGNIZING
             // 重置音量
             currentVolume = 0f
@@ -317,7 +302,25 @@ class SherpaSpeechProvider(private val context: Context) : SpeechService {
                         val vadFrameSize = 512
                         val vadFrame = ShortArray(vadFrameSize)
                         var vadFramePos = 0
+                        val vadPreroll = ArrayDeque<ShortArray>(8)
                         var vadSpeechActive = false
+
+                        if (pendingPcm != null && pendingPcm.isNotEmpty()) {
+                            recognizer?.let { engine ->
+                                engine.acceptSamples(FloatArray(pendingPcm.size) { pendingPcm[it] / 32768.0f })
+                                while (engine.isReady()) engine.decode()
+                                // The handoff may contain the entire utterance. Let silence finalize it.
+                                if (vadInstance != null) {
+                                    var offset = 0
+                                    while (offset + vadFrameSize <= pendingPcm.size) {
+                                        pendingPcm.copyInto(vadFrame, 0, offset, offset + vadFrameSize)
+                                        vadInstance.isSpeech(vadFrame)
+                                        offset += vadFrameSize
+                                    }
+                                    vadSpeechActive = true
+                                }
+                            }
+                        }
 
                         while (isActive &&
                                 _recognitionState.value == SpeechService.RecognitionState.RECOGNIZING) {
@@ -375,6 +378,17 @@ class SherpaSpeechProvider(private val context: Context) : SpeechService {
                                             val isSpeech = vadInstance.isSpeech(vadFrame)
 
                                             if (isSpeech) {
+                                                if (!vadSpeechActive && vadPreroll.isNotEmpty()) {
+                                                    val samples = FloatArray(vadPreroll.size * vadFrameSize)
+                                                    vadPreroll.forEachIndexed { frameIndex, frame ->
+                                                        for (sampleIndex in frame.indices) {
+                                                            samples[frameIndex * vadFrameSize + sampleIndex] =
+                                                                frame[sampleIndex] / 32768.0f
+                                                        }
+                                                    }
+                                                    recognizerInstance.acceptSamples(samples)
+                                                    vadPreroll.clear()
+                                                }
                                                 vadSpeechActive = true
 
                                                 val frameSamples = FloatArray(vadFrameSize) { i -> vadFrame[i] / 32768.0f }
@@ -410,6 +424,10 @@ class SherpaSpeechProvider(private val context: Context) : SpeechService {
                                                     _recognitionState.value = SpeechService.RecognitionState.IDLE
                                                     return@launch
                                                 }
+                                            } else {
+                                                // Keep the last 256 ms, including quiet initial consonants.
+                                                if (vadPreroll.size == 8) vadPreroll.removeFirst()
+                                                vadPreroll.addLast(vadFrame.copyOf())
                                             }
 
                                             vadFramePos = 0

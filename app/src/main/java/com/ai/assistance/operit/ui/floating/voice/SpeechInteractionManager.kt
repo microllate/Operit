@@ -144,7 +144,6 @@ class SpeechInteractionManager(
         accumulatedText = ""
         latestPartialText = ""
         wakePhraseSnapshot = SpeechPrerollStore.consumePendingWakePhrase()
-        onStateChange(context.getString(R.string.floating_listening))
 
         val previousStop = stopListeningJob
         startListeningJob = coroutineScope.launch {
@@ -181,7 +180,9 @@ class SpeechInteractionManager(
                     attempt++
                 }
 
-                if (!ok) {
+                if (ok) {
+                    onStateChange(context.getString(R.string.floating_listening))
+                } else {
                     isRecording = false
                     isProcessingSpeech = false
                     onStateChange(context.getString(R.string.floating_hold_microphone))
