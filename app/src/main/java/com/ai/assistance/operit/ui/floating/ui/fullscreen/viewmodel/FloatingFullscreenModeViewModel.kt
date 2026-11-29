@@ -2,8 +2,15 @@ package com.ai.assistance.operit.ui.floating.ui.fullscreen.viewmodel
 
 import android.content.Context
 import android.os.SystemClock
+import android.media.AudioManager
+import android.media.audiofx.AcousticEchoCanceler
 import androidx.compose.runtime.*
 import com.ai.assistance.operit.R
+import com.ai.assistance.operit.api.speech.SherpaSpeechProvider
+import com.ai.assistance.operit.api.speech.SpeechPrerollStore
+import com.ai.assistance.operit.api.voice.EdgeVoiceProvider
+import com.ai.assistance.operit.api.voice.HttpVoiceProvider
+import com.ai.assistance.operit.ui.floating.voice.PlaybackSpeechDetector
 import com.ai.assistance.operit.core.avatar.common.state.AvatarEmotion
 import com.ai.assistance.operit.data.model.ChatMessage
 import com.ai.assistance.operit.data.model.InputProcessingState
@@ -80,6 +87,9 @@ class FloatingFullscreenModeViewModel(
     private var resumeVoiceCaptureJob: Job? = null
     private var shouldResumeVoiceCaptureAfterAiTurn: Boolean = false
     private var playbackObservationJob: Job? = null
+    private val audioManager by lazy { context.getSystemService(AudioManager::class.java) }
+    private val playbackSpeechDetector by lazy { PlaybackSpeechDetector(context.applicationContext) }
+    private var ownsCommunicationMode = false
     private var waveModeAutoTimeoutEnabled: Boolean = false
     var isVoiceCapturePausedForAi by mutableStateOf(false)
     private var voiceAvatarSequence: Long = 0L
@@ -329,18 +339,18 @@ class FloatingFullscreenModeViewModel(
 
     // ===== 语音交互 =====
 
-    fun startVoiceCapture() {
+    fun startVoiceCapture(microphoneHandedOff: Boolean = false) {
         if (isVoiceCaptureBlocked()) return
         // 如果AI正在生成，尝试取消
         val lastMessage = floatContext.messages.lastOrNull()
         val isAiWorking = lastMessage?.sender == "think" || 
                           (lastMessage?.sender == "ai" && lastMessage.contentStream != null)
         
-        if (isAiWorking) {
+        if (isAiWorking && !microphoneHandedOff) {
             floatContext.onCancelMessage?.invoke()
         }
         
-        speechManager.startListening { errorMsg ->
+        speechManager.startListening(microphoneHandedOff) { errorMsg ->
             aiMessage = errorMsg
         }
     }
@@ -357,6 +367,7 @@ class FloatingFullscreenModeViewModel(
         wakeEnterJob = coroutineScope.launch {
             // 语音态 UI 先切换出来（唤醒场景更符合预期）
             isWaveActive = true
+            enterCommunicationMode()
             waveModeAutoTimeoutEnabled = enableAutoTimeout
             inactivityJob?.cancel()
             inactivityJob = null
@@ -370,6 +381,7 @@ class FloatingFullscreenModeViewModel(
             } else {
                 if (!speechManager.isRecording) {
                     isWaveActive = false
+                    leaveCommunicationMode()
                     showBottomControls = true
                 }
             }
@@ -384,10 +396,60 @@ class FloatingFullscreenModeViewModel(
         stopVoiceCapture(true)
         coroutineScope.launch { speechManager.voiceService.stop() }
         isWaveActive = false
+        leaveCommunicationMode()
         showBottomControls = true
         inactivityJob?.cancel()
         inactivityJob = null
         resetVoiceAvatarToIdle()
+    }
+
+    private fun enterCommunicationMode() {
+        val manager = audioManager ?: return
+        if (ownsCommunicationMode || manager.mode != AudioManager.MODE_NORMAL ||
+            speechManager.speechService !is SherpaSpeechProvider
+        ) return
+        val provider = speechManager.voiceService
+        if (provider !is EdgeVoiceProvider && provider !is HttpVoiceProvider) return
+        try {
+            if (!AcousticEchoCanceler.isAvailable()) return
+            manager.mode = AudioManager.MODE_IN_COMMUNICATION
+            ownsCommunicationMode = manager.mode == AudioManager.MODE_IN_COMMUNICATION
+        } catch (e: Exception) {
+            AppLogger.w(TAG, "Unable to enter communication audio mode", e)
+        }
+    }
+
+    private fun leaveCommunicationMode() {
+        if (!ownsCommunicationMode) return
+        ownsCommunicationMode = false
+        val manager = audioManager ?: return
+        try {
+            if (manager.mode == AudioManager.MODE_IN_COMMUNICATION) {
+                manager.mode = AudioManager.MODE_NORMAL
+            }
+        } catch (e: Exception) {
+            AppLogger.w(TAG, "Unable to restore audio mode", e)
+        }
+    }
+
+    private suspend fun detectPlaybackInterruption() {
+        if (!isWaveActive || !ownsCommunicationMode || wakeEnterJob?.isActive == true) return
+        speechManager.awaitCaptureStopped()
+        if (!speechManager.voiceService.isSpeaking || speechManager.isRecording) return
+        val speech = playbackSpeechDetector.awaitSpeech() ?: return
+        // Stop playback outside collectLatest so its speaking=false emission cannot cancel the handoff.
+        coroutineScope.launch {
+            if (!isWaveActive || !speechManager.voiceService.isSpeaking) return@launch
+            aiStreamJob?.cancel()
+            ttsSpeakJob?.cancel()
+            ttsSpeakJob = null
+            if (isAiBusy()) floatContext.onCancelMessage?.invoke()
+            speechManager.voiceService.stop()
+            if (!isWaveActive || speechManager.isRecording || speechManager.voiceService.isSpeaking) return@launch
+            cancelPendingVoiceCaptureResume()
+            SpeechPrerollStore.queueInterruptionAudio(speech)
+            startVoiceCapture(microphoneHandedOff = true)
+        }
     }
 
     private suspend fun playWakeGreetingIfNeeded(wakeLaunched: Boolean) {
@@ -459,6 +521,7 @@ class FloatingFullscreenModeViewModel(
                      prepareVoiceCaptureForAiTurn()
                      awaitAiTurnAndResumeVoiceCapture()
                  }
+                 if (speaking) detectPlaybackInterruption()
              }
          }
          cancelPendingVoiceCaptureResume()
@@ -495,6 +558,7 @@ class FloatingFullscreenModeViewModel(
         speechManager.cleanup()
         playbackObservationJob?.cancel()
         playbackObservationJob = null
+        leaveCommunicationMode()
         ttsSpeakJob?.cancel()
         ttsSpeakJob = null
         cancelPendingVoiceCaptureResume()

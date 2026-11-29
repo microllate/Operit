@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.ai.assistance.operit.api.chat.AIForegroundService
+import com.ai.assistance.operit.api.speech.SherpaSpeechProvider
 import com.ai.assistance.operit.api.speech.SpeechPrerollStore
 import com.ai.assistance.operit.api.speech.WakePhraseSnapshot
 import com.ai.assistance.operit.api.speech.SpeechServiceFactory
@@ -121,7 +122,14 @@ class SpeechInteractionManager(
 
     // ===== 语音识别流程 =====
 
-    fun startListening(onStartFailure: ((String) -> Unit)? = null) {
+    suspend fun awaitCaptureStopped() {
+        stopListeningJob?.join()
+    }
+
+    fun startListening(
+        microphoneHandedOff: Boolean = false,
+        onStartFailure: ((String) -> Unit)? = null
+    ) {
         if (!hasFocus) {
             onStartFailure?.invoke(context.getString(R.string.floating_cannot_get_focus))
             return
@@ -157,7 +165,7 @@ class SpeechInteractionManager(
                 }
 
                 // Give AIForegroundService a moment to stop wake listening and release microphone
-                delay(180)
+                if (!microphoneHandedOff) delay(180)
 
                 var ok = false
                 var attempt = 0
@@ -239,7 +247,8 @@ class SpeechInteractionManager(
                 if (autoSendSilence) {
                     silenceTimeoutJob?.cancel()
                     silenceTimeoutJob = coroutineScope.launch {
-                        delay(2000)
+                        val silenceMs = if (speechService is SherpaSpeechProvider && isFinal) 650L else 2000L
+                        delay(silenceMs)
                         AppLogger.d(TAG, "Silence timeout, sending...")
                         finalizeSpeechInput()
                     }

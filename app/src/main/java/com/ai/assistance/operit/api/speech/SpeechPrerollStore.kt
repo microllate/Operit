@@ -96,6 +96,14 @@ object SpeechPrerollStore {
         }
     }
 
+    internal fun queueInterruptionAudio(pcm: ShortArray) {
+        synchronized(lock) {
+            pending = pcm
+            pendingCapturedAtMs = System.currentTimeMillis()
+            pendingArmed = true
+        }
+    }
+
     fun armPending() {
         synchronized(lock) {
             pendingArmed = pending != null

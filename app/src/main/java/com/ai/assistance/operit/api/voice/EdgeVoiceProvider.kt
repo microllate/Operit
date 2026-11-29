@@ -1,6 +1,8 @@
 package com.ai.assistance.operit.api.voice
 
 import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioManager
 import android.text.TextUtils
 import com.ai.assistance.operit.util.AppLogger
 import java.io.File
@@ -42,9 +44,16 @@ internal class EdgeVoiceProvider(
     private val url = endpoint.takeIf { it.startsWith("wss://") }
         ?.replaceFirst("wss://", "https://")?.toHttpUrlOrNull()
         ?.takeIf { it.username.isEmpty() && it.password.isEmpty() && it.fragment == null }
-    private val playback = QueuedTtsPlayback(TAG, ::prepareAudio)
+    private val playback = QueuedTtsPlayback(TAG, ::audioUsage, ::prepareAudio)
 
     override val isInitialized get() = url != null
+    private fun audioUsage(): Int =
+        if (context.getSystemService(AudioManager::class.java)?.mode == AudioManager.MODE_IN_COMMUNICATION) {
+            AudioAttributes.USAGE_VOICE_COMMUNICATION
+        } else {
+            AudioAttributes.USAGE_MEDIA
+        }
+
     override val isSpeaking get() = playback.isSpeaking
     override val speakingStateFlow get() = playback.speakingStateFlow
 
