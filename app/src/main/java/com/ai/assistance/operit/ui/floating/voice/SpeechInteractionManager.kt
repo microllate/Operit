@@ -17,6 +17,7 @@ import com.ai.assistance.operit.api.speech.SpeechServiceFactory
 import com.ai.assistance.operit.api.voice.VoiceServiceFactory
 import com.ai.assistance.operit.util.TtsCleaner
 import com.ai.assistance.operit.util.WaifuMessageProcessor
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -51,6 +52,8 @@ class SpeechInteractionManager(
     private var wakePhraseSnapshot: WakePhraseSnapshot? = null
 
     // 任务控制
+    private var startListeningJob: Job? = null
+    private var stopListeningJob: Job? = null
     private var timeoutJob: Job? = null
     private var silenceTimeoutJob: Job? = null
 
@@ -135,9 +138,10 @@ class SpeechInteractionManager(
         wakePhraseSnapshot = SpeechPrerollStore.consumePendingWakePhrase()
         onStateChange(context.getString(R.string.floating_listening))
 
-        // 启动监听
-        coroutineScope.launch {
+        val previousStop = stopListeningJob
+        startListeningJob = coroutineScope.launch {
             try {
+                previousStop?.join()
                 try {
                     AIForegroundService.ensureMicrophoneForeground(context, forceStart = true)
                 } catch (e: Exception) {
@@ -175,6 +179,8 @@ class SpeechInteractionManager(
                     onStateChange(context.getString(R.string.floating_hold_microphone))
                     onStartFailure?.invoke(context.getString(R.string.floating_start_recording_failed))
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 isRecording = false
                 isProcessingSpeech = false
@@ -190,22 +196,30 @@ class SpeechInteractionManager(
     }
 
     fun stopListening(isCancel: Boolean) {
-        if (!isRecording) return
-        
+        if (!isRecording && !(isCancel && isProcessingSpeech)) return
+
+        val startJob = startListeningJob
+        val previousStop = stopListeningJob
+        startJob?.cancel()
         isRecording = false
         silenceTimeoutJob?.cancel()
 
-        coroutineScope.launch {
+        if (isCancel) {
+            resetState()
+            onStateChange(context.getString(R.string.floating_hold_microphone))
+        } else {
+            isProcessingSpeech = true
+            onStateChange(context.getString(R.string.floating_recognizing))
+        }
+
+        stopListeningJob = coroutineScope.launch {
+            startJob?.join()
+            previousStop?.join()
             if (isCancel) {
                 speechService.cancelRecognition()
-                isProcessingSpeech = false
-                resetState()
-                onStateChange(context.getString(R.string.floating_hold_microphone))
             } else {
-                isProcessingSpeech = true
-                onStateChange(context.getString(R.string.floating_recognizing))
                 speechService.stopRecognition()
-                startFallbackTimeout()
+                if (isProcessingSpeech) startFallbackTimeout()
             }
         }
     }
