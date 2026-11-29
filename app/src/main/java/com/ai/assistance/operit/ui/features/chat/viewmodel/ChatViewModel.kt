@@ -3029,8 +3029,8 @@ class ChatViewModel(private val context: Context) : ViewModel() {
                     return@launch
                 }
 
-                val cleanerRegexs = speechServiceProfiles.getCurrentTtsProfile().cleanerRegexs
-                val cleanedText = TtsCleaner.clean(message, cleanerRegexs)
+                val ttsProfile = speechServiceProfiles.getCurrentTtsProfile()
+                val cleanedText = TtsCleaner.clean(message, ttsProfile.cleanerRegexs)
                 val cleanMessage = WaifuMessageProcessor.cleanContentForWaifu(cleanedText)
                 AppLogger.d(
                     TAG,
@@ -3044,7 +3044,13 @@ class ChatViewModel(private val context: Context) : ViewModel() {
                     return@launch
                 }
 
-                val segments = TtsSegmenter.split(cleanMessage)
+                val segments = if (ttsProfile.serviceType == VoiceServiceFactory.VoiceServiceType.HTTP_TTS &&
+                    ttsProfile.httpConfig.readWholeMessage
+                ) {
+                    listOf(cleanMessage)
+                } else {
+                    TtsSegmenter.split(cleanMessage)
+                }
                 AppLogger.d(TAG, "speech[segments] count=${segments.size} lengths=${segments.joinToString(prefix = "[", postfix = "]") { it.length.toString() }}")
                 var isFirstSegment = true
                 for ((index, segment) in segments.withIndex()) {

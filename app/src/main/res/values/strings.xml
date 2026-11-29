@@ -8512,4 +8512,5 @@
     <string name="token_stats_cost_per_request">按次计费</string>
     <string name="token_stats_cost_total">总费用</string>
     <string name="token_stats_cost_no_breakdown">暂无可拆分的费用数据</string>
+    <string name="speech_services_http_read_whole_message">整段朗读聊天消息</string>
 </resources>
