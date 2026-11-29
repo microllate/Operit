@@ -1824,7 +1824,6 @@ class MessageCoordinationDelegate(
                     chatModelConfigIdOverride = chatModelConfigIdOverride,
                     chatModelIndexOverride = chatModelIndexOverride,
                     workspacePath = currentChat?.workspace,
-                    workspaceEnv = currentChat?.workspaceEnv,
                     chatId = originalChatId,
                     sendHiddenSummary = { instruction ->
                         sendSummaryThroughChat(
@@ -2007,7 +2006,6 @@ class MessageCoordinationDelegate(
                     chatModelConfigIdOverride = effectiveChatModelConfigIdOverride,
                     chatModelIndexOverride = effectiveChatModelIndexOverride,
                     workspacePath = currentChat?.workspace,
-                    workspaceEnv = currentChat?.workspaceEnv,
                     chatId = currentChatId,
                     sendHiddenSummary = { instruction ->
                         sendSummaryThroughChat(

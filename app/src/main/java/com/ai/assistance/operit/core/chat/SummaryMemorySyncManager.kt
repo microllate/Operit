@@ -6,13 +6,13 @@ import com.ai.assistance.operit.data.preferences.preferencesManager
 import com.ai.assistance.operit.data.repository.MemoryRepository
 import kotlinx.coroutines.flow.first
 import java.security.MessageDigest
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import org.json.JSONArray
 import org.json.JSONObject
 
-/**
- * Mirrors each completed summary into a workspace-scoped memory event.
- * The Markdown document remains the source of truth; sync failures never delete it.
- */
+/** Stores conversation summaries as individual issue memories in the workspace folder. */
 internal class SummaryMemorySyncManager(private val context: Context) {
     data class Issue(
         val key: String,
@@ -110,63 +110,27 @@ internal class SummaryMemorySyncManager(private val context: Context) {
             .toList()
     }
 
-    suspend fun sync(workspacePath: String, chatId: String, timestamp: String, summary: String, issues: List<Issue>) {
-        val sections = parseSections(summary)
-        if (sections.isEmpty() && issues.isEmpty()) return
-
-        val workspaceFolder = workspaceFolder(workspacePath)
+    suspend fun saveIssues(workspacePath: String, chatId: String, issues: List<Issue>) {
+        val folder = workspaceFolder(workspacePath)
         val workspaceName = workspacePath.trim().trimEnd('/', '\\')
             .substringAfterLast('/').substringAfterLast('\\').ifBlank { "workspace" }
-        val folder = "$workspaceFolder/历史摘要"
-        val eventKey = digest("$workspacePath|$chatId|$timestamp|$summary").take(16)
-        val title = "摘要 $timestamp [$eventKey]"
-        val body = buildString {
-            appendLine("工作区：$workspacePath")
-            appendLine("聊天：$chatId")
-            appendLine("事件时间：$timestamp")
-            for ((heading, value) in sections) {
-                appendLine()
-                appendLine("【$heading】")
-                appendLine(value)
-            }
-        }
-        val profileId = preferencesManager.activeMemorySpaceIdFlow.first()
-        val repository = MemoryRepository(context, profileId)
-        if (issues.isNotEmpty()) {
-            for (issue in issues) {
-                val tag = requireNotNull(issueTag(issue.key))
-                val issueTitle = "${issue.title} [$timestamp/$eventKey/${issue.key}]"
-                val memory = repository.findMemoryByTitleInFolder(issueTitle, folder)
-                    ?: repository.createMemory(
-                        title = issueTitle,
-                        content = "工作区：$workspacePath\n聊天：$chatId\n事件时间：$timestamp\n\n${issue.toMarkdown()}",
-                        source = "chat_summary",
-                        folderPath = folder,
-                        tags = (listOf("历史摘要", "工作区:$workspaceName", tag) + issue.keywords).distinct()
-                    ) ?: error("Unable to save issue summary")
-                linkIssueMemory(repository, workspaceFolder, tag, memory)
-            }
-            return
-        }
-        if (repository.findMemoryByTitleInFolder(title, folder) != null) return
-        repository.createMemory(
-            title = title,
-            content = body,
-            source = "chat_summary",
-            folderPath = folder,
-            tags = listOf("历史摘要", "工作区:$workspaceName")
-        ) ?: error("Unable to save summary memory")
-    }
-
-    private fun parseSections(summary: String): List<Pair<String, String>> {
-        val pattern = Regex("(?m)^【(用户目标|任务过程|完成项目)】\\s*$")
-        val matches = pattern.findAll(summary).toList()
-        return matches.mapIndexedNotNull { index, match ->
-            val body = summary.substring(
-                match.range.last + 1,
-                matches.getOrNull(index + 1)?.range?.first ?: summary.length
-            ).trim()
-            if (body.isBlank()) null else match.groupValues[1] to body
+        val timestamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date())
+        val eventKey = digest(
+            "$workspacePath|$chatId|$timestamp|" + issues.joinToString("\n\n") { it.toMarkdown() }
+        ).take(16)
+        val repository = MemoryRepository(context, preferencesManager.activeMemorySpaceIdFlow.first())
+        for (issue in issues) {
+            val tag = requireNotNull(issueTag(issue.key))
+            val title = "${issue.title} [$timestamp/$eventKey/${issue.key}]"
+            val memory = repository.findMemoryByTitleInFolder(title, folder)
+                ?: repository.createMemory(
+                    title = title,
+                    content = "工作区：$workspacePath\n聊天：$chatId\n事件时间：$timestamp\n\n${issue.toMarkdown()}",
+                    source = "chat_summary",
+                    folderPath = folder,
+                    tags = (listOf("历史摘要", "工作区:$workspaceName", tag) + issue.keywords).distinct()
+                ) ?: error("Unable to save issue summary")
+            linkIssueMemory(repository, folder, tag, memory)
         }
     }
 }

@@ -231,8 +231,7 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
         val workspaceFolder = currentWorkspacePath()?.let(::workspaceMemoryFolder)
         val searchRoots = when (scope) {
             "common" -> listOf(MemoryLibrary.COMMON_FACT_FOLDER)
-            "workspace" -> listOfNotNull(workspaceFolder)
-            "summary" -> listOfNotNull(workspaceFolder?.let { "$it/历史摘要" })
+            "workspace", "summary" -> listOfNotNull(workspaceFolder)
             "", "all" -> listOfNotNull(workspaceFolder, MemoryLibrary.COMMON_FACT_FOLDER)
             else -> return ToolResult(
                 toolName = tool.name,
@@ -419,7 +418,7 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
             val isSummaryAlias = title.trim() == "摘要" || title.trim() == "历史摘要"
             if (isSummaryAlias) {
                 val summaries = workspaceFolder?.let { folder ->
-                    memoryRepository.getMemoriesByFolderPath("$folder/历史摘要")
+                    memoryRepository.getMemoriesByFolderPath(folder)
                         .filter { it.source == "chat_summary" }
                         .distinctBy { it.id }
                         .sortedByDescending { it.createdAt }

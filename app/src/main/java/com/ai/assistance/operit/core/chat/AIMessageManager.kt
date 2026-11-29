@@ -693,7 +693,6 @@ object AIMessageManager {
         chatModelConfigIdOverride: String? = null,
         chatModelIndexOverride: Int? = null,
         workspacePath: String? = null,
-        workspaceEnv: String? = null,
         chatId: String? = null,
         sendHiddenSummary: suspend (String) -> String
     ): ChatMessage? {
@@ -1059,7 +1058,7 @@ object AIMessageManager {
             // Do not add either the instruction or the response to persisted chat messages.
             val useEnglishForPrompt = !LocaleUtils.usesChineseContent(context)
             if (!workspacePath.isNullOrBlank()) {
-                return summarizeWorkspaceIssues(workspacePath, workspaceEnv, summaryChatId,
+                return summarizeWorkspaceIssues(workspacePath, summaryChatId,
                     summaryConfig, useEnglishForPrompt, autoContinue, sendHiddenSummary)
             }
             val instruction = buildString {
@@ -1160,14 +1159,14 @@ object AIMessageManager {
 
     private suspend fun summarizeWorkspaceIssues(
         workspacePath: String,
-        workspaceEnv: String?,
         chatId: String,
         summaryConfig: ConversationSummaryConfig,
         useEnglish: Boolean,
         autoContinue: Boolean,
         sendHiddenSummary: suspend (String) -> String
     ): ChatMessage? {
-        val knownIssues = SummaryMemorySyncManager(context).recentIssueKeys(workspacePath)
+        val summaryMemory = SummaryMemorySyncManager(context)
+        val knownIssues = summaryMemory.recentIssueKeys(workspacePath)
         val fields = listOf("goal", "progress", "result", "next")
         val sections = FunctionalPrompts.resolveSummarySections(summaryConfig.sectionOverrides, useEnglish)
         val instruction = buildString {
@@ -1198,13 +1197,7 @@ object AIMessageManager {
             return null
         }
 
-        val writeResult = ConversationSummaryDocumentManager.getInstance(context).write(
-            workspacePath, workspaceEnv, chatId, issues.joinToString("\n\n") { it.toMarkdown() }, issues
-        )
-        if (!writeResult.success) {
-            AppLogger.e(TAG, "写入长期记忆失败: ${writeResult.error}")
-            return null
-        }
+        summaryMemory.saveIssues(workspacePath, chatId, issues)
         val summary = buildString {
             appendLine("==========对话摘要==========")
             appendLine("历史摘要已保存。需要衔接旧问题时，按问题名或关键词搜索当前工作区记忆。")

@@ -908,7 +908,6 @@ class ChatViewModel(private val context: Context) : ViewModel() {
                     isGroupChat = isGroupChat,
                     summaryConfig = summaryConfig,
                     workspacePath = currentChat?.workspace,
-                    workspaceEnv = currentChat?.workspaceEnv,
                     chatId = currentChatId,
                     sendHiddenSummary = { instruction ->
                         messageCoordinationDelegate.sendManualSummaryThroughChat(currentChatId, instruction)
