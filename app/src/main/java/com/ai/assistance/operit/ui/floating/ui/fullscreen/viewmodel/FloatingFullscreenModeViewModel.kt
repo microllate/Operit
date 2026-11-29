@@ -193,7 +193,11 @@ class FloatingFullscreenModeViewModel(
         resumeVoiceCaptureJob = null
     }
 
-    fun processAndSpeakAiMessage(lastMessage: ChatMessage?, ttsCleanerRegexs: List<String>) {
+    fun processAndSpeakAiMessage(
+        lastMessage: ChatMessage?,
+        ttsCleanerRegexs: List<String>,
+        readWholeReply: Boolean
+    ) {
         val message = lastMessage ?: return
 
          // If we are switching to a new message, stop any previous stream collector.
@@ -233,7 +237,7 @@ class FloatingFullscreenModeViewModel(
 
                     // 不要立即清空，等待流内容到达
                     aiStreamJob = coroutineScope.launch {
-                        handleStreamResponse(stream, ttsCleanerRegexs)
+                        handleStreamResponse(stream, ttsCleanerRegexs, readWholeReply)
                     }
                 } else {
                     aiStreamJob?.cancel()
@@ -245,7 +249,11 @@ class FloatingFullscreenModeViewModel(
         }
     }
 
-    private suspend fun handleStreamResponse(stream: Stream<String>, cleaners: List<String>) {
+    private suspend fun handleStreamResponse(
+        stream: Stream<String>,
+        cleaners: List<String>,
+        readWholeReply: Boolean
+    ) {
         val sb = StringBuilder()
         var isFirstSentence = true
         var isFirstChar = true
@@ -257,6 +265,8 @@ class FloatingFullscreenModeViewModel(
             aiMessage += char
             sb.append(char)
             
+            if (readWholeReply) return@collect
+
             val cutIdx = TtsSegmenter.nextSegmentEnd(sb)
             if (cutIdx >= 0) {
                 val segment = sb.substring(0, cutIdx)
