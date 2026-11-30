@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -430,43 +431,14 @@ fun BubbleAiMessageComposable(
                             renderContent()
                         }
                     } else {
-                        Surface(
-                            modifier =
-                                bubbleModifier
-                                    .waterGlass(
-                                        enabled = waterGlassEnabled,
-                                        shape = bubbleShape,
-                                        containerColor = backgroundColor,
-                                        shadowElevation = 10.dp,
-                                        borderWidth = 0.7.dp,
-                                        overlayAlphaBoost = 0.08f,
-                                    )
-                                    .liquidGlass(
-                                        enabled = liquidGlassEnabled,
-                                        shape = bubbleShape,
-                                        containerColor = backgroundColor,
-                                        shadowElevation = 10.dp,
-                                        borderWidth = 0.28.dp,
-                                        blurRadius = 28.dp,
-                                        overlayAlphaBoost = 0.10f,
-                                        enableLens = false,
-                                    ),
+                        AiBubbleSurface(
+                            modifier = bubbleModifier,
                             shape = bubbleShape,
-                            color =
-                                if (liquidGlassEnabled || waterGlassEnabled) {
-                                    Color.Transparent
-                                } else {
-                                    backgroundColor
-                                },
-                            tonalElevation =
-                                if (liquidGlassEnabled || waterGlassEnabled) {
-                                    0.dp
-                                } else {
-                                    2.dp
-                                },
-                        ) {
-                            renderContent()
-                        }
+                            backgroundColor = backgroundColor,
+                            waterGlassEnabled = waterGlassEnabled,
+                            liquidGlassEnabled = liquidGlassEnabled,
+                            content = renderContent,
+                        )
                     }
                 }
             }
@@ -640,43 +612,14 @@ fun BubbleAiMessageComposable(
                             renderContent()
                         }
                     } else {
-                        Surface(
-                            modifier =
-                                bubbleModifier
-                                    .waterGlass(
-                                        enabled = waterGlassEnabled,
-                                        shape = bubbleShape,
-                                        containerColor = backgroundColor,
-                                        shadowElevation = 10.dp,
-                                        borderWidth = 0.7.dp,
-                                        overlayAlphaBoost = 0.08f,
-                                    )
-                                    .liquidGlass(
-                                        enabled = liquidGlassEnabled,
-                                        shape = bubbleShape,
-                                        containerColor = backgroundColor,
-                                        shadowElevation = 10.dp,
-                                        borderWidth = 0.28.dp,
-                                        blurRadius = 28.dp,
-                                        overlayAlphaBoost = 0.10f,
-                                        enableLens = false,
-                                    ),
+                        AiBubbleSurface(
+                            modifier = bubbleModifier,
                             shape = bubbleShape,
-                            color =
-                                if (liquidGlassEnabled || waterGlassEnabled) {
-                                    Color.Transparent
-                                } else {
-                                    backgroundColor
-                                },
-                            tonalElevation =
-                                if (liquidGlassEnabled || waterGlassEnabled) {
-                                    0.dp
-                                } else {
-                                    2.dp
-                                }
-                        ) {
-                            renderContent()
-                        }
+                            backgroundColor = backgroundColor,
+                            waterGlassEnabled = waterGlassEnabled,
+                            liquidGlassEnabled = liquidGlassEnabled,
+                            content = renderContent,
+                        )
                     }
                 }
             }
@@ -703,5 +646,46 @@ fun BubbleAiMessageComposable(
                 linkToPreview = ""
             }
         )
+    }
+}
+
+@Composable
+private fun AiBubbleSurface(
+    modifier: Modifier,
+    shape: Shape,
+    backgroundColor: Color,
+    waterGlassEnabled: Boolean,
+    liquidGlassEnabled: Boolean,
+    content: @Composable () -> Unit,
+) {
+    val glassEnabled = waterGlassEnabled || liquidGlassEnabled
+    Box(modifier = modifier) {
+        // Clip only the decoration so the rounded outline cannot affect body hit testing.
+        Surface(
+            modifier = Modifier
+                .matchParentSize()
+                .waterGlass(
+                    enabled = waterGlassEnabled,
+                    shape = shape,
+                    containerColor = backgroundColor,
+                    shadowElevation = 10.dp,
+                    borderWidth = 0.7.dp,
+                    overlayAlphaBoost = 0.08f,
+                )
+                .liquidGlass(
+                    enabled = liquidGlassEnabled,
+                    shape = shape,
+                    containerColor = backgroundColor,
+                    shadowElevation = 10.dp,
+                    borderWidth = 0.28.dp,
+                    blurRadius = 28.dp,
+                    overlayAlphaBoost = 0.10f,
+                    enableLens = false,
+                ),
+            shape = shape,
+            color = if (glassEnabled) Color.Transparent else backgroundColor,
+            tonalElevation = if (glassEnabled) 0.dp else 2.dp,
+        ) {}
+        content()
     }
 }
