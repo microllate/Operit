@@ -1,8 +1,16 @@
 package com.ai.assistance.operit.ui.floating.ui.fullscreen.viewmodel
 
 import android.content.Context
+import android.os.SystemClock
+import android.media.AudioManager
+import android.media.audiofx.AcousticEchoCanceler
 import androidx.compose.runtime.*
 import com.ai.assistance.operit.R
+import com.ai.assistance.operit.api.speech.SherpaSpeechProvider
+import com.ai.assistance.operit.api.speech.SpeechPrerollStore
+import com.ai.assistance.operit.api.voice.EdgeVoiceProvider
+import com.ai.assistance.operit.api.voice.HttpVoiceProvider
+import com.ai.assistance.operit.ui.floating.voice.PlaybackSpeechDetector
 import com.ai.assistance.operit.core.avatar.common.state.AvatarEmotion
 import com.ai.assistance.operit.data.model.ChatMessage
 import com.ai.assistance.operit.data.model.InputProcessingState
@@ -15,6 +23,7 @@ import com.ai.assistance.operit.ui.floating.voice.SpeechInteractionManager
 import com.ai.assistance.operit.util.AppLogger
 import com.ai.assistance.operit.util.TtsSegmenter
 import com.ai.assistance.operit.util.stream.Stream
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
@@ -27,7 +36,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 private const val TAG = "FloatingFullscreenViewModel"
-private const val FULLSCREEN_TTS_CAPTURE_SUPPRESS_MS = 1200L
+private const val PLAYBACK_ECHO_SETTLE_MS = 350L
 
 data class VoiceAvatarMotionRequest(
     val emotion: AvatarEmotion = AvatarEmotion.IDLE,
@@ -77,7 +86,10 @@ class FloatingFullscreenModeViewModel(
     private var wakeEnterJob: Job? = null
     private var resumeVoiceCaptureJob: Job? = null
     private var shouldResumeVoiceCaptureAfterAiTurn: Boolean = false
-    private var suppressRecognitionUntilMs: Long = 0L
+    private var playbackObservationJob: Job? = null
+    private val audioManager by lazy { context.getSystemService(AudioManager::class.java) }
+    private val playbackSpeechDetector by lazy { PlaybackSpeechDetector(context.applicationContext) }
+    private var ownsCommunicationMode = false
     private var waveModeAutoTimeoutEnabled: Boolean = false
     var isVoiceCapturePausedForAi by mutableStateOf(false)
     private var voiceAvatarSequence: Long = 0L
@@ -91,7 +103,7 @@ class FloatingFullscreenModeViewModel(
         onSpeechResult = { text, _ -> 
             // 收到最终语音结果后直接发送，不再写入底部输入框
             val finalText = text.trim()
-            if (finalText.isNotEmpty()) {
+            if (finalText.isNotEmpty() && !isVoiceCaptureBlocked()) {
                 aiMessage = context.getString(R.string.floating_thinking)
                 coroutineScope.launch {
                     startVoiceAvatarThinking()
@@ -134,8 +146,12 @@ class FloatingFullscreenModeViewModel(
     }
 
     private fun isAiBusyOrSpeaking(): Boolean {
-        return isAiBusy() || speechManager.voiceService.isSpeaking
+        return isAiBusy() || ttsSpeakJob?.isActive == true || speechManager.voiceService.isSpeaking
     }
+
+    private fun isVoiceCaptureBlocked(): Boolean =
+        isWaveActive && (isVoiceCapturePausedForAi || ttsSpeakJob?.isActive == true ||
+            speechManager.voiceService.isSpeaking)
 
     private fun shouldInterceptCenterAvatarClick(): Boolean {
         return isVoiceCapturePausedForAi || isAiBusyOrSpeaking()
@@ -155,24 +171,27 @@ class FloatingFullscreenModeViewModel(
         if (!isWaveActive || !shouldResumeVoiceCaptureAfterAiTurn) return
         resumeVoiceCaptureJob?.cancel()
         resumeVoiceCaptureJob = coroutineScope.launch {
-            delay(120)
-            var observedAiBusy = false
+            // Wait for pending synthesis as well as actual playback. Restart the quiet period
+            // whenever another segment starts so the microphone stays off between segments.
+            var quietSince: Long? = null
             while (isActive && isWaveActive && shouldResumeVoiceCaptureAfterAiTurn) {
-                val busy = isAiBusyOrSpeaking()
-                if (busy) {
-                    observedAiBusy = true
-                }
-                if (observedAiBusy && !busy) {
-                    shouldResumeVoiceCaptureAfterAiTurn = false
-                    isVoiceCapturePausedForAi = false
-                    // AI 这一轮结束后，总是从此刻重新开始计算空闲超时。
-                    lastVoiceActivityAtMs = System.currentTimeMillis()
-                    if (!speechManager.isRecording && !speechManager.isProcessingSpeech) {
-                        startVoiceCapture()
+                val now = SystemClock.elapsedRealtime()
+                if (isAiBusyOrSpeaking()) {
+                    quietSince = null
+                } else {
+                    val quietStart = quietSince ?: now
+                    quietSince = quietStart
+                    if (now - quietStart >= PLAYBACK_ECHO_SETTLE_MS) {
+                        shouldResumeVoiceCaptureAfterAiTurn = false
+                        isVoiceCapturePausedForAi = false
+                        lastVoiceActivityAtMs = System.currentTimeMillis()
+                        if (!speechManager.isRecording && !speechManager.isProcessingSpeech) {
+                            startVoiceCapture(microphoneHandedOff = true)
+                        }
+                        return@launch
                     }
-                    return@launch
                 }
-                delay(120)
+                delay(100)
             }
         }
     }
@@ -184,7 +203,11 @@ class FloatingFullscreenModeViewModel(
         resumeVoiceCaptureJob = null
     }
 
-    fun processAndSpeakAiMessage(lastMessage: ChatMessage?, ttsCleanerRegexs: List<String>) {
+    fun processAndSpeakAiMessage(
+        lastMessage: ChatMessage?,
+        ttsCleanerRegexs: List<String>,
+        readWholeReply: Boolean
+    ) {
         val message = lastMessage ?: return
 
          // If we are switching to a new message, stop any previous stream collector.
@@ -224,7 +247,7 @@ class FloatingFullscreenModeViewModel(
 
                     // 不要立即清空，等待流内容到达
                     aiStreamJob = coroutineScope.launch {
-                        handleStreamResponse(stream, ttsCleanerRegexs)
+                        handleStreamResponse(stream, ttsCleanerRegexs, readWholeReply)
                     }
                 } else {
                     aiStreamJob?.cancel()
@@ -236,7 +259,11 @@ class FloatingFullscreenModeViewModel(
         }
     }
 
-    private suspend fun handleStreamResponse(stream: Stream<String>, cleaners: List<String>) {
+    private suspend fun handleStreamResponse(
+        stream: Stream<String>,
+        cleaners: List<String>,
+        readWholeReply: Boolean
+    ) {
         val sb = StringBuilder()
         var isFirstSentence = true
         var isFirstChar = true
@@ -248,16 +275,18 @@ class FloatingFullscreenModeViewModel(
             aiMessage += char
             sb.append(char)
             
+            if (readWholeReply) return@collect
+
             val cutIdx = TtsSegmenter.nextSegmentEnd(sb)
             if (cutIdx >= 0) {
                 val segment = sb.substring(0, cutIdx)
-                if (trySpeak(segment, isFirstSentence, cleaners, armMicSuppression = isFirstSentence)) {
+                if (trySpeak(segment, isFirstSentence, cleaners)) {
                     isFirstSentence = false
                     sb.delete(0, cutIdx)
                 }
             }
         }
-        trySpeak(sb.toString(), isFirstSentence, cleaners, armMicSuppression = isFirstSentence)
+        trySpeak(sb.toString(), isFirstSentence, cleaners)
     }
 
     private fun handleStaticResponse(content: String) {
@@ -268,8 +297,7 @@ class FloatingFullscreenModeViewModel(
     private fun trySpeak(
         text: String,
         interrupt: Boolean,
-        cleaners: List<String>,
-        armMicSuppression: Boolean = false
+        cleaners: List<String>
     ): Boolean {
         val cleanText = speechManager.cleanTextForTts(text.trim(), cleaners)
         if (cleanText.isNotEmpty()) {
@@ -277,10 +305,13 @@ class FloatingFullscreenModeViewModel(
             if (isStreamingTtsMuted && !isWaveActive) {
                 return true
             }
-            if (armMicSuppression && isWaveActive) {
-                suppressRecognitionUntilMs = System.currentTimeMillis() + FULLSCREEN_TTS_CAPTURE_SUPPRESS_MS
+            if (isWaveActive && !shouldResumeVoiceCaptureAfterAiTurn) {
+                prepareVoiceCaptureForAiTurn()
             }
             enqueueSpeak(cleanText, interrupt)
+            if (isWaveActive && resumeVoiceCaptureJob?.isActive != true) {
+                awaitAiTurnAndResumeVoiceCapture()
+            }
             return true
         }
         return false
@@ -308,17 +339,18 @@ class FloatingFullscreenModeViewModel(
 
     // ===== 语音交互 =====
 
-    fun startVoiceCapture() {
+    fun startVoiceCapture(microphoneHandedOff: Boolean = false) {
+        if (isVoiceCaptureBlocked()) return
         // 如果AI正在生成，尝试取消
         val lastMessage = floatContext.messages.lastOrNull()
         val isAiWorking = lastMessage?.sender == "think" || 
                           (lastMessage?.sender == "ai" && lastMessage.contentStream != null)
         
-        if (isAiWorking) {
+        if (isAiWorking && !microphoneHandedOff) {
             floatContext.onCancelMessage?.invoke()
         }
         
-        speechManager.startListening { errorMsg ->
+        speechManager.startListening(microphoneHandedOff) { errorMsg ->
             aiMessage = errorMsg
         }
     }
@@ -335,6 +367,7 @@ class FloatingFullscreenModeViewModel(
         wakeEnterJob = coroutineScope.launch {
             // 语音态 UI 先切换出来（唤醒场景更符合预期）
             isWaveActive = true
+            enterCommunicationMode()
             waveModeAutoTimeoutEnabled = enableAutoTimeout
             inactivityJob?.cancel()
             inactivityJob = null
@@ -348,6 +381,7 @@ class FloatingFullscreenModeViewModel(
             } else {
                 if (!speechManager.isRecording) {
                     isWaveActive = false
+                    leaveCommunicationMode()
                     showBottomControls = true
                 }
             }
@@ -358,15 +392,64 @@ class FloatingFullscreenModeViewModel(
         wakeEnterJob?.cancel()
         wakeEnterJob = null
         cancelPendingVoiceCaptureResume()
-        suppressRecognitionUntilMs = 0L
         waveModeAutoTimeoutEnabled = false
         stopVoiceCapture(true)
         coroutineScope.launch { speechManager.voiceService.stop() }
         isWaveActive = false
+        leaveCommunicationMode()
         showBottomControls = true
         inactivityJob?.cancel()
         inactivityJob = null
         resetVoiceAvatarToIdle()
+    }
+
+    private fun enterCommunicationMode() {
+        val manager = audioManager ?: return
+        if (ownsCommunicationMode || manager.mode != AudioManager.MODE_NORMAL ||
+            speechManager.speechService !is SherpaSpeechProvider
+        ) return
+        val provider = speechManager.voiceService
+        if (provider !is EdgeVoiceProvider && provider !is HttpVoiceProvider) return
+        try {
+            if (!AcousticEchoCanceler.isAvailable()) return
+            manager.mode = AudioManager.MODE_IN_COMMUNICATION
+            ownsCommunicationMode = manager.mode == AudioManager.MODE_IN_COMMUNICATION
+        } catch (e: Exception) {
+            AppLogger.w(TAG, "Unable to enter communication audio mode", e)
+        }
+    }
+
+    private fun leaveCommunicationMode() {
+        if (!ownsCommunicationMode) return
+        ownsCommunicationMode = false
+        val manager = audioManager ?: return
+        try {
+            if (manager.mode == AudioManager.MODE_IN_COMMUNICATION) {
+                manager.mode = AudioManager.MODE_NORMAL
+            }
+        } catch (e: Exception) {
+            AppLogger.w(TAG, "Unable to restore audio mode", e)
+        }
+    }
+
+    private suspend fun detectPlaybackInterruption() {
+        if (!isWaveActive || !ownsCommunicationMode || wakeEnterJob?.isActive == true) return
+        speechManager.awaitCaptureStopped()
+        if (!speechManager.voiceService.isSpeaking || speechManager.isRecording) return
+        val speech = playbackSpeechDetector.awaitSpeech() ?: return
+        // Stop playback outside collectLatest so its speaking=false emission cannot cancel the handoff.
+        coroutineScope.launch {
+            if (!isWaveActive || !speechManager.voiceService.isSpeaking) return@launch
+            aiStreamJob?.cancel()
+            ttsSpeakJob?.cancel()
+            ttsSpeakJob = null
+            if (isAiBusy()) floatContext.onCancelMessage?.invoke()
+            speechManager.voiceService.stop()
+            if (!isWaveActive || speechManager.isRecording || speechManager.voiceService.isSpeaking) return@launch
+            cancelPendingVoiceCaptureResume()
+            SpeechPrerollStore.queueInterruptionAudio(speech)
+            startVoiceCapture(microphoneHandedOff = true)
+        }
     }
 
     private suspend fun playWakeGreetingIfNeeded(wakeLaunched: Boolean) {
@@ -381,11 +464,14 @@ class FloatingFullscreenModeViewModel(
             }
         if (text.isBlank()) return
 
-        // 唤醒问候语与录音并行执行（全双工）
-        if (isWaveActive) {
-            suppressRecognitionUntilMs = System.currentTimeMillis() + FULLSCREEN_TTS_CAPTURE_SUPPRESS_MS
+        try {
+            speechManager.voiceService.speak(text, interrupt = true)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AppLogger.e(TAG, "Wake greeting playback failed", e)
         }
-        speechManager.speak(text, interrupt = true)
+        delay(PLAYBACK_ECHO_SETTLE_MS)
     }
 
     fun onCenterAvatarClick() {
@@ -396,7 +482,9 @@ class FloatingFullscreenModeViewModel(
                 floatContext.onCancelMessage?.invoke()
             }
             coroutineScope.launch {
+                stopCurrentTtsPlayback()
                 speechManager.voiceService.stop()
+                delay(PLAYBACK_ECHO_SETTLE_MS)
                 if (!speechManager.isRecording && !speechManager.isProcessingSpeech) {
                     startVoiceCapture()
                 }
@@ -412,9 +500,7 @@ class FloatingFullscreenModeViewModel(
     }
 
     fun handleRecognitionResult(resultText: String, isFinal: Boolean) {
-        if (isWaveActive && System.currentTimeMillis() < suppressRecognitionUntilMs) {
-            return
-        }
+        if (isVoiceCaptureBlocked()) return
         if (isWaveActive && resultText.isNotBlank()) {
             lastVoiceActivityAtMs = System.currentTimeMillis()
         }
@@ -426,6 +512,18 @@ class FloatingFullscreenModeViewModel(
 
      suspend fun initialize(autoEnterVoiceChat: Boolean = false, wakeLaunched: Boolean = false) {
          speechManager.initialize()
+         playbackObservationJob?.cancel()
+         playbackObservationJob = coroutineScope.launch {
+             speechManager.voiceService.speakingStateFlow.collectLatest { speaking ->
+                 if (speaking && isWaveActive && !shouldResumeVoiceCaptureAfterAiTurn &&
+                     (speechManager.isRecording || speechManager.isProcessingSpeech)
+                 ) {
+                     prepareVoiceCaptureForAiTurn()
+                     awaitAiTurnAndResumeVoiceCapture()
+                 }
+                 if (speaking) detectPlaybackInterruption()
+             }
+         }
          cancelPendingVoiceCaptureResume()
          prefsJob?.cancel()
          prefsJob = coroutineScope.launch {
@@ -458,6 +556,9 @@ class FloatingFullscreenModeViewModel(
         val view = floatContext.chatService?.getComposeView()
         speechManager.releaseFocus(view)
         speechManager.cleanup()
+        playbackObservationJob?.cancel()
+        playbackObservationJob = null
+        leaveCommunicationMode()
         ttsSpeakJob?.cancel()
         ttsSpeakJob = null
         cancelPendingVoiceCaptureResume()

@@ -8518,4 +8518,11 @@
     <string name="market_version_too_low_message">Current client version %1$s is lower than the minimum required version %2$s for this resource. Please update the client before downloading.</string>
     <string name="market_version_too_high_message">Current client version %1$s is higher than the maximum supported version %2$s for this resource. Please use a supported client version.</string>
     <string name="thinking_config_invalid_json">Invalid Thinking Configuration</string>
+    <string name="speech_services_http_read_whole_message">Read chat messages as a whole</string>
+    <string name="speech_services_tts_type_edge">Microsoft Xiaoxiao (online)</string>
+    <string name="speech_services_edge_endpoint">WebSocket service address</string>
+    <string name="speech_services_edge_endpoint_hint">Text to be read is sent to this address. Use a wss:// address.</string>
+    <string name="speech_services_edge_reset_endpoint">Restore Microsoft address</string>
+    <string name="speech_services_edge_preview">Preview</string>
+    <string name="speech_services_edge_preview_text">你好，我是晓晓。很高兴为你朗读。</string>
 </resources>

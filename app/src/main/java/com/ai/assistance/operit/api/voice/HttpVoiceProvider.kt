@@ -1,6 +1,8 @@
 package com.ai.assistance.operit.api.voice
 
 import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioManager
 import android.util.Base64
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.preferences.SpeechServicesPreferences
@@ -74,8 +76,15 @@ open class HttpVoiceProvider(
         get() = _isInitialized.value
 
     private val playbackQueue =
-        QueuedTtsPlayback(TAG) { request ->
+        QueuedTtsPlayback(TAG, audioUsage = ::audioUsage) { request ->
             fetchAudioFile(request)
+        }
+
+    private fun audioUsage(): Int =
+        if (context.getSystemService(AudioManager::class.java)?.mode == AudioManager.MODE_IN_COMMUNICATION) {
+            AudioAttributes.USAGE_VOICE_COMMUNICATION
+        } else {
+            AudioAttributes.USAGE_MEDIA
         }
 
     override val isSpeaking: Boolean

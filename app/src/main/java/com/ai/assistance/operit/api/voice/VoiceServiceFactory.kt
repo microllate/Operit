@@ -25,6 +25,7 @@ object VoiceServiceFactory {
         OPENAI_TTS,
         /** 基于 VITS/Piper ONNX Runtime 推理形态的本地 TTS 服务 */
         VITS_TTS,
+        EDGE_TTS,
     }
 
     /**
@@ -98,6 +99,12 @@ object VoiceServiceFactory {
                         initialVoiceId = profile.httpConfig.voiceId
                     )
                 }
+                VoiceServiceType.EDGE_TTS -> EdgeVoiceProvider(
+                    context = context.applicationContext,
+                    endpoint = profile.httpConfig.edgeEndpoint,
+                    speechRate = profile.speechRate,
+                    pitch = profile.pitch
+                )
                 VoiceServiceType.VITS_TTS -> {
                     VitsVoiceProvider(
                         context = context,
