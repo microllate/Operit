@@ -207,6 +207,14 @@ object SystemToolPrompts {
         categoryName = "Memory and Memory Library Tools",
         tools = listOf(
             ToolPrompt(
+                name = "remember_common_fact",
+                description = "Use this tool when the user explicitly asks you to remember something for later, including a result from the conversation. Resolve what they mean from context and save confirmed content to Common Facts (常识库). Do not substitute a file or the generic create_memory tool. Do not call for memory questions, when no save was requested, or when the user declines saving. Confirm the save only after tool success.",
+                parametersStructured = listOf(
+                    ToolParameterSchema(name = "title", type = "string", description = "Short, stable subject title", required = true),
+                    ToolParameterSchema(name = "content", type = "string", description = "Self-contained content the user asked to remember", required = true)
+                )
+            ),
+            ToolPrompt(
                 name = "query_memory",
                 description = "There are two memory libraries: Common Facts (常识库) stores verified device, OS, application and tool facts reusable across projects; the Workspace Library (工作区库) stores this project's facts and summaries. When a needed fact is missing from the conversation, search by subject and attribute. Use scope=common for reusable facts, scope=workspace for project details, or omit scope to search both. Use scope=summary for project continuity, prior progress, and pending tasks.",
                 parametersStructured = listOf(
@@ -232,12 +240,20 @@ object SystemToolPrompts {
                 )
             )
         ),
-        categoryFooter = "\nNote: The memory library and user personality profile may be updated automatically after the current reply is finalized. If you need to manage memories immediately or update user preferences, use the appropriate tools directly."
+        categoryFooter = "\nSave to Common Facts during a conversation only at the user’s explicit request. Use query_memory with scope=common to look up existing common facts."
     )
     
     val memoryToolsCn = SystemToolPromptCategory(
         categoryName = "记忆与记忆库工具",
         tools = listOf(
+            ToolPrompt(
+                name = "remember_common_fact",
+                description = "用户明确请你长期记住或把对话中的某项结果记下来时，理解上下文并调用本工具。把已经确定的内容保存到常识库，禁止用终端文件或通用 create_memory 代替。用户只询问已有记忆、未要求保存或明确拒绝保存时，不要调用。只有工具成功后才能确认已记住。",
+                parametersStructured = listOf(
+                    ToolParameterSchema(name = "title", type = "string", description = "简明且稳定的主题标题", required = true),
+                    ToolParameterSchema(name = "content", type = "string", description = "用户要求记住的明确内容，可独立理解", required = true)
+                )
+            ),
             ToolPrompt(
                 name = "query_memory",
                 description = "有两个库。常识库保存跨项目可用的手机、系统、应用和工具事实；工作区库保存当前项目的事实和摘要。当前对话缺少需要的事实时，用对象和属性检索，例如 Operit|数据库。查通用事实用 scope=common，查项目用 scope=workspace，不确定就省略范围同时查两库，承接之前的项目进度或待办时，用 scope=summary 查最后的工作区总结。",
@@ -264,7 +280,7 @@ object SystemToolPrompts {
                 )
             )
         ),
-        categoryFooter = "\n注意：记忆库和用户性格档案可能会在当前回复结束后由独立系统自动更新。如果需要立即管理记忆或更新用户偏好，请直接使用相应工具。"
+        categoryFooter = "\n对话中只在用户明确要求时写入常识库。查询已有通用事实时使用 query_memory(scope=common)。"
     )
 
     private val internalToolCategoriesEn: List<SystemToolPromptCategory> = SystemToolPromptsInternal.internalToolCategoriesEn

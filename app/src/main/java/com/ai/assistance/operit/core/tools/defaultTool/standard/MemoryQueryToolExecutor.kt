@@ -20,6 +20,8 @@ import com.ai.assistance.operit.data.preferences.MemorySearchSettingsPreferences
 import com.ai.assistance.operit.data.preferences.MemorySpaceProfileDocumentRepository
 import com.ai.assistance.operit.data.repository.MemoryRepository
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.text.ParsePosition
 import java.text.SimpleDateFormat
 import java.util.*
@@ -35,6 +37,7 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
 
     companion object {
         private const val TAG = "MemoryQueryToolExecutor"
+        private val commonMemoryWrites = Mutex()
         private const val MAX_QUERY_SNAPSHOTS_PER_PROFILE = 32
         private const val DEFAULT_RELEVANCE_THRESHOLD = 0.0
 
@@ -200,6 +203,7 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
                 "query_memory" -> executeQueryMemory(tool)
                 "get_memory_by_title" -> executeGetMemoryByTitle(tool)
                 "create_memory" -> executeCreateMemory(tool)
+                "remember_common_fact" -> executeRememberCommonFact(tool)
                 "update_memory" -> executeUpdateMemory(tool)
                 "delete_memory" -> executeDeleteMemory(tool)
                 "move_memory" -> executeMoveMemory(tool)
@@ -602,6 +606,41 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
                 result = StringResultData(""),
                 error = "Failed to retrieve document chunks: ${e.message}"
             )
+        }
+    }
+
+    private suspend fun executeRememberCommonFact(tool: AITool): ToolResult {
+        val title = tool.parameters.find { it.name == "title" }?.value.orEmpty().trim()
+        val content = tool.parameters.find { it.name == "content" }?.value.orEmpty().trim()
+        if (title.isBlank() || content.isBlank()) {
+            return ToolResult(tool.name, false, StringResultData(""), error = "Both title and content are required")
+        }
+
+        val folder = MemoryLibrary.COMMON_FACT_FOLDER
+        val repository = getMemoryRepository(resolveActiveProfileId(tool))
+        return try {
+            val memory = commonMemoryWrites.withLock {
+                val existing = repository.findMemoryByTitleInFolder(title, folder)
+                when {
+                    existing == null -> repository.createMemory(
+                        title, content, source = MemoryLibrary.COMMON_FACT_SOURCE, folderPath = folder
+                    )
+                    existing.content == content && existing.source == MemoryLibrary.COMMON_FACT_SOURCE -> existing
+                    else -> repository.updateMemory(
+                        existing, existing.title, content, newSource = MemoryLibrary.COMMON_FACT_SOURCE
+                    )
+                }
+            }
+            if (memory == null) {
+                ToolResult(tool.name, false, StringResultData(""), error = "Failed to save common memory")
+            } else {
+                ToolResult(tool.name, true, StringResultData("Saved '${memory.title}' in $folder (UUID: ${memory.uuid})"))
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AppLogger.e(TAG, "Failed to save common memory", e)
+            ToolResult(tool.name, false, StringResultData(""), error = "Failed to save common memory: ${e.message}")
         }
     }
 

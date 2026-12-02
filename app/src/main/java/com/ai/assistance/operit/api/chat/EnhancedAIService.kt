@@ -102,10 +102,6 @@ class EnhancedAIService private constructor(private val context: Context) {
     )
 
     companion object {
-        private val COMMON_FACT_TRIGGER = Regex("记忆|记住|记下|记录|牢记|存入常识库|加入常识库")
-        private val ASSISTANT_FACT_PROPOSAL = Regex(
-            "我(?:会|将|已)?(?:记住|记下|记录)|(?:下次|以后|今后)[^。！？\\n]{0,80}(?:记住|记下|记录|使用|用)"
-        )
         private const val TAG = "EnhancedAIService"
 
         @Volatile private var INSTANCE: EnhancedAIService? = null
@@ -434,11 +430,7 @@ class EnhancedAIService private constructor(private val context: Context) {
         val isConversationActive: AtomicBoolean = AtomicBoolean(true),
         val conversationHistory: MutableList<PromptTurn>,
         val eventChannel: MutableSharedStream<TextStreamEvent>,
-        var modelExecutionSnapshot: ModelExecutionSnapshot? = null,
-        val collectFacts: Boolean = false,
-        val factQuestion: String = "",
-        val userFactKeywordMatched: Boolean = false,
-        val factToolResults: ArrayDeque<String> = ArrayDeque()
+        var modelExecutionSnapshot: ModelExecutionSnapshot? = null
     )
 
     private val activeExecutionContexts = ConcurrentHashMap<Int, MessageExecutionContext>()
@@ -938,19 +930,6 @@ class EnhancedAIService private constructor(private val context: Context) {
         val stream = options.stream
         val disableWarning = options.disableWarning
         val internalSummary = options.internalSummary
-        val factQuestion = if (enableMemoryAutoUpdate && !isSubTask &&
-            !internalSummary && functionType == FunctionType.CHAT
-        ) {
-            val userText = ChatMarkupRegex.attachmentTag.replace(message, "")
-                .replace(ChatMarkupRegex.attachmentSelfClosingTag, "")
-                .replace(ChatMarkupRegex.workspaceAttachmentTag, "")
-                .replace(ChatMarkupRegex.replyToTag, "")
-                .replace(ChatMarkupRegex.memoryTag, "")
-                .trim()
-            userText.takeIf { it.isNotBlank() }
-        } else {
-            null
-        }
         val onNonFatalError: suspend (error: String) -> Unit = { error ->
             options.onNonFatalError(error)
             callbacks?.onNonFatalError(error)
@@ -988,10 +967,7 @@ class EnhancedAIService private constructor(private val context: Context) {
                 MessageExecutionContext(
                     executionId = nextExecutionContextId.incrementAndGet(),
                     conversationHistory = chatHistory.toMutableList(),
-                    eventChannel = eventChannel,
-                    collectFacts = factQuestion != null,
-                    factQuestion = factQuestion?.take(2_000).orEmpty(),
-                    userFactKeywordMatched = factQuestion?.let(COMMON_FACT_TRIGGER::containsMatchIn) == true
+                    eventChannel = eventChannel
                 )
             registerExecutionContext(execContext)
             var hadFatalError = false
@@ -1995,31 +1971,6 @@ class EnhancedAIService private constructor(private val context: Context) {
                 return
             }
 
-            if (context.collectFacts && context.isConversationActive.get()) {
-                val finalAnswer = ChatUtils.stripOpenAiResponsesProtocolMarkup(
-                    ChatUtils.stripGeminiThoughtSignatureMeta(contentWithoutThinking)
-                ).take(4_000)
-                val assistantProposedFact = context.factToolResults.isNotEmpty() &&
-                    ASSISTANT_FACT_PROPOSAL.containsMatchIn(finalAnswer)
-                if (finalAnswer.isNotBlank() && (context.userFactKeywordMatched || assistantProposedFact)) {
-                    val question = context.factQuestion
-                    val evidence = context.factToolResults.joinToString("\n\n")
-                    val profileId = memorySpaceIdOverride?.takeIf { it.isNotBlank() }
-                        ?: preferencesManager.activeMemorySpaceIdFlow.first()
-                    initScope.launch(Dispatchers.IO) {
-                        MemoryLibrary.saveCommonFacts(
-                            context = this@EnhancedAIService.context,
-                            profileId = profileId,
-                            question = question,
-                            evidence = evidence,
-                            answer = finalAnswer,
-                            userFactKeywordMatched = context.userFactKeywordMatched,
-                            assistantProposedFact = assistantProposedFact
-                        )
-                    }
-                }
-            }
-
             finalizeAssistantResponse(
                 context = context,
                 isSubTask = isSubTask,
@@ -2134,15 +2085,6 @@ class EnhancedAIService private constructor(private val context: Context) {
             )
 
             if (toolBatch.results.isNotEmpty()) {
-                if (context.collectFacts) {
-                    for (result in toolBatch.results) {
-                        if (!result.success || result.toolName in setOf("query_memory", "get_memory_by_title")) continue
-                        if (context.factToolResults.size == 4) context.factToolResults.removeFirst()
-                        context.factToolResults.addLast(
-                            ConversationMarkupManager.formatToolResultForMessage(result).take(2_000)
-                        )
-                    }
-                }
                 AppLogger.d(TAG, "所有工具结果收集完毕，准备最终处理。")
                 processToolResults(
                     toolBatch.results, context, functionType, promptFunctionType, collector, enableThinking,
