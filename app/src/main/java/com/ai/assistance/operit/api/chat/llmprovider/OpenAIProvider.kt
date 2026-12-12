@@ -37,6 +37,7 @@ import java.net.UnknownHostException
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.*
@@ -110,6 +111,9 @@ open class OpenAIProvider(
 
     // 当前活跃的Response对象，用于强制关闭流
     private var activeResponse: Response? = null
+
+    @Volatile
+    private var activeCodexSocket: CodexWebSocketTransport? = null
 
     @Volatile
     private var isManuallyCancelled = false
@@ -243,6 +247,7 @@ open class OpenAIProvider(
 
      override fun cancelStreaming() {
          isManuallyCancelled = true
+         activeCodexSocket?.cancelRequest()
          runCatching { activeResponse?.close() }
          activeResponse = null
          activeCall?.let {
@@ -1818,7 +1823,8 @@ open class OpenAIProvider(
         requestBody: RequestBody,
         requestTraceId: String,
         stream: Boolean,
-        attemptNumber: Int
+        attemptNumber: Int,
+        codexSessionId: String?
     ): Request {
         val currentApiKey = apiKeyProvider.getApiKey().trim()
         val endpointUrl = EndpointCompleter.completeEndpoint(apiEndpoint, providerType)
@@ -1841,6 +1847,9 @@ open class OpenAIProvider(
         // 添加自定义请求头
         customHeaders.forEach { (key, value) ->
             builder.addHeader(key, value)
+        }
+        if (codexSessionId != null) {
+            builder.header("session-id", codexSessionId)
         }
 
         val request = builder.post(requestBody).build()
@@ -3106,7 +3115,7 @@ open class OpenAIProvider(
      * 处理 OpenAI 流式响应
      */
     private suspend fun processStreamingResponse(
-        reader: java.io.BufferedReader,
+        nextData: suspend () -> String?,
         emitter: StreamEmitter,
         onTokensUpdated: suspend (input: Long, cachedInput: Long, output: Long) -> Unit,
         context: Context,
@@ -3118,13 +3127,7 @@ open class OpenAIProvider(
         try {
             // 使用 while 循环读取流式响应
             while (true) {
-                val line = reader.readLine() ?: break
-
-                if (!line.startsWith("data:")) {
-                    continue
-                }
-                
-                val data = line.substring(5).trim()
+                val data = nextData() ?: break
                 if (data == "[DONE]") {
                     flushImageBuffers(state, emitter)
                     closeAllOpenToolCalls(state, emitter)
@@ -3197,12 +3200,24 @@ open class OpenAIProvider(
             }
         } finally {
             runCatching { flushImageBuffers(state, emitter) }
-            // 确保 reader 被关闭
-            try {
-                reader.close()
-            } catch (ignored: Exception) {
-            }
         }
+    }
+
+    override suspend fun prewarmCodexContext(
+        context: Context,
+        chatHistory: List<PromptTurn>,
+        modelParameters: List<ModelParameter<*>>,
+        enableThinking: Boolean,
+        availableTools: List<ToolPrompt>?,
+    ) {
+        if (providerType != ApiProviderType.OPENAI_CODEX) return
+        val session = currentCoroutineContext()[CodexRequestSession] ?: return
+        val socket = session.webSocket ?: return
+        val body = createRequestBody(
+            context, chatHistory, modelParameters, enableThinking, true, availableTools, false
+        )
+        val request = createRequest(body, "codex-prewarm", true, 1, session.id)
+        socket.prewarm(client, request)
     }
 
     override suspend fun sendMessage(
@@ -3236,6 +3251,12 @@ open class OpenAIProvider(
                 "【发送消息】开始处理sendMessage请求，历史记录数量: ${chatHistory.size}，最后一条长度: ${chatHistory.lastOrNull()?.content?.length ?: 0}"
             )
 
+            val codexSession = if (providerType == ApiProviderType.OPENAI_CODEX) {
+                // Resolve it once so every HTTP attempt belongs to the same model request.
+                currentCoroutineContext()[CodexRequestSession] ?: CodexRequestSession(chatId = null)
+            } else {
+                null
+            }
             val maxRetries = LlmRetryPolicy.MAX_RETRY_ATTEMPTS
             var retryCount = 0
             var lastException: Exception? = null
@@ -3281,7 +3302,7 @@ open class OpenAIProvider(
                 )
                 val attemptNumber = retryCount + 1
                 val requestTraceId = "llm_${attemptNumber}_${UUID.randomUUID().toString().substring(0, 8)}"
-                val request = createRequest(requestBody, requestTraceId, stream, attemptNumber)
+                val request = createRequest(requestBody, requestTraceId, stream, attemptNumber, codexSession?.id)
                 AppLogger.d(
                     "AIService",
                     "[req=$requestTraceId] 【发送消息】请求体构建完成，目标模型: $modelName，API端点: $apiEndpoint"
@@ -3289,15 +3310,25 @@ open class OpenAIProvider(
 
                 AppLogger.d("AIService", "[req=$requestTraceId] 【发送消息】准备连接到AI服务...")
 
-                // 创建Call对象并保存到activeCall中，以便可以取消
-                val call = client.newCall(request)
-                activeCall = call
-
-                AppLogger.d("AIService", "[req=$requestTraceId] 【发送消息】正在建立连接到服务器...")
-
                 // 确保在IO线程执行网络请求和响应体读取
                 AppLogger.d("AIService", "[req=$requestTraceId] 【发送消息】切换到IO线程执行网络请求")
                 withContext(Dispatchers.IO) {
+                    val codexSocket = codexSession?.webSocket
+                    if (stream && codexSocket != null) {
+                        activeCodexSocket = codexSocket
+                        val streamed = try {
+                            codexSocket.stream(client, request) { nextData ->
+                                processStreamingResponse(nextData, emitter, onTokensUpdated, context, onUsageReported, attemptNumber)
+                            }
+                        } finally {
+                            activeCodexSocket = null
+                        }
+                        if (streamed) return@withContext
+                    }
+
+                    val call = client.newCall(request)
+                    activeCall = call
+                    AppLogger.d("AIService", "[req=$requestTraceId] 【发送消息】正在建立连接到服务器...")
                     val executeStartNs = System.nanoTime()
                     AppLogger.d("AIService", "[req=$requestTraceId] 【发送消息】进入 call.execute()，开始等待响应头")
                     val response = call.execute()
@@ -3335,15 +3366,16 @@ open class OpenAIProvider(
                         // 根据stream参数处理响应
                         if (stream) {
                             AppLogger.d("AIService", "[req=$requestTraceId] 【发送消息】开始读取流式响应")
-                            val reader = responseBody.charStream().buffered()
-                            processStreamingResponse(
-                                reader,
-                                emitter,
-                                onTokensUpdated,
-                                context,
-                                onUsageReported,
-                                attemptNumber
-                            )
+                            responseBody.charStream().buffered().use { reader ->
+                                val events = reader.lineSequence()
+                                    .filter { it.startsWith("data:") }
+                                    .map { it.substring(5).trim() }
+                                    .iterator()
+                                processStreamingResponse(
+                                    { if (events.hasNext()) events.next() else null },
+                                    emitter, onTokensUpdated, context, onUsageReported, attemptNumber
+                                )
+                            }
                         } else {
                             AppLogger.d("AIService", "[req=$requestTraceId] 【发送消息】开始读取非流式响应")
                             val responseText = responseBody.string()

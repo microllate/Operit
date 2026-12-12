@@ -681,6 +681,9 @@ class ChatViewModel(private val context: Context) : ViewModel() {
         }
     }
 
+    internal suspend fun keepCodexChatWarm(chatId: String, enableThinking: Boolean) =
+        messageCoordinationDelegate.keepCodexChatWarm(chatId, enableThinking)
+
     fun switchChat(chatId: String) {
         chatHistoryDelegate.switchChat(chatId)
         chatRuntimeHolder.syncMainChatSelectionToFloating(chatId)

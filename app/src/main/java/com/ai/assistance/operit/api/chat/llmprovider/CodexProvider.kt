@@ -7,12 +7,28 @@ import com.ai.assistance.operit.data.api.CodexOAuthProtocol
 import com.ai.assistance.operit.data.model.ApiProviderType
 import com.ai.assistance.operit.data.model.ModelOption
 import java.util.UUID
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
+
+internal class CodexRequestSession(
+    chatId: String?,
+    val webSocket: CodexWebSocketTransport? = null,
+) : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<CodexRequestSession>
+
+    // Imported chat IDs can contain characters that are invalid in an HTTP header.
+    val id: String = if (chatId.isNullOrBlank()) {
+        UUID.randomUUID().toString()
+    } else {
+        UUID.nameUUIDFromBytes("operit-codex-chat:$chatId".toByteArray(Charsets.UTF_8)).toString()
+    }
+}
 
 private class CodexAccessTokenProvider(
     private val authManager: CodexAuthManager,
@@ -58,7 +74,6 @@ class CodexProvider(
         builder.header("ChatGPT-Account-ID", accountId)
         builder.header("originator", "operit")
         builder.header("User-Agent", "Operit/${BuildConfig.VERSION_NAME}")
-        builder.header("session-id", UUID.randomUUID().toString())
         authManager.currentResidency()?.let { residency ->
             builder.header("x-openai-internal-codex-residency", residency)
         }

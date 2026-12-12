@@ -12,6 +12,9 @@ import com.ai.assistance.operit.api.chat.enhance.FileBindingService
 import com.ai.assistance.operit.api.chat.enhance.MultiServiceManager
 import com.ai.assistance.operit.api.chat.enhance.ToolExecutionManager
 import com.ai.assistance.operit.api.chat.llmprovider.AIService
+import com.ai.assistance.operit.api.chat.llmprovider.CodexRequestSession
+import com.ai.assistance.operit.api.chat.llmprovider.CodexWebSocketTransport
+import com.ai.assistance.operit.core.chat.AIMessageManager
 import com.ai.assistance.operit.core.chat.logMessageTiming
 import com.ai.assistance.operit.core.chat.messageTimingNow
 import com.ai.assistance.operit.core.chat.hooks.PromptHookContext
@@ -41,6 +44,7 @@ import com.ai.assistance.operit.data.model.ConversationSummaryConfig
 import com.ai.assistance.operit.data.preferences.ApiPreferences
 import com.ai.assistance.operit.data.preferences.ExternalHttpApiPreferences
 import com.ai.assistance.operit.data.preferences.WakeWordPreferences
+import com.ai.assistance.operit.data.repository.ChatHistoryManager
 import com.ai.assistance.operit.util.stream.MutableSharedStream
 import com.ai.assistance.operit.util.stream.Stream
 import com.ai.assistance.operit.util.stream.StreamCollector
@@ -56,14 +60,15 @@ import com.ai.assistance.operit.R
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.cancelChildren
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -425,6 +430,7 @@ class EnhancedAIService private constructor(private val context: Context) {
 
     private data class MessageExecutionContext(
         val executionId: Int,
+        val codexRequestSession: CodexRequestSession,
         val streamBuffer: StringBuilder = StringBuilder(),
         val roundManager: ConversationRoundManager = ConversationRoundManager(),
         val isConversationActive: AtomicBoolean = AtomicBoolean(true),
@@ -435,6 +441,7 @@ class EnhancedAIService private constructor(private val context: Context) {
 
     private val activeExecutionContexts = ConcurrentHashMap<Int, MessageExecutionContext>()
     private val nextExecutionContextId = AtomicInteger(0)
+    private val foregroundCodexSocket = AtomicReference<CodexWebSocketTransport?>(null)
 
     private fun registerExecutionContext(context: MessageExecutionContext) {
         activeExecutionContexts[context.executionId] = context
@@ -899,6 +906,64 @@ class EnhancedAIService private constructor(private val context: Context) {
         )
     }
 
+    internal suspend fun keepCodexChatWarm(
+        chatId: String,
+        workspacePath: String?,
+        workspaceEnv: String?,
+        roleCardId: String?,
+        configId: String?,
+        modelIndex: Int?,
+        memorySpaceId: String?,
+        enableThinking: Boolean,
+    ): Unit = withContext(Dispatchers.IO) {
+        val lease = multiServiceManager.createCodexPrewarmService(configId, modelIndex)
+            ?: return@withContext
+        val socket = CodexWebSocketTransport()
+        foregroundCodexSocket.getAndSet(socket)?.retire()
+        try {
+            try {
+                val messages = ChatHistoryManager.getInstance(context).loadChatMessages(chatId)
+                val memory = AIMessageManager.getMemoryFromMessages(messages)
+                val imageLimited = AIMessageManager.limitImageLinksInChatHistory(
+                    memory, apiPreferences.maxImageHistoryUserTurnsFlow.first()
+                )
+                val history = AIMessageManager.limitMediaLinksInChatHistory(
+                    imageLimited, apiPreferences.maxMediaHistoryUserTurnsFlow.first()
+                )
+                val prepared = prepareConversationHistory(
+                    chatHistory = history,
+                    processedInput = "",
+                    chatId = chatId,
+                    workspacePath = workspacePath,
+                    workspaceEnv = workspaceEnv,
+                    promptFunctionType = PromptFunctionType.CHAT,
+                    roleCardId = roleCardId,
+                    enableGroupOrchestrationHint = false,
+                    modelConfig = lease.modelConfig,
+                    memorySpaceIdOverride = memorySpaceId,
+                )
+                val tools = getAvailableToolsForFunction(
+                    FunctionType.CHAT, chatId, PromptFunctionType.CHAT, roleCardId, lease.modelConfig
+                )
+                withContext(CodexRequestSession(chatId, socket)) {
+                    lease.service.prewarmCodexContext(
+                        context, prepared, lease.modelParameters, enableThinking, tools
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLogger.w(TAG, "Codex foreground prewarm did not complete", e)
+            } finally {
+                withContext(NonCancellable) { lease.close() }
+            }
+            awaitCancellation()
+        } finally {
+            foregroundCodexSocket.compareAndSet(socket, null)
+            socket.retire()
+        }
+    }
+
     /** Send a message to the AI service */
     suspend fun sendMessage(
         options: SendMessageOptions
@@ -963,9 +1028,16 @@ class EnhancedAIService private constructor(private val context: Context) {
 
         val eventChannel = MutableSharedStream<TextStreamEvent>(replay = Int.MAX_VALUE)
         val wrappedStream = stream {
+            val conversationId = chatId.takeIf {
+                functionType == FunctionType.CHAT && !internalSummary && !isSubTask
+            }
             val execContext =
                 MessageExecutionContext(
                     executionId = nextExecutionContextId.incrementAndGet(),
+                    codexRequestSession = CodexRequestSession(
+                        chatId = conversationId,
+                        webSocket = foregroundCodexSocket.get().takeIf { !conversationId.isNullOrBlank() }
+                    ),
                     conversationHistory = chatHistory.toMutableList(),
                     eventChannel = eventChannel
                 )
@@ -1151,7 +1223,7 @@ class EnhancedAIService private constructor(private val context: Context) {
                     var lastLogTime = messageTimingNow()
 
                     providerStreamCollectionStarted = true
-                    coroutineScope {
+                    withContext(execContext.codexRequestSession) {
                         val revisionJob =
                             revisableStream?.let { carrier ->
                                 launch {
@@ -2315,7 +2387,7 @@ class EnhancedAIService private constructor(private val context: Context) {
                 val revisionTracker = TextStreamRevisionTracker()
                 val revisionMutex = Mutex()
 
-                coroutineScope {
+                withContext(context.codexRequestSession) {
                     val revisionJob =
                         revisableStream?.let { carrier ->
                             launch {

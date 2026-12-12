@@ -588,7 +588,7 @@ object AIMessageManager {
         return windowSize
     }
 
-    private fun limitMediaLinksInChatHistory(
+    internal fun limitMediaLinksInChatHistory(
         history: List<PromptTurn>,
         keepLastUserMediaTurns: Int
     ): List<PromptTurn> {
@@ -612,7 +612,7 @@ object AIMessageManager {
         }
     }
 
-    private fun limitImageLinksInChatHistory(
+    internal fun limitImageLinksInChatHistory(
         history: List<PromptTurn>,
         keepLastUserImageTurns: Int
     ): List<PromptTurn> {

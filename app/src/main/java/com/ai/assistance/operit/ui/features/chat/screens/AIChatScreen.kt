@@ -41,6 +41,9 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.core.tools.AIToolHandler
@@ -426,6 +429,19 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
             is ActivePrompt.CharacterCard -> flowOf(null)
         }
     }.collectAsState(initial = null)
+    val codexLifecycle = LocalLifecycleOwner.current.lifecycle
+    val foregroundChatId = currentChatView?.id
+    LaunchedEffect(
+        actualViewModel, codexLifecycle, isCurrentScreen, isFloatingMode, foregroundChatId,
+        currentChatView?.workspace, currentChatView?.workspaceEnv, activePrompt, activeChatConfigId,
+        modelName, enableThinkingMode, thinkingOptionId, disableStreamOutput
+    ) {
+        val chatId = foregroundChatId ?: return@LaunchedEffect
+        if (!isCurrentScreen || isFloatingMode || disableStreamOutput) return@LaunchedEffect
+        codexLifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            actualViewModel.keepCodexChatWarm(chatId, enableThinkingMode)
+        }
+    }
     var historyDisplayMode by rememberLocal(
         "chat_history_display_mode",
         ChatHistoryDisplayMode.BY_FOLDER

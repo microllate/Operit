@@ -99,6 +99,14 @@ class TokenTrackingAIService(
 
     override fun release() = delegate.release()
 
+    override suspend fun prewarmCodexContext(
+        context: Context,
+        chatHistory: List<PromptTurn>,
+        modelParameters: List<ModelParameter<*>>,
+        enableThinking: Boolean,
+        availableTools: List<ToolPrompt>?,
+    ) = delegate.prewarmCodexContext(context, chatHistory, modelParameters, enableThinking, availableTools)
+
     override suspend fun sendMessage(
         context: Context,
         chatHistory: List<PromptTurn>,
