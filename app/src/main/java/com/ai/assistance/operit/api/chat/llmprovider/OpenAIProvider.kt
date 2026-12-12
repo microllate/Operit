@@ -618,7 +618,8 @@ open class OpenAIProvider(
         modelParameters: List<ModelParameter<*>> = emptyList(),
         stream: Boolean = true,
         availableTools: List<ToolPrompt>? = null,
-        preserveThinkInHistory: Boolean = false
+        preserveThinkInHistory: Boolean = false,
+        logRequestBody: Boolean = true,
     ): String {
         val jsonObject = JSONObject()
         jsonObject.put("model", modelName)
@@ -709,13 +710,15 @@ open class OpenAIProvider(
         customizeFinalRequestObject(finalRequestObject, messagesArray, toolsJson)
 
         // 使用分块日志函数记录请求体（省略过长的tools字段）
-        val logJson = JSONObject(finalRequestObject.toString())
-        if (logJson.has("tools")) {
-            val toolsArray = logJson.getJSONArray("tools")
-            logJson.put("tools", "[${toolsArray.length()} tools omitted for brevity]")
+        if (logRequestBody) {
+            val logJson = JSONObject(finalRequestObject.toString())
+            if (logJson.has("tools")) {
+                val toolsArray = logJson.getJSONArray("tools")
+                logJson.put("tools", "[${toolsArray.length()} tools omitted for brevity]")
+            }
+            val sanitizedLogJson = sanitizeImageDataForLogging(logJson)
+            logLargeString("AIService", sanitizedLogJson.toString(4), "Request body: ")
         }
-        val sanitizedLogJson = sanitizeImageDataForLogging(logJson)
-        logLargeString("AIService", sanitizedLogJson.toString(4), "Request body: ")
         return finalRequestObject.toString()
     }
 
@@ -1819,7 +1822,7 @@ open class OpenAIProvider(
     }
 
     // 创建请求
-    private suspend fun createRequest(
+    protected suspend fun createRequest(
         requestBody: RequestBody,
         requestTraceId: String,
         stream: Boolean,
@@ -3201,23 +3204,6 @@ open class OpenAIProvider(
         } finally {
             runCatching { flushImageBuffers(state, emitter) }
         }
-    }
-
-    override suspend fun prewarmCodexContext(
-        context: Context,
-        chatHistory: List<PromptTurn>,
-        modelParameters: List<ModelParameter<*>>,
-        enableThinking: Boolean,
-        availableTools: List<ToolPrompt>?,
-    ) {
-        if (providerType != ApiProviderType.OPENAI_CODEX) return
-        val session = currentCoroutineContext()[CodexRequestSession] ?: return
-        val socket = session.webSocket ?: return
-        val body = createRequestBody(
-            context, chatHistory, modelParameters, enableThinking, true, availableTools, false
-        )
-        val request = createRequest(body, "codex-prewarm", true, 1, session.id)
-        socket.prewarm(client, request)
     }
 
     override suspend fun sendMessage(

@@ -2,14 +2,18 @@ package com.ai.assistance.operit.api.chat.llmprovider
 
 import android.content.Context
 import com.ai.assistance.operit.BuildConfig
+import com.ai.assistance.operit.core.chat.hooks.PromptTurn
 import com.ai.assistance.operit.data.api.CodexAuthManager
 import com.ai.assistance.operit.data.api.CodexOAuthProtocol
 import com.ai.assistance.operit.data.model.ApiProviderType
 import com.ai.assistance.operit.data.model.ModelOption
+import com.ai.assistance.operit.data.model.ModelParameter
+import com.ai.assistance.operit.data.model.ToolPrompt
 import java.util.UUID
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -67,6 +71,23 @@ class CodexProvider(
     thinkingConfigurations = thinkingConfigurations,
     thinkingOptionId = thinkingOptionId,
 ) {
+    override suspend fun prewarmCodexContext(
+        context: Context,
+        chatHistory: List<PromptTurn>,
+        modelParameters: List<ModelParameter<*>>,
+        enableThinking: Boolean,
+        availableTools: List<ToolPrompt>?,
+    ) {
+        val session = currentCoroutineContext()[CodexRequestSession] ?: return
+        val socket = session.webSocket ?: return
+        val body = createResponsesRequestBody(
+            context, chatHistory, modelParameters, enableThinking, stream = true,
+            availableTools = availableTools, preserveThinkInHistory = false, prewarm = true
+        )
+        val request = createRequest(body, "codex-prewarm", true, 1, session.id)
+        socket.prewarm(httpClient, request)
+    }
+
     override fun applyAuthenticationHeaders(builder: Request.Builder, currentApiKey: String) {
         super.applyAuthenticationHeaders(builder, currentApiKey)
         val accountId = authManager.currentAccountId()
