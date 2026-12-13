@@ -105,6 +105,8 @@ open class OpenAIProvider(
     // private val client: OkHttpClient = HttpClientFactory.instance
 
     protected val JSON = "application/json".toMediaType()
+    private val codexCallIdAttribute = Regex("\\bcodex_call_id=\"([A-Za-z0-9_-]{1,128})\"")
+    private val codexCallIdPattern = Regex("[A-Za-z0-9_-]{1,128}")
 
     // 当前活跃的Call对象，用于取消流式传输
     private var activeCall: Call? = null
@@ -1070,7 +1072,9 @@ open class OpenAIProvider(
             for (i in 0 until toolCalls.length()) {
                 val sourceToolCall = toolCalls.optJSONObject(i) ?: continue
                 val toolCall = JSONObject(sourceToolCall.toString())
-                val callId = generatedToolCallId(nextToolCallOrdinal++)
+                val ordinal = nextToolCallOrdinal++
+                val nativeCallId = toolCall.remove("codex_call_id") as? String
+                val callId = nativeCallId ?: generatedToolCallId(ordinal)
                 toolCall.put("id", callId)
                 queuedToolCalls.put(toolCall)
                 queuedOpenToolCalls.add(
@@ -1438,7 +1442,7 @@ open class OpenAIProvider(
 
             // 构建XML格式
             val toolTagName = ChatMarkupRegex.generateRandomToolTagName()
-            xml.append("\n<$toolTagName name=\"$name\">")
+            xml.append(toolCallStartTag(toolTagName, name, toolCall.optString("id")))
 
             // 添加所有参数
             val keys = params.keys()
@@ -1503,6 +1507,17 @@ open class OpenAIProvider(
         var base = positive.toString(36)
         base = base.filter { it.isLetterOrDigit() }.lowercase()
         return if (base.isEmpty()) "0" else base
+    }
+
+    private fun toolCallStartTag(tagName: String, name: String, callId: String): String {
+        val attribute = if (providerType == ApiProviderType.OPENAI_CODEX &&
+            codexCallIdPattern.matches(callId)
+        ) {
+            " codex_call_id=\"$callId\""
+        } else {
+            ""
+        }
+        return "\n<$tagName name=\"$name\"${attribute}>"
     }
 
     // 向后兼容的快捷方法
@@ -1778,6 +1793,12 @@ open class OpenAIProvider(
             val callId = sanitizeToolCallId("call_${toolNamePart}_${hashPart}_$callIndex")
             toolCalls.put(JSONObject().apply {
                 put("id", callId)
+                if (providerType == ApiProviderType.OPENAI_CODEX) {
+                    val openingTag = match.value.substringBefore('>')
+                    codexCallIdAttribute.find(openingTag)?.groupValues?.get(1)?.let { nativeId ->
+                        put("codex_call_id", nativeId)
+                    }
+                }
                 put("type", "function")
                 put("function", JSONObject().apply {
                     put("name", toolName)
@@ -1952,7 +1973,7 @@ open class OpenAIProvider(
                 val toolTagName = state.toolCallState.getTagName(index)
                 val toolStartTag = if (state.toolCallState.emitted[index] != true) {
                     state.toolCallState.emitted[index] = true
-                    "\n<$toolTagName name=\"$name\">"
+                    toolCallStartTag(toolTagName, name, accumulated.optString("id"))
                 } else {
                     ""
                 }
@@ -2768,7 +2789,11 @@ open class OpenAIProvider(
 
                 val deltaCall = JSONObject().apply {
                     put("index", outputIndex)
-                    val callId = item.optString("call_id", item.optString("id", ""))
+                    val callId = if (providerType == ApiProviderType.OPENAI_CODEX) {
+                        item.optString("call_id")
+                    } else {
+                        item.optString("call_id", item.optString("id", ""))
+                    }
                     if (callId.isNotEmpty()) {
                         put("id", callId)
                     }
@@ -3315,7 +3340,9 @@ open class OpenAIProvider(
                     if (stream && codexSocket != null) {
                         activeCodexSocket = codexSocket
                         val streamed = try {
-                            codexSocket.stream(client, request) { nextData ->
+                            codexSocket.stream(client, request, onResponseStarted = {
+                                codexSession?.onResponseStarted?.invoke()
+                            }) { nextData ->
                                 processStreamingResponse(nextData, emitter, onTokensUpdated, context, onUsageReported, attemptNumber)
                             }
                         } finally {
@@ -3359,6 +3386,7 @@ open class OpenAIProvider(
                             "AIService",
                             "[req=$requestTraceId] 【发送消息】连接成功(状态码: ${response.code})，准备处理响应..."
                         )
+                        codexSession?.onResponseStarted?.invoke()
                         val responseBody = response.body ?: throw IOException(context.getString(R.string.openai_error_response_empty))
 
                         // 根据stream参数处理响应

@@ -23,6 +23,7 @@ import org.json.JSONObject
 internal class CodexRequestSession(
     chatId: String?,
     val webSocket: CodexWebSocketTransport? = null,
+    val onResponseStarted: () -> Unit = {},
 ) : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<CodexRequestSession>
 

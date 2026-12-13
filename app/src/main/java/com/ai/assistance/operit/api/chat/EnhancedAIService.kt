@@ -73,6 +73,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -1036,7 +1037,20 @@ class EnhancedAIService private constructor(private val context: Context) {
                     executionId = nextExecutionContextId.incrementAndGet(),
                     codexRequestSession = CodexRequestSession(
                         chatId = conversationId,
-                        webSocket = foregroundCodexSocket.get().takeIf { !conversationId.isNullOrBlank() }
+                        webSocket = foregroundCodexSocket.get().takeIf { !conversationId.isNullOrBlank() },
+                        onResponseStarted = {
+                            if (!isSubTask && !internalSummary) {
+                                _inputProcessingState.update { state ->
+                                    if (state is InputProcessingState.Connecting) {
+                                        InputProcessingState.Receiving(
+                                            context.getString(R.string.enhanced_waiting_model_output)
+                                        )
+                                    } else {
+                                        state
+                                    }
+                                }
+                            }
+                        }
                     ),
                     conversationHistory = chatHistory.toMutableList(),
                     eventChannel = eventChannel

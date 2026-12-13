@@ -76,6 +76,7 @@ internal class CodexWebSocketTransport {
     suspend fun stream(
         client: OkHttpClient,
         request: Request,
+        onResponseStarted: () -> Unit = {},
         consume: suspend (suspend () -> String?) -> Unit,
     ): Boolean {
         // Sending immediately after opening a chat need not wait for speculative warmup.
@@ -87,7 +88,10 @@ internal class CodexWebSocketTransport {
                 try {
                     val payload = websocketPayload(request)
                     val socket = connect(client, request)
-                    exchange(socket, payload, warmup = false, consume = consume)
+                    exchange(
+                        socket, payload, warmup = false,
+                        onResponseStarted = onResponseStarted, consume = consume
+                    )
                     true
                 } catch (e: Exception) {
                     closeConnection()
@@ -124,6 +128,7 @@ internal class CodexWebSocketTransport {
         connection: Connection,
         fullRequest: JSONObject,
         warmup: Boolean,
+        onResponseStarted: () -> Unit = {},
         consume: suspend (suspend () -> String?) -> Unit,
     ) {
         val input = fullRequest.getJSONArray("input")
@@ -132,17 +137,17 @@ internal class CodexWebSocketTransport {
         val wireRequest = JSONObject(fullRequest.toString()).apply {
             put("type", "response.create")
             if (warmup) put("generate", false)
-            if (!warmup && previous != null && options == previous.options &&
-                input.length() > previous.items.size &&
-                previous.items.indices.all { index -> input.get(index).toString() == previous.items[index] }
-            ) {
-                put("previous_response_id", previous.responseId)
-                put("input", JSONArray().apply {
-                    for (index in previous.items.size until input.length()) put(input.get(index))
-                })
+            if (!warmup && previous != null && options == previous.options) {
+                val additionalInput = incrementalInput(input, previous)
+                if (additionalInput != null) {
+                    put("previous_response_id", previous.responseId)
+                    put("input", additionalInput)
+                }
             }
         }
-        if (!connection.socket.send(wireRequest.toString())) {
+        val wireText = wireRequest.toString()
+        val sentAtNanos = System.nanoTime()
+        if (!connection.socket.send(wireText)) {
             throw IOException("Codex WebSocket closed before sending")
         }
         if (!warmup) {
@@ -153,15 +158,50 @@ internal class CodexWebSocketTransport {
         }
 
         var terminal = false
+        var sawFirstFrame = false
+        var sawResponseCreated = false
+        var sawFirstOutput = false
         var completedResponse: JSONObject? = null
+        val streamedOutput = sortedMapOf<Int, JSONObject>()
         consume {
             if (terminal) {
                 null
             } else {
-                val data = withTimeoutOrNull(connection.readTimeoutMs) { connection.events.receive() }
+                val frame = withTimeoutOrNull(connection.readTimeoutMs) { connection.events.receive() }
                     ?: throw SocketTimeoutException("Codex WebSocket response timed out")
-                val event = JSONObject(data)
-                when (event.optString("type")) {
+                val event = JSONObject(frame.text)
+                val type = event.optString("type")
+                if (!warmup) {
+                    val elapsedMs = (frame.receivedAtNanos - sentAtNanos) / 1_000_000
+                    if (!sawFirstFrame) {
+                        sawFirstFrame = true
+                        AppLogger.d("CodexWebSocket", "First frame: ${elapsedMs}ms")
+                        onResponseStarted()
+                    }
+                    if (!sawResponseCreated && type == "response.created") {
+                        sawResponseCreated = true
+                        AppLogger.d("CodexWebSocket", "Response created: ${elapsedMs}ms")
+                    }
+                    if (!sawFirstOutput && isOutputDelta(type) && event.optString("delta").isNotEmpty()) {
+                        sawFirstOutput = true
+                        AppLogger.d("CodexWebSocket", "First output delta: ${elapsedMs}ms")
+                    }
+                }
+                when (type) {
+                    "response.output_item.added", "response.output_item.done" -> {
+                        val index = event.optInt("output_index", -1)
+                        val item = event.optJSONObject("item")
+                        if (!warmup && index >= 0 && item != null &&
+                            (type == "response.output_item.done" || index !in streamedOutput)
+                        ) {
+                            streamedOutput[index] = item
+                        }
+                    }
+                    "response.function_call_arguments.done" -> {
+                        val item = streamedOutput[event.optInt("output_index", -1)]
+                        val args = event.optString("arguments")
+                        if (item != null && args.isNotEmpty()) item.put("arguments", args)
+                    }
                     "response.completed" -> {
                         terminal = true
                         completedResponse = event.optJSONObject("response")
@@ -171,29 +211,89 @@ internal class CodexWebSocketTransport {
                         if (warmup) throw IOException("Codex context warmup was rejected")
                     }
                 }
-                data
+                frame.text
             }
         }
         val response = completedResponse
         val responseId = response?.optString("id").orEmpty()
         val output = response?.optJSONArray("output")
-        if (warmup && (output?.length() ?: 0) > 0) {
+        val completedOutput = if (output == null) {
+            emptyList()
+        } else {
+            (0 until output.length()).mapNotNull { output.optJSONObject(it) }
+        }
+        if (warmup && completedOutput.isNotEmpty()) {
             throw IOException("Codex context warmup produced output")
         }
         connection.baseline = if (responseId.isNotBlank()) {
             Baseline(
                 responseId = responseId,
                 options = options,
-                items = buildList {
-                    for (index in 0 until input.length()) add(input.get(index).toString())
-                    if (output != null) {
-                        for (index in 0 until output.length()) add(output.get(index).toString())
-                    }
+                inputItems = (0 until input.length()).map { input.get(it).toString() },
+                outputItems = if (completedOutput.size >= streamedOutput.size) {
+                    completedOutput
+                } else {
+                    streamedOutput.values.toList()
                 },
+                pendingCallIds = (completedOutput + streamedOutput.values)
+                    .filter { it.optString("type") == "function_call" }
+                    .map { it.optString("call_id") }
+                    .toSet(),
             )
         } else {
             null
         }
+    }
+
+    private fun incrementalInput(input: JSONArray, previous: Baseline): JSONArray? {
+        val prefixSize = previous.inputItems.size + previous.outputItems.size
+        if (input.length() <= prefixSize) return null
+        if (previous.inputItems.indices.any { input.get(it).toString() != previous.inputItems[it] }) {
+            return null
+        }
+        for ((index, item) in previous.outputItems.withIndex()) {
+            val replayed = input.optJSONObject(previous.inputItems.size + index) ?: return null
+            if (!matchesOutputItem(item, replayed)) return null
+        }
+
+        val remaining = previous.pendingCallIds.toMutableSet()
+        val additional = JSONArray()
+        for (index in prefixSize until input.length()) {
+            val item = input.optJSONObject(index) ?: return null
+            when (item.optString("type")) {
+                // The server already has its own call. Never reintroduce a locally rebuilt call
+                // in a delta that references the earlier response.
+                "function_call" -> return null
+                "function_call_output" -> {
+                    val id = item.optString("call_id")
+                    if (id.isBlank() || !remaining.remove(id)) return null
+                }
+                else -> if (remaining.isNotEmpty()) return null
+            }
+            additional.put(item)
+        }
+        return additional.takeIf { remaining.isEmpty() }
+    }
+
+    private fun matchesOutputItem(original: JSONObject, replayed: JSONObject): Boolean {
+        if (original.toString() == replayed.toString()) return true
+        if (original.optString("type") != "function_call" ||
+            replayed.optString("type") != "function_call" ||
+            original.optString("call_id").isBlank() ||
+            original.optString("call_id") != replayed.optString("call_id") ||
+            original.optString("name") != replayed.optString("name")
+        ) return false
+
+        // The chat markup stores parameter values as text. Compare those values while retaining
+        // the server's original typed call in the response chain.
+        return runCatching {
+            val originalArgs = JSONObject(original.optString("arguments", "{}"))
+            val replayedArgs = JSONObject(replayed.optString("arguments", "{}"))
+            originalArgs.length() == replayedArgs.length() &&
+                originalArgs.keys().asSequence().all { key ->
+                    replayedArgs.has(key) && originalArgs.optString(key) == replayedArgs.optString(key)
+                }
+        }.getOrDefault(false)
     }
 
     private fun websocketPayload(request: Request): JSONObject {
@@ -213,7 +313,23 @@ internal class CodexWebSocketTransport {
         current?.socket?.cancel()
     }
 
-    private data class Baseline(val responseId: String, val options: String, val items: List<String>)
+    private fun isOutputDelta(type: String): Boolean = when (type) {
+        "response.output_text.delta",
+        "response.reasoning_text.delta",
+        "response.reasoning_summary_text.delta",
+        "response.function_call_arguments.delta" -> true
+        else -> false
+    }
+
+    private data class Frame(val text: String, val receivedAtNanos: Long)
+
+    private data class Baseline(
+        val responseId: String,
+        val options: String,
+        val inputItems: List<String>,
+        val outputItems: List<JSONObject>,
+        val pendingCallIds: Set<String>,
+    )
 
     private class Connection(
         val handshake: Request,
@@ -221,7 +337,7 @@ internal class CodexWebSocketTransport {
     ) : WebSocketListener() {
         lateinit var socket: WebSocket
         val opened = CompletableDeferred<Unit>()
-        val events = Channel<String>(Channel.UNLIMITED)
+        val events = Channel<Frame>(Channel.UNLIMITED)
         @Volatile var closed = false
         var baseline: Baseline? = null
 
@@ -230,7 +346,7 @@ internal class CodexWebSocketTransport {
         }
 
         override fun onMessage(webSocket: WebSocket, text: String) {
-            events.trySend(text)
+            events.trySend(Frame(text, System.nanoTime()))
         }
 
         override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {

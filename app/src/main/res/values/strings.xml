@@ -7785,6 +7785,7 @@
     <string name="enhanced_processing_input">正在处理输入...</string>
     <string name="enhanced_processing_message">正在处理消息...</string>
     <string name="enhanced_connecting_service">正在连接AI服务...</string>
+    <string name="enhanced_waiting_model_output">已连接，等待模型输出…</string>
     <string name="enhanced_receiving_response">正在接收AI响应...</string>
     <string name="enhanced_error_with_message">错误: %1$s</string>
     <string name="enhanced_pure_thinking_only_warning">警告：请输出正文内容，禁止仅输出思考内容。</string>
