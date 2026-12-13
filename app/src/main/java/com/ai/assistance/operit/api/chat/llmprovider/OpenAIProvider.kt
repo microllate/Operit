@@ -619,7 +619,19 @@ open class OpenAIProvider(
         stream: Boolean = true,
         availableTools: List<ToolPrompt>? = null,
         preserveThinkInHistory: Boolean = false,
-        logRequestBody: Boolean = true,
+    ): String = createRequestBodyInternal(
+        context, chatHistory, modelParameters, stream, availableTools, preserveThinkInHistory,
+        logRequestBody = true
+    )
+
+    protected fun createRequestBodyInternal(
+        context: Context,
+        chatHistory: List<PromptTurn>,
+        modelParameters: List<ModelParameter<*>>,
+        stream: Boolean,
+        availableTools: List<ToolPrompt>?,
+        preserveThinkInHistory: Boolean,
+        logRequestBody: Boolean,
     ): String {
         val jsonObject = JSONObject()
         jsonObject.put("model", modelName)
