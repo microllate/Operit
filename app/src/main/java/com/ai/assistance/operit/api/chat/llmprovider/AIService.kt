@@ -73,6 +73,15 @@ interface AIService {
             onUsageFinalized: (suspend (attempt: Int?) -> Unit)? = null,
     ): Stream<String>
 
+    /** Prepares context for a foreground Codex chat without generating a reply. */
+    suspend fun prewarmCodexContext(
+        context: Context,
+        chatHistory: List<PromptTurn>,
+        modelParameters: List<ModelParameter<*>>,
+        enableThinking: Boolean,
+        availableTools: List<ToolPrompt>?,
+    ) = Unit
+
     /**
      * 测试与AI服务的连接
      *

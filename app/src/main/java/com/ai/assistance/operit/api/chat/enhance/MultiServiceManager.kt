@@ -7,6 +7,7 @@ import com.ai.assistance.operit.api.chat.llmprovider.AIServiceFactory
 import com.ai.assistance.operit.api.chat.llmprovider.RateLimitedAIService
 import com.ai.assistance.operit.api.chat.llmprovider.RateLimiterRegistry
 import com.ai.assistance.operit.api.chat.llmprovider.RequestConcurrencyRegistry
+import com.ai.assistance.operit.data.model.ApiProviderType
 import com.ai.assistance.operit.data.model.FunctionType
 import com.ai.assistance.operit.data.model.ModelConfigData
 import com.ai.assistance.operit.data.model.ModelParameter
@@ -122,6 +123,20 @@ class MultiServiceManager(private val context: Context) {
             service = managedService.service,
             modelConfig = managedService.modelConfig,
             modelParameters = modelParameters
+        )
+    }
+
+    /** The warmup owns its request builder and cannot overwrite live token counters. */
+    internal suspend fun createCodexPrewarmService(configId: String?, modelIndex: Int?): ServiceLease? {
+        val mapping = functionalConfigManager.getConfigMappingForFunction(FunctionType.CHAT)
+        val config = modelConfigManager.getModelConfigFlow(configId ?: mapping.configId).first()
+        if (config.apiProviderType != ApiProviderType.OPENAI_CODEX) return null
+        val service = createServiceFromConfig(config, modelIndex ?: mapping.modelIndex)
+        return ServiceLease(
+            closeAction = { service.release() },
+            service = service,
+            modelConfig = config,
+            modelParameters = modelConfigManager.getModelParametersForConfig(config.id)
         )
     }
 

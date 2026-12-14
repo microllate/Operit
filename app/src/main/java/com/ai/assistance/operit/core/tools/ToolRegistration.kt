@@ -858,6 +858,17 @@ fun registerAllTools(handler: AIToolHandler, context: Context) {
             }
     )
 
+    handler.registerTool(
+            name = "remember_common_fact",
+            descriptionGenerator = { tool ->
+                val title = tool.parameters.find { it.name == "title" }?.value ?: ""
+                s(R.string.toolreg_create_memory_desc, title)
+            },
+            executor = { tool ->
+                ToolGetter.getMemoryQueryToolExecutor(context).invoke(tool)
+            }
+    )
+
     // 注册创建记忆工具
     handler.registerTool(
             name = "create_memory",

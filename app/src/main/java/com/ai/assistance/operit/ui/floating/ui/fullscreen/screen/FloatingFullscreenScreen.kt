@@ -64,6 +64,7 @@ import com.ai.assistance.operit.data.preferences.CharacterCardManager
 import com.ai.assistance.operit.data.preferences.CharacterGroupCardManager
 import com.ai.assistance.operit.data.preferences.ActivePromptManager
 import com.ai.assistance.operit.data.model.ActivePrompt
+import com.ai.assistance.operit.api.voice.VoiceServiceFactory
 import com.ai.assistance.operit.data.preferences.SpeechServiceProfilesPreferences
 import com.ai.assistance.operit.data.preferences.UserPreferencesManager
 import com.ai.assistance.operit.data.preferences.WakeWordPreferences
@@ -183,6 +184,11 @@ fun FloatingFullscreenMode(floatContext: FloatContext) {
     val speechServiceProfiles = remember { SpeechServiceProfilesPreferences(context) }
     val currentTtsProfile by speechServiceProfiles.currentTtsProfileOrNullFlow.collectAsState(initial = null)
     val ttsCleanerRegexs = currentTtsProfile?.cleanerRegexs
+    val readWholeReply = when (currentTtsProfile?.serviceType) {
+        VoiceServiceFactory.VoiceServiceType.EDGE_TTS -> true
+        VoiceServiceFactory.VoiceServiceType.HTTP_TTS -> currentTtsProfile?.httpConfig?.readWholeMessage == true
+        else -> false
+    }
     
     val wakePrefs = remember { WakeWordPreferences(context.applicationContext) }
     val autoNewChatGroup by wakePrefs.autoNewChatGroupFlow.collectAsState(initial = WakeWordPreferences.DEFAULT_AUTO_NEW_CHAT_GROUP)
@@ -252,7 +258,8 @@ fun FloatingFullscreenMode(floatContext: FloatContext) {
         val activeCleanerRegexs = ttsCleanerRegexs ?: return@LaunchedEffect
         viewModel.processAndSpeakAiMessage(
             latestMessage,
-            activeCleanerRegexs
+            activeCleanerRegexs,
+            readWholeReply
         )
     }
 

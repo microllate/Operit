@@ -681,6 +681,9 @@ class ChatViewModel(private val context: Context) : ViewModel() {
         }
     }
 
+    internal suspend fun keepCodexChatWarm(chatId: String, enableThinking: Boolean) =
+        messageCoordinationDelegate.keepCodexChatWarm(chatId, enableThinking)
+
     fun switchChat(chatId: String) {
         chatHistoryDelegate.switchChat(chatId)
         chatRuntimeHolder.syncMainChatSelectionToFloating(chatId)
@@ -906,7 +909,12 @@ class ChatViewModel(private val context: Context) : ViewModel() {
                     messagesToSummarize,
                     autoContinue = false,
                     isGroupChat = isGroupChat,
-                    summaryConfig = summaryConfig
+                    summaryConfig = summaryConfig,
+                    workspacePath = currentChat?.workspace,
+                    chatId = currentChatId,
+                    sendHiddenSummary = { instruction ->
+                        messageCoordinationDelegate.sendManualSummaryThroughChat(currentChatId, instruction)
+                    }
                 )
 
                 if (summaryMessage != null) {
@@ -3023,8 +3031,8 @@ class ChatViewModel(private val context: Context) : ViewModel() {
                     return@launch
                 }
 
-                val cleanerRegexs = speechServiceProfiles.getCurrentTtsProfile().cleanerRegexs
-                val cleanedText = TtsCleaner.clean(message, cleanerRegexs)
+                val ttsProfile = speechServiceProfiles.getCurrentTtsProfile()
+                val cleanedText = TtsCleaner.clean(message, ttsProfile.cleanerRegexs)
                 val cleanMessage = WaifuMessageProcessor.cleanContentForWaifu(cleanedText)
                 AppLogger.d(
                     TAG,
@@ -3038,7 +3046,16 @@ class ChatViewModel(private val context: Context) : ViewModel() {
                     return@launch
                 }
 
-                val segments = TtsSegmenter.split(cleanMessage)
+                val readWholeMessage = when (ttsProfile.serviceType) {
+                    VoiceServiceFactory.VoiceServiceType.EDGE_TTS -> true
+                    VoiceServiceFactory.VoiceServiceType.HTTP_TTS -> ttsProfile.httpConfig.readWholeMessage
+                    else -> false
+                }
+                val segments = if (readWholeMessage) {
+                    listOf(cleanMessage)
+                } else {
+                    TtsSegmenter.split(cleanMessage)
+                }
                 AppLogger.d(TAG, "speech[segments] count=${segments.size} lengths=${segments.joinToString(prefix = "[", postfix = "]") { it.length.toString() }}")
                 var isFirstSegment = true
                 for ((index, segment) in segments.withIndex()) {

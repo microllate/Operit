@@ -54,6 +54,20 @@ open class OpenAIResponsesProvider(
         stream: Boolean,
         availableTools: List<ToolPrompt>?,
         preserveThinkInHistory: Boolean
+    ): RequestBody = createResponsesRequestBody(
+        context, chatHistory, modelParameters, enableThinking, stream, availableTools,
+        preserveThinkInHistory, prewarm = false
+    )
+
+    protected fun createResponsesRequestBody(
+        context: Context,
+        chatHistory: List<PromptTurn>,
+        modelParameters: List<ModelParameter<*>>,
+        enableThinking: Boolean,
+        stream: Boolean,
+        availableTools: List<ToolPrompt>?,
+        preserveThinkInHistory: Boolean,
+        prewarm: Boolean,
     ): RequestBody {
         val requestChatHistory =
             if (enableThinking) {
@@ -67,11 +81,14 @@ open class OpenAIResponsesProvider(
             modelParameters,
             stream,
             availableTools,
-            preserveThinkInHistory
+            preserveThinkInHistory,
+            logRequestBody = !prewarm
         )
         val jsonObject = JSONObject(baseRequestBodyJson)
 
         applyResponsesReasoningEffort(context, jsonObject, enableThinking)
+
+        if (prewarm) return createJsonRequestBody(jsonObject.toString())
 
         val logJson = JSONObject(jsonObject.toString())
         if (logJson.has("tools")) {
@@ -85,7 +102,7 @@ open class OpenAIResponsesProvider(
             "Final Responses request body: "
         )
 
-        return createJsonRequestBody(jsonObject.toString())
+        return createJsonRequestBody(jsonObject.toString(), context)
     }
 
     override fun customizeFinalRequestObject(

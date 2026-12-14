@@ -65,6 +65,8 @@ class MemoryAutoSaveCandidateRepository(
             )
             .build()
             .find()
+            // Retain legacy automatic candidates on disk, but process only user-selected messages.
+            .filter { MemoryAutoSaveCandidate.isSelectedUserMessageSource(it.sourceType) }
             .sortedBy { it.createdAt.time }
     }
 
