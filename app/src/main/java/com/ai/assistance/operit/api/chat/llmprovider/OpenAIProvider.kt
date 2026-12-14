@@ -207,6 +207,14 @@ open class OpenAIProvider(
         throw IOException(exceptionMessage)
     }
 
+    private fun logCodexResponseModel(response: JSONObject?) {
+        if (providerType != ApiProviderType.OPENAI_CODEX) return
+
+        // Record the server's model ID independently of the configured request model.
+        val responseModel = response?.opt("model") as? String
+        AppLogger.d("CodexModel", "response.model=${responseModel?.takeIf { it.isNotBlank() } ?: "<missing>"}")
+    }
+
     // 重置token计数
     override fun resetTokenCounts() {
         tokenCacheManager.resetTokenCounts()
@@ -2850,6 +2858,7 @@ open class OpenAIProvider(
 
             "response.completed", "response.incomplete" -> {
                 val responseObj = jsonResponse.optJSONObject("response")
+                logCodexResponseModel(responseObj)
                 val usage = responseObj?.optJSONObject("usage")
                 val reasoningTokens =
                     usage
@@ -3415,6 +3424,7 @@ open class OpenAIProvider(
                                 val handledImages = tryHandleOpenAiImageResponse(jsonResponse, emitter, null)
 
                                 if (useResponsesApi) {
+                                    logCodexResponseModel(jsonResponse)
                                     val parsed = parseResponsesNonStreamingResponse(jsonResponse)
                                     val responseDisplayState = StreamingState()
 
