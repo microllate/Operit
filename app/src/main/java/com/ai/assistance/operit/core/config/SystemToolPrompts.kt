@@ -64,6 +64,11 @@ object SystemToolPrompts {
                 )
             ),
             ToolPrompt(
+                name = "package_wait",
+                description = "Collect the next page or wait up to 20s for a plugin task. Reuse execution_id for RUNNING or has_more_output=true. Never restart it.",
+                parametersStructured = listOf(ToolParameterSchema(name = "execution_id", description = "Plugin execution_id", required = true))
+            ),
+            ToolPrompt(
                 name = "use_package",
                 description = "Activate a package only when its specific capabilities are needed. Do not activate super_admin solely for Linux file operations or code search; prefer execute_hidden_terminal_command. For Android shell commands prefer execute_shell.",
                 parametersStructured = listOf(
@@ -101,6 +106,11 @@ object SystemToolPrompts {
                     ToolParameterSchema(name = "executor_key", type = "string", description = "Optional terminal context key", required = false, default = "default"),
                     ToolParameterSchema(name = "timeout_ms", type = "integer", description = "Timeout in milliseconds", required = false, default = "120000")
                 )
+            ),
+            ToolPrompt(
+                name = "package_wait",
+                description = "领取插件任务结果或下一页，每次最多等待20秒。遇到 RUNNING 或 has_more_output=true 时沿用 execution_id 查询，勿重跑。",
+                parametersStructured = listOf(ToolParameterSchema(name = "execution_id", description = "Plugin execution_id", required = true))
             ),
             ToolPrompt(
                 name = "use_package",

@@ -353,7 +353,8 @@ class StandardTerminalCommandExecutor(private val context: Context) {
     private fun failure(tool: AITool, message: String) =
         ToolResult(toolName = tool.name, success = false, result = StringResultData(""), error = message)
 
-    private fun owner() = ToolExecutionManager.currentToolRuntimeContext()?.chatId?.takeIf { it.isNotBlank() }
+    private fun owner() = ToolExecutionManager.currentToolRuntimeContext()
+        ?.takeIf { it.allowTerminalWait }?.chatId?.takeIf { it.isNotBlank() }
 
     private fun receive(tool: AITool, id: String, task: Pending): ToolResult = runBlocking {
         val result = withTimeoutOrNull(WAIT_MS) { task.result.await() }

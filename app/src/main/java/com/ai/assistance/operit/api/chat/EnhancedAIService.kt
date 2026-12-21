@@ -436,6 +436,8 @@ class EnhancedAIService private constructor(private val context: Context) {
         val roundManager: ConversationRoundManager = ConversationRoundManager(),
         val isConversationActive: AtomicBoolean = AtomicBoolean(true),
         val conversationHistory: MutableList<PromptTurn>,
+        val windowCache: WindowCache = WindowCache(),
+        var normalizedThrough: Int = 0,
         val eventChannel: MutableSharedStream<TextStreamEvent>,
         var modelExecutionSnapshot: ModelExecutionSnapshot? = null
     )
@@ -709,13 +711,30 @@ class EnhancedAIService private constructor(private val context: Context) {
     val breakdown = _breakdown.asStateFlow()
     private val attachmentBlock = Regex("""<attachment\b[^>]*>.*?</attachment>""", RegexOption.DOT_MATCHES_ALL)
 
-    private fun estimateBreakdown(history: List<PromptTurn>, tools: List<ToolPrompt>?): WindowBreakdown {
-        var system = 0L
-        var declarations = tools.orEmpty().sumOf { ChatUtils.estimateTokenCount(it.toString()) }
-        var files = 0L
-        var results = 0L
-        var conversation = 0L
-        for (turn in history) {
+    private class WindowCache {
+        val history = mutableListOf<PromptTurn>()
+        var counts = WindowBreakdown(0, 0, 0, 0, 0)
+        var schemas: List<ToolPrompt> = emptyList()
+        var schemaTokens = 0L
+    }
+
+    private fun estimateBreakdown(
+        history: List<PromptTurn>, tools: List<ToolPrompt>?, cache: WindowCache
+    ): WindowBreakdown {
+        // Normalization can rewrite an old turn. Reuse counts only for an unchanged prefix.
+        if (cache.schemas.isEmpty() != tools.isNullOrEmpty() || cache.history.size > history.size ||
+            cache.history.indices.any { cache.history[it] != history[it] }
+        ) {
+            cache.history.clear()
+            cache.counts = WindowBreakdown(0, 0, 0, 0, 0)
+        }
+        if (cache.schemas != tools.orEmpty()) {
+            cache.schemas = tools.orEmpty().toList()
+            cache.schemaTokens = cache.schemas.sumOf { ChatUtils.estimateTokenCount(it.toString()) }
+        }
+        var (system, declarations, files, results, conversation) = cache.counts
+        for (index in cache.history.size until history.size) {
+            val turn = history[index]
             val text = turn.content
             val tokens = ChatUtils.estimateTokenCount(text)
             when (turn.kind) {
@@ -738,7 +757,9 @@ class EnhancedAIService private constructor(private val context: Context) {
                 else -> conversation += tokens
             }
         }
-        return WindowBreakdown(system, declarations, files, results, conversation)
+        cache.history.addAll(history.subList(cache.history.size, history.size))
+        cache.counts = WindowBreakdown(system, declarations, files, results, conversation)
+        return cache.counts.copy(tools = declarations + cache.schemaTokens)
     }
 
     private fun publishRequestWindowEstimate(windowSize: Long) {
@@ -749,7 +770,8 @@ class EnhancedAIService private constructor(private val context: Context) {
         serviceForFunction: AIService,
         preparedHistory: List<PromptTurn>,
         availableTools: List<ToolPrompt>?,
-        publishEstimate: Boolean
+        publishEstimate: Boolean,
+        windowCache: WindowCache = WindowCache()
     ): Long {
         val windowSize =
             serviceForFunction.calculateInputTokens(
@@ -757,7 +779,7 @@ class EnhancedAIService private constructor(private val context: Context) {
                 availableTools = availableTools
             )
         if (publishEstimate) {
-            _breakdown.value = if (windowSize > 0) estimateBreakdown(preparedHistory, availableTools) else null
+            _breakdown.value = if (windowSize > 0) estimateBreakdown(preparedHistory, availableTools, windowCache) else null
             publishRequestWindowEstimate(windowSize)
         }
         return windowSize
@@ -1236,11 +1258,13 @@ class EnhancedAIService private constructor(private val context: Context) {
                         }
                     execContext.conversationHistory.clear()
                     execContext.conversationHistory.addAll(requestHistory)
+                    execContext.normalizedThrough = 0
                     estimatePreparedRequestWindow(
                         serviceForFunction = serviceForFunction,
                         preparedHistory = requestHistory,
                         availableTools = availableTools,
-                        publishEstimate = true
+                        publishEstimate = true,
+                        windowCache = execContext.windowCache
                     )
                     
                     // 使用新的Stream API
@@ -2336,10 +2360,11 @@ class EnhancedAIService private constructor(private val context: Context) {
             )
         )
 
-        val normalizedChatHistory =
-            conversationService.normalizeConversationHistoryForModel(context.conversationHistory)
-        context.conversationHistory.clear()
-        context.conversationHistory.addAll(normalizedChatHistory)
+        // After request preparation this execution only appends assistant turns and tool results.
+        val newTurns = context.conversationHistory.subList(context.normalizedThrough, context.conversationHistory.size)
+        val normalized = conversationService.normalizeConversationHistoryForModel(newTurns)
+        normalized.forEachIndexed { index, turn -> newTurns[index] = turn }
+        context.normalizedThrough = context.conversationHistory.size
 
         // Get current conversation history is now just the normalized context history
         val currentChatHistory = context.conversationHistory
@@ -2385,7 +2410,8 @@ class EnhancedAIService private constructor(private val context: Context) {
             serviceForFunction = serviceForFunction,
             preparedHistory = currentChatHistory,
             availableTools = availableTools,
-            publishEstimate = true
+            publishEstimate = true,
+            windowCache = context.windowCache
         )
 
         // 普通总结阈值只用于任务结束后的总结判断，不得在工具循环中打断任务。

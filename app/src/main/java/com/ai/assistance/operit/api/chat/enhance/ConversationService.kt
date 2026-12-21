@@ -691,6 +691,7 @@ class ConversationService(
     }
 
     private fun normalizeToolResultMarkupForModel(content: String): String {
+        if (!content.contains(APPLY_FILE_TOOL_NAME, ignoreCase = true)) return content
         return ChatMarkupRegex.toolResultTagWithAttrs.replace(content) { matchResult ->
             val tagName = matchResult.groupValues[1]
             val attrs = matchResult.groupValues[2]

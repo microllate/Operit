@@ -47,7 +47,8 @@ PACKAGE SYSTEM
   <param name="package_name">package_name_here</param>
   </tool>
 - This will show you all the tools in the package and how to use them
-- Only after activating a package, you can use its tools directly"""
+- Only after activating a package, you can use its tools directly
+- Batch independent reads. Wait for prerequisites before dependent calls. For RUNNING plugin tasks, do independent work before package_wait. Read further pages only as needed."""
     private const val PACKAGE_SYSTEM_GUIDELINES_CN = """
 包系统：
 - 一些额外功能通过包提供
@@ -56,7 +57,8 @@ PACKAGE SYSTEM
   <param name="package_name">package_name_here</param>
   </tool>
 - 这将显示包中的所有工具及其使用方法
-- 只有在激活包后，才能直接使用其工具"""
+- 只有在激活包后，才能直接使用其工具
+- 独立只读查询同轮提交，依赖前一步结果的操作分轮执行。插件返回 RUNNING 时先做独立工作，再用 package_wait 取结果，按需领取后续页。"""
 
 
     // Tool Call API 模式下的包系统说明（不使用XML格式）
@@ -67,7 +69,8 @@ PACKAGE SYSTEM
 - If use_package for a package has appeared earlier in this chat, treat that package as activated
 - For package tools, call package_proxy:
   - Set tool_name to the actual package tool name (e.g. packageName:toolName)
-  - Put target tool arguments in params as a JSON object"""
+  - Put target tool arguments in params as a JSON object
+- Batch independent reads. Wait for prerequisites before dependent calls. For RUNNING plugin tasks, do independent work before package_wait. Read further pages only as needed."""
 
     private const val PACKAGE_SYSTEM_GUIDELINES_TOOL_CALL_CN = """
 包系统：
@@ -76,7 +79,8 @@ PACKAGE SYSTEM
 - 只要本次聊天中该包曾出现过 use_package，就视为该包已激活
 - 调用包工具请使用 package_proxy：
   - tool_name 填写真实工具名（例如 packageName:toolName）
-  - 将目标工具参数放入 params（JSON对象）"""
+  - 将目标工具参数放入 params（JSON对象）
+- 独立只读查询同轮提交，依赖前一步结果的操作分轮执行。插件返回 RUNNING 时先做独立工作，再用 package_wait 取结果，按需领取后续页。"""
 
     private suspend fun getAvailableToolsEn(
         chatId: String?,

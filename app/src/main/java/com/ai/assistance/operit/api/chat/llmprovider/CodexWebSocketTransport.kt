@@ -134,13 +134,17 @@ internal class CodexWebSocketTransport {
         requestId: String? = null,
     ) {
         val input = fullRequest.getJSONArray("input")
-        val options = JSONObject(fullRequest.toString()).apply { remove("input") }.toString()
+        // The payload is private to this exchange. Keep the full input for the next baseline.
+        val options = JSONObject().apply {
+            fullRequest.keys().forEach { key -> if (key != "input") put(key, fullRequest.get(key)) }
+        }.toString()
         val previous = connection.baseline
-        val wireRequest = JSONObject(fullRequest.toString()).apply {
+        val inputItems = (0 until input.length()).map { input.get(it).toString() }
+        val wireRequest = fullRequest.apply {
             put("type", "response.create")
             if (warmup) put("generate", false)
             if (!warmup && previous != null && options == previous.options) {
-                val additionalInput = incrementalInput(input, previous)
+                val additionalInput = incrementalInput(input, inputItems, previous)
                 if (additionalInput != null) {
                     put("previous_response_id", previous.responseId)
                     put("input", additionalInput)
@@ -244,7 +248,7 @@ internal class CodexWebSocketTransport {
             Baseline(
                 responseId = responseId,
                 options = options,
-                inputItems = (0 until input.length()).map { input.get(it).toString() },
+                inputItems = inputItems,
                 outputItems = if (completedOutput.size >= streamedOutput.size) {
                     completedOutput
                 } else {
@@ -260,10 +264,10 @@ internal class CodexWebSocketTransport {
         }
     }
 
-    private fun incrementalInput(input: JSONArray, previous: Baseline): JSONArray? {
+    private fun incrementalInput(input: JSONArray, inputItems: List<String>, previous: Baseline): JSONArray? {
         val prefixSize = previous.inputItems.size + previous.outputItems.size
         if (input.length() <= prefixSize) return null
-        if (previous.inputItems.indices.any { input.get(it).toString() != previous.inputItems[it] }) {
+        if (previous.inputItems.indices.any { inputItems[it] != previous.inputItems[it] }) {
             return null
         }
         for ((index, item) in previous.outputItems.withIndex()) {

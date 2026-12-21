@@ -46,6 +46,8 @@ object ToolExecutionManager {
 
     data class ToolRuntimeContext(
         val chatId: String? = null,
+        val allowPackageWait: Boolean = false,
+        val allowTerminalWait: Boolean = false,
         val callerCardId: String? = null,
         val workspacePath: String? = null,
         val toolExposureMode: ToolExposureMode = ToolExposureMode.FULL
@@ -538,8 +540,15 @@ object ToolExecutionManager {
         val chatWorkspacePath = callerChatId?.let {
             ChatHistoryManager.getInstance(context).getChatWorkspacePath(it)
         }
+        val globalVisibility = if (callerCardId.isNullOrBlank() && !callerChatId.isNullOrBlank()) {
+            com.ai.assistance.operit.data.preferences.ApiPreferences.getInstance(context).toolPromptVisibilityFlow.first()
+        } else null
+        fun waitAllowed(name: String): Boolean = toolExposureMode == ToolExposureMode.FULL &&
+            (roleCardToolAccess?.isBuiltinToolAllowed(name) ?: (globalVisibility != null && globalVisibility[name] != false))
         val toolRuntimeContext =
             ToolRuntimeContext(
+                allowPackageWait = waitAllowed("package_wait"),
+                allowTerminalWait = waitAllowed("wait_hidden_terminal"),
                 chatId = callerChatId,
                 callerCardId = callerCardId,
                 workspacePath = chatWorkspacePath,
@@ -629,7 +638,7 @@ object ToolExecutionManager {
         val independentReads = setOf(
             "list_files", "read_file", "read_file_part", "read_file_full", "file_exists",
             "find_files", "file_info", "grep_code", "grep_context", "calculate", "ffmpeg_info",
-            "query_memory", "get_memory_by_title", "device_info", "visit_web", "wait_hidden_terminal"
+            "query_memory", "get_memory_by_title", "device_info", "visit_web", "wait_hidden_terminal", "package_wait"
         )
         suspend fun runOne(item: IndexedValue<ToolInvocation>) {
             val result = executeTool(item.value, toolHandler, packageManager, toolRuntimeContext)
@@ -686,10 +695,20 @@ object ToolExecutionManager {
 
                 toolHandler.notifyToolExecutionStarted(invocation.tool)
 
-                val finalResult = aggregateToolResults(
+                suspend fun invokeApproved() = aggregateToolResults(
                     displayToolName,
                     executeToolSafely(invocation, executor, toolHandler)
                 )
+                val finalResult = if (runtimeContext.allowPackageWait && !runtimeContext.chatId.isNullOrBlank() &&
+                    displayToolName.contains(':') &&
+                    isJsPackageTool(displayToolName, packageManager.getAvailablePackages().keys)
+                ) {
+                    PackageExecutions.start(
+                        runtimeContext, displayToolName, toolRuntimeContextThreadLocal.asContextElement(runtimeContext)
+                    ) { invokeApproved() }
+                } else {
+                    invokeApproved()
+                }
                 toolHandler.notifyToolExecutionResult(invocation.tool, finalResult)
                 return@withContext finalResult
             } finally {

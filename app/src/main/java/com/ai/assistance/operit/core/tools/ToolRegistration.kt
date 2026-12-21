@@ -3,6 +3,7 @@ package com.ai.assistance.operit.core.tools
 import android.content.Context
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.api.chat.enhance.ToolExecutionManager
+import com.ai.assistance.operit.api.chat.enhance.PackageExecutions
 import com.ai.assistance.operit.core.tools.climode.CliToolModeSupport
 import com.ai.assistance.operit.core.tools.climode.ToolExposureMode
 import com.ai.assistance.operit.core.tools.defaultTool.ToolGetter
@@ -1150,6 +1151,17 @@ fun registerAllTools(handler: AIToolHandler, context: Context) {
                     forwardedParameters = resolvedInvocation.forwardedParameters,
                     useEnglish = useEnglish
                 )
+            }
+    )
+
+    handler.registerTool(
+            name = "package_wait",
+            descriptionGenerator = { "package_wait" },
+            executor = { tool ->
+                val id = tool.parameters.firstOrNull { it.name == "execution_id" }?.value?.trim().orEmpty()
+                val owner = ToolExecutionManager.currentToolRuntimeContext()
+                val access = resolveCurrentRoleCardToolAccess()
+                runBlocking { PackageExecutions.collect(id, owner, access) }
             }
     )
 

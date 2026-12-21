@@ -334,51 +334,8 @@ open class OpenAIProvider(
             AppLogger.d(tag, "${prefix.trimEnd()}[empty]")
             return
         }
-        logLargeString(tag, finalOutput, prefix)
+        AppLogger.d(tag, "${prefix.trimEnd()} chars=${finalOutput.length}")
     }
-
-     protected fun sanitizeImageDataForLogging(json: JSONObject): JSONObject {
-         fun sanitizeObject(obj: JSONObject) {
-             fun sanitizeArray(arr: JSONArray) {
-                 for (i in 0 until arr.length()) {
-                     val value = arr.get(i)
-                     when (value) {
-                         is JSONObject -> sanitizeObject(value)
-                         is JSONArray -> sanitizeArray(value)
-                         is String -> {
-                             if (value.startsWith("data:") && value.contains(";base64,")) {
-                                 arr.put(i, "[image base64 omitted, length=${value.length}]")
-                             }
-                         }
-                     }
-                 }
-             }
-
-             val keys = obj.keys()
-             while (keys.hasNext()) {
-                 val key = keys.next()
-                 val value = obj.get(key)
-                 when (value) {
-                     is JSONObject -> sanitizeObject(value)
-                     is JSONArray -> sanitizeArray(value)
-                     is String -> {
-                         if (value.startsWith("data:") && value.contains(";base64,")) {
-                             obj.put(key, "[image base64 omitted, length=${value.length}]")
-                         } else if (
-                             key == "data" &&
-                                 value.length > 256 &&
-                                 value.all { it.isLetterOrDigit() || it == '+' || it == '/' || it == '=' || it == '\n' || it == '\r' }
-                         ) {
-                             obj.put(key, "[base64 omitted, length=${value.length}]")
-                         }
-                     }
-                 }
-             }
-         }
-
-         sanitizeObject(json)
-         return json
-     }
 
     private fun getOutputImagesDir(): File {
         val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
@@ -591,11 +548,11 @@ open class OpenAIProvider(
         enableThinking: Boolean = false,
         stream: Boolean = true,
         availableTools: List<ToolPrompt>? = null,
-        preserveThinkInHistory: Boolean = false
+        preserveThinkInHistory: Boolean = false,
+        codexSessionId: String? = null
     ): RequestBody {
-        val jsonString =
+        val requestJson =
             createRequestBodyInternal(context, chatHistory, modelParameters, stream, availableTools, preserveThinkInHistory)
-        val requestJson = JSONObject(jsonString)
         ThinkingConfigurationApplier.apply(
             context = context,
             requestJson = requestJson,
@@ -624,20 +581,7 @@ open class OpenAIProvider(
         stream: Boolean = true,
         availableTools: List<ToolPrompt>? = null,
         preserveThinkInHistory: Boolean = false,
-    ): String = createRequestBodyInternal(
-        context, chatHistory, modelParameters, stream, availableTools, preserveThinkInHistory,
-        logRequestBody = true
-    )
-
-    protected fun createRequestBodyInternal(
-        context: Context,
-        chatHistory: List<PromptTurn>,
-        modelParameters: List<ModelParameter<*>>,
-        stream: Boolean,
-        availableTools: List<ToolPrompt>?,
-        preserveThinkInHistory: Boolean,
-        logRequestBody: Boolean,
-    ): String {
+    ): JSONObject {
         val jsonObject = JSONObject()
         jsonObject.put("model", modelName)
         jsonObject.put("stream", stream) // 根据stream参数设置
@@ -726,17 +670,7 @@ open class OpenAIProvider(
 
         customizeFinalRequestObject(finalRequestObject, messagesArray, toolsJson)
 
-        // 使用分块日志函数记录请求体（省略过长的tools字段）
-        if (logRequestBody) {
-            val logJson = JSONObject(finalRequestObject.toString())
-            if (logJson.has("tools")) {
-                val toolsArray = logJson.getJSONArray("tools")
-                logJson.put("tools", "[${toolsArray.length()} tools omitted for brevity]")
-            }
-            val sanitizedLogJson = sanitizeImageDataForLogging(logJson)
-            logLargeString("AIService", sanitizedLogJson.toString(4), "Request body: ")
-        }
-        return finalRequestObject.toString()
+        return finalRequestObject
     }
 
     protected open fun comparableRoleForTurn(turn: PromptTurn): String {
@@ -1917,6 +1851,7 @@ open class OpenAIProvider(
         var reasoningObserved: Boolean = false,
         var isFirstResponse: Boolean = true,
         var streamCompletionConfirmed: Boolean = false,
+        val codexCalls: MutableMap<Int, JSONObject> = sortedMapOf(),
         val accumulatedToolCalls: MutableMap<Int, JSONObject> = mutableMapOf(),
         val toolCallState: ToolCallState = ToolCallState(),
         var lastProcessedToolIndex: Int? = null,
@@ -2633,6 +2568,54 @@ open class OpenAIProvider(
     ) {
         val eventType = jsonResponse.optString("type", "")
 
+        // Parallel Responses calls can interleave. Only complete function items are executable.
+        if (enableToolCall && providerType == ApiProviderType.OPENAI_CODEX) {
+            val item = jsonResponse.optJSONObject("item")
+            when (eventType) {
+                "response.output_item.added", "response.output_item.done" -> {
+                    if (item != null && item.optString("type") == "function_call") {
+                        emitter.deadline.output(item.optString("name"))
+                        val index = jsonResponse.optInt("output_index", -1)
+                        if (index < 0) throw IOException("Missing Codex tool output index")
+                        state.codexCalls[index] = item
+                        return
+                    }
+                }
+                "response.function_call_arguments.delta" -> return
+                "response.function_call_arguments.done" -> {
+                    val index = jsonResponse.optInt("output_index", -1)
+                    if (jsonResponse.has("arguments")) {
+                        state.codexCalls[index]?.put("arguments", jsonResponse.getString("arguments"))
+                    }
+                    return
+                }
+                "response.completed" -> {
+                    val output = jsonResponse.optJSONObject("response")?.optJSONArray("output")
+                    if (output != null) {
+                        for (index in 0 until output.length()) {
+                            val completed = output.optJSONObject(index) ?: continue
+                            if (completed.optString("type") == "function_call") state.codexCalls[index] = completed
+                        }
+                    }
+                    if (state.codexCalls.isNotEmpty()) {
+                        closeReasoningModeIfOpen(state, emitter)
+                        val calls = JSONArray()
+                        val ids = mutableSetOf<String>()
+                        for (entry in state.codexCalls.values) {
+                            val id = entry.optString("call_id")
+                            val args = entry.optString("arguments")
+                            if (entry.optString("name").isBlank() || !codexCallIdPattern.matches(id) || !ids.add(id) ||
+                                runCatching { JSONObject(args) }.isFailure
+                            ) throw IOException("Invalid or incomplete Codex tool call")
+                            calls.put(OpenAIResponsesPayloadAdapter.convertFunctionCallItemToChatToolCall(entry))
+                        }
+                        emitter.emitContent(convertToolCallsToXml(calls))
+                        state.codexCalls.clear()
+                    }
+                }
+            }
+        }
+
         if (eventType.startsWith("response.image_generation_call.")) {
             val normalized = JSONObject(jsonResponse.toString())
             normalized.put(
@@ -3227,7 +3210,8 @@ open class OpenAIProvider(
                     enableThinking,
                     stream,
                     availableTools,
-                    preserveThinkInHistory
+                    preserveThinkInHistory,
+                    codexSessionId = codexSession?.id
                 )
                 onTokensUpdated(
                     tokenCacheManager.totalInputTokenCount,

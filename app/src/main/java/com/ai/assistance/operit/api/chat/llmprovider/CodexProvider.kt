@@ -83,7 +83,7 @@ class CodexProvider(
         val socket = session.webSocket ?: return
         val body = createResponsesRequestBody(
             context, chatHistory, modelParameters, enableThinking, stream = true,
-            availableTools = availableTools, preserveThinkInHistory = false, prewarm = true
+            availableTools = availableTools, preserveThinkInHistory = false, prewarm = true, codexSessionId = session.id
         )
         val request = createRequest(body, "codex-prewarm", true, 1, session.id)
         socket.prewarm(httpClient, request)
@@ -112,7 +112,11 @@ class CodexProvider(
         }
         CodexModelVariant.applyRequestParameters(requestObject, modelName)
         requestObject.put("store", false)
-        requestObject.put("parallel_tool_calls", false)
+        if ((requestObject.optJSONArray("tools")?.length() ?: 0) > 0) {
+            requestObject.put("parallel_tool_calls", true)
+        } else {
+            requestObject.remove("parallel_tool_calls")
+        }
         val include = requestObject.optJSONArray("include") ?: JSONArray().also {
             requestObject.put("include", it)
         }

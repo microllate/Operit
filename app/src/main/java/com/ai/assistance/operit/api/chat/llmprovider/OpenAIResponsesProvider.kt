@@ -53,10 +53,11 @@ open class OpenAIResponsesProvider(
         enableThinking: Boolean,
         stream: Boolean,
         availableTools: List<ToolPrompt>?,
-        preserveThinkInHistory: Boolean
+        preserveThinkInHistory: Boolean,
+        codexSessionId: String?
     ): RequestBody = createResponsesRequestBody(
         context, chatHistory, modelParameters, enableThinking, stream, availableTools,
-        preserveThinkInHistory, prewarm = false
+        preserveThinkInHistory, prewarm = false, codexSessionId = codexSessionId
     )
 
     protected fun createResponsesRequestBody(
@@ -68,6 +69,7 @@ open class OpenAIResponsesProvider(
         availableTools: List<ToolPrompt>?,
         preserveThinkInHistory: Boolean,
         prewarm: Boolean,
+        codexSessionId: String?,
     ): RequestBody {
         val requestChatHistory =
             if (enableThinking) {
@@ -75,34 +77,23 @@ open class OpenAIResponsesProvider(
             } else {
                 ChatUtils.stripOpenAiResponsesReasoningMetaTurns(chatHistory)
             }
-        val baseRequestBodyJson = super.createRequestBodyInternal(
+        val jsonObject = super.createRequestBodyInternal(
             context,
             requestChatHistory,
             modelParameters,
             stream,
             availableTools,
             preserveThinkInHistory,
-            logRequestBody = !prewarm
         )
-        val jsonObject = JSONObject(baseRequestBodyJson)
 
         applyResponsesReasoningEffort(context, jsonObject, enableThinking)
 
-        if (prewarm) return createJsonRequestBody(jsonObject.toString())
-
-        val logJson = JSONObject(jsonObject.toString())
-        if (logJson.has("tools")) {
-            val toolsArray = logJson.getJSONArray("tools")
-            logJson.put("tools", "[${toolsArray.length()} tools omitted for brevity]")
+        if (responsesProviderType == ApiProviderType.OPENAI_CODEX && codexSessionId != null &&
+            !jsonObject.has("prompt_cache_key")
+        ) {
+            jsonObject.put("prompt_cache_key", codexSessionId)
         }
-        val sanitizedLogJson = sanitizeImageDataForLogging(logJson)
-        logLargeString(
-            "OpenAIResponsesProvider",
-            sanitizedLogJson.toString(4),
-            "Final Responses request body: "
-        )
-
-        return createJsonRequestBody(jsonObject.toString(), context)
+        return createJsonRequestBody(jsonObject.toString(), if (prewarm) null else context)
     }
 
     override fun customizeFinalRequestObject(
@@ -784,7 +775,7 @@ object OpenAIResponsesPayloadAdapter {
         input.put(JSONObject(metadata.toString()))
     }
 
-    private fun convertFunctionCallItemToChatToolCall(item: JSONObject): JSONObject? {
+    internal fun convertFunctionCallItemToChatToolCall(item: JSONObject): JSONObject? {
         val name = item.optString("name", "")
         if (name.isEmpty()) return null
 
