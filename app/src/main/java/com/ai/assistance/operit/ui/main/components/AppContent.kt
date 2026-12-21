@@ -149,7 +149,6 @@ fun AppContent(
         navigationTransitionSource: NavigationTransitionSource,
         onScreenChange: (Screen) -> Unit,
         onToggleSidebar: () -> Unit,
-        navigateToTokenConfig: () -> Unit,
         onLoading: (Boolean) -> Unit = {},
         onError: (String) -> Unit = {},
         onGestureConsumed: (Boolean) -> Unit = {},

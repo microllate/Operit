@@ -48,13 +48,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.core.tools.AIToolHandler
 import com.ai.assistance.operit.data.model.AITool
-import com.ai.assistance.operit.data.model.ApiProviderType
 import com.ai.assistance.operit.data.model.AttachmentInfo
 import com.ai.assistance.operit.data.model.CharacterCardChatModelBindingMode
 import com.ai.assistance.operit.data.model.CharacterCardMemoryProfileBindingMode
 import com.ai.assistance.operit.data.model.InputProcessingState
 import com.ai.assistance.operit.data.model.ToolParameter
-import com.ai.assistance.operit.data.preferences.ApiPreferences
 import com.ai.assistance.operit.data.preferences.DisplayPreferencesManager
 import com.ai.assistance.operit.data.preferences.UserPreferencesManager
 import com.ai.assistance.operit.data.preferences.WaifuPreferences
@@ -97,7 +95,6 @@ import com.ai.assistance.operit.ui.main.components.LocalSetScreenSoftInputMode
 import com.ai.assistance.operit.ui.main.components.LocalSetUseScreenImePadding
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.CancellationException
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.TextRange
@@ -128,7 +125,6 @@ fun AIChatScreen(
         onLoading: (Boolean) -> Unit = {},
         onError: (String) -> Unit = {},
         hasBackgroundImage: Boolean = false,
-        onNavigateToTokenConfig: () -> Unit = {},
         onNavigateToSettings: () -> Unit = {},
         onNavigateToMemoryBase: () -> Unit = {},
         onNavigateToModelConfig: () -> Unit = {},
@@ -256,7 +252,6 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
     val editingMessageContent = remember { mutableStateOf("") }
 
     // Collect state from ViewModel
-    val apiKey by actualViewModel.apiKey.collectAsState()
     val activeChatConfigId by actualViewModel.activeChatConfigId.collectAsState()
     val modelName by actualViewModel.modelName.collectAsState()
     val chatHistory by actualViewModel.chatHistory.collectAsState()
@@ -334,48 +329,9 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
     val isWorkspaceOpen by actualViewModel.isWorkspaceOpen.collectAsState()
     val isWorkspacePreparing by actualViewModel.isWorkspacePreparing.collectAsState()
 
-    // 添加模型建议对话框状态
-    var showModelSuggestionDialog by remember { mutableStateOf(false) }
-    
     // 添加记忆文件夹选择对话框状态
     var showMemoryFolderDialog by remember { mutableStateOf(false) }
 
-    // 当模型名称加载后，检查是否为建议更换的模型
-    LaunchedEffect(modelName) {
-        if (modelName.isNotBlank() && modelName.contains("deepseek-r1-0528-qwen3-8b:free", ignoreCase = true)) {
-            showModelSuggestionDialog = true
-        }
-    }
-
-    // 模型建议对话框
-    if (showModelSuggestionDialog) {
-        AlertDialog(
-            onDismissRequest = { showModelSuggestionDialog = false },
-            title = { Text(stringResource(R.string.model_suggestion_title)) },
-            text = { Text(stringResource(R.string.model_suggestion_message)) },
-            confirmButton = {
-                Row {
-                    TextButton(onClick = {
-                        showModelSuggestionDialog = false
-                        // 如果用户已输入token，直接保存配置
-                        actualViewModel.updateApiKey("")
-                        actualViewModel.updateApiEndpoint(ApiPreferences.DEFAULT_API_ENDPOINT)
-                        actualViewModel.updateModelName(ApiPreferences.DEFAULT_MODEL_NAME)
-                        actualViewModel.updateApiProviderType(ApiProviderType.DEEPSEEK)
-                        actualViewModel.saveApiSettings()
-
-                    }) {
-                        Text(stringResource(R.string.change_model))
-                    }
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showModelSuggestionDialog = false }) {
-                    Text(stringResource(R.string.ignore))
-                }
-            }
-        )
-    }
 
     SharedIncomingContentHandler(
         sharedFiles = sharedFiles,
@@ -719,13 +675,6 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
         }
     }
 
-    var isSavingInitialConfiguration by remember { mutableStateOf(false) }
-    var initialConfigurationSaveFailed by
-        rememberSaveable(activeChatConfigId) { mutableStateOf(false) }
-    val showConfig =
-        shouldShowConfigDialog ||
-            isSavingInitialConfiguration ||
-            initialConfigurationSaveFailed
 
     // 添加手势状态
     var chatScreenGestureConsumed by remember { mutableStateOf(false) }
@@ -895,39 +844,8 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
                 snackbarHost = { SnackbarHost(snackbarHostState) },
         ) { paddingValues ->
             // 根据前面的逻辑条件决定是否显示配置界面
-            if (showConfig) {
-                ConfigurationScreen(
-                        apiKey = apiKey,
-                        isSaving = isSavingInitialConfiguration,
-                        onSaveApiKey = { normalizedApiKey ->
-                            if (!isSavingInitialConfiguration) {
-                                coroutineScope.launch {
-                                    isSavingInitialConfiguration = true
-                                    initialConfigurationSaveFailed = false
-                                    try {
-                                        actualViewModel.saveDeepSeekConfiguration(
-                                            activeChatConfigId,
-                                            normalizedApiKey
-                                        )
-                                    } catch (e: CancellationException) {
-                                        throw e
-                                    } catch (e: Exception) {
-                                        initialConfigurationSaveFailed = true
-                                        actualViewModel.showErrorMessage(
-                                            e.message ?: context.getString(R.string.save_failed)
-                                        )
-                                    } finally {
-                                        isSavingInitialConfiguration = false
-                                    }
-                                }
-                            }
-                        },
-                        onNavigateToTokenConfig = onNavigateToTokenConfig,
-                        onNavigateToModelConfig = {
-                            initialConfigurationSaveFailed = false
-                            onNavigateToOnboardingModelConfig()
-                        }
-                )
+            if (shouldShowConfigDialog) {
+                ConfigurationScreen(onNavigateToOnboardingModelConfig)
             } else {
                 Box(
                     modifier =

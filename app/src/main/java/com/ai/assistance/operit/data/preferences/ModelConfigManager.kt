@@ -21,7 +21,6 @@ import com.ai.assistance.operit.data.model.StandardModelParameters
 import com.ai.assistance.operit.data.model.SummarySectionOverride
 import com.ai.assistance.operit.data.model.ApiProviderType
 import com.ai.assistance.operit.data.model.ApiKeyInfo
-import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -36,14 +35,17 @@ import org.json.JSONObject
 private val Context.modelConfigDataStore: DataStore<Preferences> by
         versionedPreferencesDataStore(
                 name = "model_configs",
-                currentVersion = 4,
+                currentVersion = 5,
         ) { appContext ->
             preferenceSchemaMigration { version, preferences ->
                 when (version) {
                     0 -> ModelConfigManager.migratePreferencesFromVersionZero(appContext, preferences)
-                    1 -> ModelConfigManager.migratePreferencesFromVersionOne(preferences)
-                    2 -> ModelConfigManager.migratePreferencesFromVersionTwo(preferences)
-                    3 -> ModelConfigManager.migratePreferencesFromVersionThree(preferences)
+                    1 -> {
+                        ModelConfigManager.migrateChatProviders(appContext, preferences)
+                        ModelConfigManager.migratePreferencesFromVersionOne(preferences)
+                    }
+                    2, 3 -> Unit // Retired provider-specific migrations.
+                    4 -> ModelConfigManager.migrateChatProviders(appContext, preferences)
                     else -> missingPreferencesSchemaMigration(version)
                 }
             }
@@ -71,24 +73,7 @@ class ModelConfigManager(
         const val DEFAULT_CONFIG_NAME = "model_config_default_name"
 
         // Default API provider type
-        private val DEFAULT_API_PROVIDER_TYPE = ApiProviderType.DEEPSEEK
-        private const val OPENAI_CHAT_REASONING_EFFORT_RULE_ID = "openai-chat-reasoning-effort"
-        private const val DEEPSEEK_CHAT_REASONING_EFFORT_RULE_ID = "deepseek-reasoning-effort"
-        private const val DEEPSEEK_RESPONSES_REASONING_EFFORT_RULE_ID = "deepseek-responses-reasoning-effort"
-        private val OPENAI_CHAT_PROVIDER_TYPES =
-                setOf(ApiProviderType.OPENAI.name, ApiProviderType.OPENAI_GENERIC.name)
-        private val OPENAI_CHAT_MATCHER_FIELDS =
-                setOf(
-                        "match",
-                        "modelPrefix",
-                        "modelContains",
-                        "modelSuffix",
-                        "modelRegex",
-                        "firstSegment",
-                        "lastSegmentPrefix",
-                        "lastSegmentContains",
-                        "lastSegmentRegex",
-                )
+        private val DEFAULT_API_PROVIDER_TYPE = ApiProviderType.OPENAI_CODEX
 
         internal val json = Json {
             ignoreUnknownKeys = true
@@ -145,6 +130,50 @@ class ModelConfigManager(
             )
         }
 
+        // Older exports omit the provider for the previous default. Never assign
+        // those credentials to the new default.
+        private fun chatConfig(raw: JSONObject): ModelConfigData? {
+            val type = raw.optString("apiProviderType")
+            val id = raw.optString("apiProviderTypeId", type)
+            fun resolve(value: String) = when (val provider = ApiProviderType.fromProviderTypeId(value)) {
+                ApiProviderType.GEMINI_GENERIC -> ApiProviderType.GOOGLE
+                else -> provider
+            }
+            val provider = resolve(id) ?: return null
+            if (provider !in ApiProviderType.chatProviders || resolve(type) != provider) return null
+            raw.put("apiProviderType", provider.name)
+            raw.put("apiProviderTypeId", provider.name)
+            return json.decodeFromString<ModelConfigData>(raw.toString())
+        }
+
+        internal fun migrateChatProviders(context: Context, preferences: MutablePreferences) {
+            val ids = preferences[CONFIG_LIST_KEY]?.let { json.decodeFromString<List<String>>(it) }
+                ?: return
+            for (id in ids) {
+                val key = stringPreferencesKey("config_$id")
+                val stored = preferences[key] ?: continue
+                val raw = runCatching { JSONObject(stored) }.getOrNull()
+                val supported = raw?.let { runCatching { chatConfig(it) }.getOrNull() }
+                if (supported != null) {
+                    preferences[key] = json.encodeToString(supported)
+                    continue
+                }
+                // Preserve function and character bindings, isolate old credentials.
+                preferences[stringPreferencesKey("archived_model_$id")] = stored
+                val clean = JSONObject(json.encodeToString(createFreshDefaultConfig(context).copy(id = id)))
+                for (field in listOf(
+                    "contextLength", "maxContextLength", "enableMaxContextMode",
+                    "summaryTokenThreshold", "enableSummary", "enableSummaryByMessageCount",
+                    "summaryMessageCountThreshold", "summaryCustomRules", "summarySectionOverrides",
+                    "enableSummaryDialogueReview", "summaryDialogueReviewTitle"
+                )) {
+                    if (raw != null && raw.has(field)) clean.put(field, raw.get(field))
+                }
+                if (id != DEFAULT_CONFIG_ID) clean.put("name", "Codex · " + id.take(8))
+                preferences[key] = clean.toString()
+            }
+        }
+
         internal fun migratePreferencesFromVersionOne(preferences: MutablePreferences) {
             val configIds = preferences[CONFIG_LIST_KEY]?.let { json.decodeFromString<List<String>>(it) }
                     ?: emptyList()
@@ -180,194 +209,8 @@ class ModelConfigManager(
             }
         }
 
-        internal fun migratePreferencesFromVersionTwo(preferences: MutablePreferences) {
-            val configIds = preferences[CONFIG_LIST_KEY]?.let { json.decodeFromString<List<String>>(it) }
-                    ?: emptyList()
-
-            configIds.forEach { configId ->
-                val configKey = stringPreferencesKey("config_${configId}")
-                val configJson = preferences[configKey] ?: return@forEach
-                val config = json.decodeFromString<ModelConfigData>(configJson)
-                val providerTypeId = config.apiProviderTypeId.trim().uppercase(Locale.US)
-                if (providerTypeId !in OPENAI_CHAT_PROVIDER_TYPES) {
-                    return@forEach
-                }
-
-                val migratedThinkingConfigurations =
-                        migrateOpenAiChatThinkingConfigurations(
-                                providerTypeId,
-                                config.thinkingConfigurations
-                        )
-                if (migratedThinkingConfigurations == config.thinkingConfigurations) {
-                    return@forEach
-                }
-
-                // Version 2 stored OpenAI Chat's built-in reasoning rule as model-agnostic.
-                // Version 3 narrows the built-in rule set while leaving custom rules in place.
-                val migratedMapping =
-                        ThinkingQualityMappingRegistry.resolve(
-                                config.apiProviderTypeId,
-                                config.modelName,
-                                migratedThinkingConfigurations
-                        )
-                val migratedThinkingOptionId =
-                        if (migratedMapping.optionFor(config.thinkingOptionId) != null) {
-                            config.thinkingOptionId
-                        } else {
-                            migratedMapping.options.firstOrNull()?.id.orEmpty()
-                        }
-
-                preferences[configKey] =
-                        json.encodeToString(
-                                config.copy(
-                                        thinkingConfigurations = migratedThinkingConfigurations,
-                                        thinkingOptionId = migratedThinkingOptionId
-                                )
-                        )
-            }
-        }
-
-        private fun migrateOpenAiChatThinkingConfigurations(
-                providerTypeId: String,
-                thinkingConfigurations: String
-        ): String {
-            val sourceRules = thinkingRulesJsonArray(thinkingConfigurations)
-            val currentRules = thinkingRulesJsonArray(thinkingRulesForProvider(providerTypeId))
-            val existingCurrentRuleIds = currentRuleIds(sourceRules)
-            val targetRules = JSONArray()
-            var changed = false
-
-            for (index in 0 until sourceRules.length()) {
-                val sourceRule = sourceRules.optJSONObject(index)
-                if (sourceRule == null) {
-                    targetRules.put(sourceRules.get(index))
-                    continue
-                }
-
-                if (isLegacyOpenAiChatReasoningRule(sourceRule)) {
-                    for (currentIndex in 0 until currentRules.length()) {
-                        val currentRule = currentRules.optJSONObject(currentIndex) ?: continue
-                        val currentRuleId = currentRule.optString("id", "").trim()
-                        if (currentRuleId !in existingCurrentRuleIds) {
-                            targetRules.put(JSONObject(currentRule.toString()))
-                        }
-                    }
-                    changed = true
-                } else {
-                    targetRules.put(JSONObject(sourceRule.toString()))
-                }
-            }
-
-            return if (changed) targetRules.toString() else thinkingConfigurations
-        }
-
-        private fun currentRuleIds(rules: JSONArray): Set<String> {
-            val ruleIds = mutableSetOf<String>()
-            for (index in 0 until rules.length()) {
-                val rule = rules.optJSONObject(index) ?: continue
-                val ruleId = rule.optString("id", "").trim()
-                if (ruleId.isNotEmpty() && !isLegacyOpenAiChatReasoningRule(rule)) {
-                    ruleIds.add(ruleId)
-                }
-            }
-            return ruleIds
-        }
-
-        private fun isLegacyOpenAiChatReasoningRule(rule: JSONObject): Boolean {
-            val ruleId = rule.optString("id", "").trim()
-            return ruleId == OPENAI_CHAT_REASONING_EFFORT_RULE_ID &&
-                    OPENAI_CHAT_MATCHER_FIELDS.none(rule::has)
-        }
-
-        private fun thinkingRulesJsonArray(thinkingConfigurations: String): JSONArray {
-            val text = thinkingConfigurations.trim().ifEmpty { "[]" }
-            return when {
-                text.startsWith("[") -> JSONArray(text)
-                text.startsWith("{") -> {
-                    val objectValue = JSONObject(text)
-                    objectValue.optJSONArray("rules") ?: JSONArray().put(objectValue)
-                }
-                else -> JSONArray(text)
-            }
-        }
-
-        internal fun migratePreferencesFromVersionThree(preferences: MutablePreferences) {
-            val configIds = preferences[CONFIG_LIST_KEY]?.let { json.decodeFromString<List<String>>(it) }
-                    ?: emptyList()
-
-            configIds.forEach { configId ->
-                val configKey = stringPreferencesKey("config_${configId}")
-                val configJson = preferences[configKey] ?: return@forEach
-                val config = json.decodeFromString<ModelConfigData>(configJson)
-                if (!isDeepSeekProvider(config.apiProviderTypeId)) {
-                    return@forEach
-                }
-
-                val thinkingConfigurations =
-                        addDeepSeekResponsesThinkingRule(config.thinkingConfigurations)
-                if (thinkingConfigurations == config.thinkingConfigurations) {
-                    return@forEach
-                }
-
-                preferences[configKey] =
-                        json.encodeToString(
-                                config.copy(thinkingConfigurations = thinkingConfigurations)
-                        )
-            }
-        }
-
-        private fun isDeepSeekProvider(providerTypeId: String): Boolean =
-                providerTypeId.equals(ApiProviderType.DEEPSEEK.name, ignoreCase = true)
-
-        private fun isDeepSeekResponsesEndpoint(apiEndpoint: String): Boolean =
-                apiEndpoint.trim()
-                        .substringBefore('?')
-                        .substringBefore('#')
-                        .trimEnd('/')
-                        .endsWith("/responses", ignoreCase = true)
-
-        internal fun addDeepSeekResponsesThinkingRule(thinkingConfigurations: String): String {
-            val sourceRules = thinkingRulesJsonArray(thinkingConfigurations)
-            if (sourceRules.hasThinkingRuleId(DEEPSEEK_RESPONSES_REASONING_EFFORT_RULE_ID)) {
-                return thinkingConfigurations
-            }
-
-            val defaultRules = thinkingRulesJsonArray(thinkingRulesForProvider(ApiProviderType.DEEPSEEK.name))
-            val responsesRule = defaultRules.firstThinkingRuleById(DEEPSEEK_RESPONSES_REASONING_EFFORT_RULE_ID)
-                    ?: return thinkingConfigurations
-
-            val targetRules = JSONArray()
-            var inserted = false
-            for (index in 0 until sourceRules.length()) {
-                val rule = sourceRules.optJSONObject(index)
-                if (!inserted && rule?.optString("id", "") == DEEPSEEK_CHAT_REASONING_EFFORT_RULE_ID) {
-                    targetRules.put(JSONObject(responsesRule.toString()))
-                    inserted = true
-                }
-                targetRules.put(sourceRules.get(index))
-            }
-
-            return if (inserted) targetRules.toString() else thinkingConfigurations
-        }
-
-        private fun JSONArray.hasThinkingRuleId(ruleId: String): Boolean =
-                firstThinkingRuleById(ruleId) != null
-
-        private fun JSONArray.firstThinkingRuleById(ruleId: String): JSONObject? {
-            for (index in 0 until length()) {
-                val rule = optJSONObject(index) ?: continue
-                if (rule.optString("id", "") == ruleId) {
-                    return rule
-                }
-            }
-            return null
-        }
-
         internal fun thinkingRulesForProvider(providerTypeId: String): String =
                 ModelThinkingConfigDefaults.forProvider(providerTypeId)
-
-        internal fun firstThinkingOptionIdForProvider(providerTypeId: String): String =
-                firstThinkingOptionIdForModel(providerTypeId, "")
 
         internal fun firstThinkingOptionIdForModel(
                 providerTypeId: String,
@@ -394,15 +237,10 @@ class ModelConfigManager(
 
         internal fun nextThinkingRulesForProvider(
                 current: ModelConfigData,
-                providerTypeId: String,
-                apiEndpoint: String = ""
+                providerTypeId: String
         ): String =
                 if (current.apiProviderTypeId == providerTypeId) {
-                    if (isDeepSeekProvider(providerTypeId) && isDeepSeekResponsesEndpoint(apiEndpoint)) {
-                        addDeepSeekResponsesThinkingRule(current.thinkingConfigurations)
-                    } else {
-                        current.thinkingConfigurations
-                    }
+                    current.thinkingConfigurations
                 } else {
                     thinkingRulesForProvider(providerTypeId)
                 }
@@ -622,16 +460,7 @@ class ModelConfigManager(
         val configId = UUID.randomUUID().toString()
         val configList = configListFlow.first().toMutableList()
 
-        val newConfig =
-                ModelConfigData(
-                        id = configId,
-                        name = name,
-                        apiProviderType = ApiProviderType.OPENAI_GENERIC,
-                        apiProviderTypeId = ApiProviderType.OPENAI_GENERIC.name,
-                        thinkingConfigurations = thinkingRulesForProvider(ApiProviderType.OPENAI_GENERIC.name),
-                        thinkingOptionId = firstThinkingOptionIdForProvider(ApiProviderType.OPENAI_GENERIC.name),
-                        enableToolCall = ModelConfigDefaults.DEFAULT_ENABLE_TOOL_CALL
-                )
+        val newConfig = createFreshDefaultConfig().copy(id = configId, name = name)
 
         // 保存新配置
         saveConfigToDataStore(newConfig)
@@ -708,34 +537,8 @@ class ModelConfigManager(
                     modelName = modelName,
                     apiProviderType = apiProviderType,
                     apiProviderTypeId = apiProviderTypeId,
-                    thinkingConfigurations = nextThinkingRulesForProvider(it, apiProviderTypeId, apiEndpoint),
+                    thinkingConfigurations = nextThinkingRulesForProvider(it, apiProviderTypeId),
                     thinkingOptionId = nextThinkingOptionIdForProvider(it, apiProviderTypeId, modelName, apiEndpoint)
-            )
-        }
-    }
-
-    // 更新模型配置 - 包含API提供商类型和MNN配置
-    suspend fun updateModelConfig(
-            configId: String,
-            apiKey: String,
-            apiEndpoint: String,
-            modelName: String,
-            apiProviderType: com.ai.assistance.operit.data.model.ApiProviderType,
-            apiProviderTypeId: String = apiProviderType.name,
-            mnnForwardType: Int,
-            mnnThreadCount: Int
-    ): ModelConfigData {
-        return updateConfigInternal(configId) {
-            it.copy(
-                    apiKey = apiKey,
-                    apiEndpoint = apiEndpoint,
-                    modelName = modelName,
-                    apiProviderType = apiProviderType,
-                    apiProviderTypeId = apiProviderTypeId,
-                    thinkingConfigurations = nextThinkingRulesForProvider(it, apiProviderTypeId, apiEndpoint),
-                    thinkingOptionId = nextThinkingOptionIdForProvider(it, apiProviderTypeId, modelName, apiEndpoint),
-                    mnnForwardType = mnnForwardType,
-                    mnnThreadCount = mnnThreadCount
             )
         }
     }
@@ -747,43 +550,31 @@ class ModelConfigManager(
             modelName: String,
             apiProviderType: ApiProviderType,
             apiProviderTypeId: String = apiProviderType.name,
-            mnnForwardType: Int,
-            mnnThreadCount: Int,
-            llamaThreadCount: Int,
-            llamaContextSize: Int,
-            llamaGpuLayers: Int,
             enableDirectImageProcessing: Boolean,
             enableDirectAudioProcessing: Boolean,
             enableDirectVideoProcessing: Boolean,
             enableGoogleSearch: Boolean,
-            enableDeepSeekWebSearch: Boolean,
-            blockDeepSeekPeakHours: Boolean = false,
             enableCodexWebSearch: Boolean,
-            enableClaude1hPromptCache: Boolean,
             enableToolCall: Boolean
     ): ModelConfigData {
         return updateConfigInternal(configId) {
+            val switching = it.apiProviderType != apiProviderType
             it.copy(
+                    apiKeyPool = if (switching) emptyList() else it.apiKeyPool,
+                    useMultipleApiKeys = !switching && it.useMultipleApiKeys,
+                    customHeaders = if (switching) "{}" else it.customHeaders,
                     apiKey = apiKey,
                     apiEndpoint = apiEndpoint,
                     modelName = modelName,
                     apiProviderType = apiProviderType,
                     apiProviderTypeId = apiProviderTypeId,
-                    thinkingConfigurations = nextThinkingRulesForProvider(it, apiProviderTypeId, apiEndpoint),
+                    thinkingConfigurations = nextThinkingRulesForProvider(it, apiProviderTypeId),
                     thinkingOptionId = nextThinkingOptionIdForProvider(it, apiProviderTypeId, modelName, apiEndpoint),
-                    mnnForwardType = mnnForwardType,
-                    mnnThreadCount = mnnThreadCount,
-                    llamaThreadCount = llamaThreadCount.coerceAtLeast(1),
-                    llamaContextSize = llamaContextSize.coerceAtLeast(1),
-                    llamaGpuLayers = llamaGpuLayers.coerceAtLeast(0),
                     enableDirectImageProcessing = enableDirectImageProcessing,
                     enableDirectAudioProcessing = enableDirectAudioProcessing,
                     enableDirectVideoProcessing = enableDirectVideoProcessing,
                     enableGoogleSearch = enableGoogleSearch,
-                    enableDeepSeekWebSearch = enableDeepSeekWebSearch,
-                    blockDeepSeekPeakHours = blockDeepSeekPeakHours,
                     enableCodexWebSearch = enableCodexWebSearch,
-                    enableClaude1hPromptCache = enableClaude1hPromptCache,
                     enableToolCall = enableToolCall
             )
         }
@@ -928,18 +719,8 @@ class ModelConfigManager(
         return updateConfigInternal(configId) { it.copy(enableGoogleSearch = enableGoogleSearch) }
     }
 
-    suspend fun updateDeepSeekWebSearch(configId: String, enableDeepSeekWebSearch: Boolean): ModelConfigData {
-        return updateConfigInternal(configId) { it.copy(enableDeepSeekWebSearch = enableDeepSeekWebSearch) }
-    }
-
     suspend fun updateCodexWebSearch(configId: String, enableCodexWebSearch: Boolean): ModelConfigData {
         return updateConfigInternal(configId) { it.copy(enableCodexWebSearch = enableCodexWebSearch) }
-    }
-
-    suspend fun updateClaude1hPromptCache(configId: String, enableClaude1hPromptCache: Boolean): ModelConfigData {
-        return updateConfigInternal(configId) {
-            it.copy(enableClaude1hPromptCache = enableClaude1hPromptCache)
-        }
     }
 
     // 更新 Tool Call 配置
@@ -1167,7 +948,7 @@ class ModelConfigManager(
      */
     suspend fun importConfigs(jsonContent: String): Triple<Int, Int, Int> {
         try {
-            val importedConfigs = json.decodeFromString<List<ModelConfigData>>(jsonContent)
+            val importedConfigs = JSONArray(jsonContent)
             val existingConfigList = configListFlow.first().toMutableList()
             val existingConfigIds = existingConfigList.toSet()
             
@@ -1175,8 +956,9 @@ class ModelConfigManager(
             var updatedCount = 0
             var skippedCount = 0
             
-            for (config in importedConfigs) {
-                if (config.id.isEmpty() || config.name.isEmpty()) {
+            for (index in 0 until importedConfigs.length()) {
+                val config = importedConfigs.optJSONObject(index)?.let { chatConfig(it) }
+                if (config == null || config.id.isEmpty() || config.name.isEmpty()) {
                     skippedCount++
                     continue
                 }

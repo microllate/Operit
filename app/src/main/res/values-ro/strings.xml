@@ -124,7 +124,6 @@
     <string name="nav_group_plugins">Plugin</string>
     <string name="nav_group_system">Sistem</string>
     <string name="menu">Meniu</string>
-    <string name="token_config">Obțineți cheia</string>
     <string name="package_category_plugin">Plugin</string>
     <string name="desktop_pet_start">Pornește animalul de companie de pe birou</string>
 
@@ -532,7 +531,6 @@
     <string name="terminal">Terminal</string>
     <string name="toolbox">Trusa de scule</string>
     <string name="mcp">MCP</string>
-    <string name="token_config_title">DeepSeek TokenConfigurație</string>
     <string name="character_card_change_title">Cartea personajului a fost modificată</string>
     <string name="character_card_change_prompt">Cartea de personaj a fost modificată. Doriți să accesați interfața de gestionare a dialogurilor pentru a gestiona cartea de personaj asociată conversației?</string>
     <string name="go_to_chat_management">Accesați gestionarea conversațiilor</string>
@@ -610,13 +608,9 @@
 
     <!-- Configuration Screen -->
     <string name="config_title">Operit AI asistent</string>
-    <string name="config_description">Utilizare DeepSeek API Key, sau să configurați alte servicii de modelare</string>
     <string name="config_api_key_label">APICheie</string>
-    <string name="config_api_key_placeholder">DeepSeek APICheie</string>
     <string name="config_save_button">Confirmă și salvează</string>
-    <string name="config_get_token">Obțineți DeepSeek API Key</string>
     <string name="config_saving">Se salvează...</string>
-    <string name="config_api_key_invalid_format">DeepSeek API Key Formatul este incorect. Sunt acceptate doar litere latine, cifre și simboluri, fără caractere chinezești, spații sau caractere invizibile.</string>
     <string name="config_use_free">Cei care profită de pe urma contribuitorilor</string>
     <string name="config_custom">Configurarea altor modele</string>
     <string name="config_free_usage_exceeded">Numărul de accesări gratuite pentru astăzi a fost epuizat</string>
@@ -642,10 +636,6 @@
     <string name="one_click_config_getting_key">Se încarcăAPICheie...</string>
 
     <!-- Token Info Dialog -->
-    <string name="token_info_title">Obțineți DeepSeek API Token</string>
-    <string name="token_info_content">Vei merge spreDeepSeek APISite-ul oficial. Am integratDeepSeekAm accesat site-ul oficial deoarece considerăm că acesta oferă cel mai bun raport calitate-preț din țarăAPI, care nu numai că oferă performanțe remarcabile, dar include și diverse oferte promoționale și o memorie cache pe disc, ceea ce reduce costurile de utilizare.\n\nAPIaccesul la șiTokenConfigurarea acestora nu ține de dezvoltatorii de software; nu oferim niciun serviciu în acest sens și nu percepem niciun comision.\n\nPrima dată când l-am folosit pe al meutokenSe recomandă să încărcați doar1Yuan, este mai mult decât suficient.</string>
-    <string name="token_info_cancel">Anulare</string>
-    <string name="token_info_confirm">Accesați pentru a obține</string>
 
     <!-- Free Usage Dialog -->
     <string name="free_usage_title">Confirmarea utilizării resurselor gratuite</string>
@@ -2173,19 +2163,14 @@
     <string name="tool_html_packager">HTMLMașină de ambalat</string>
     <string name="tool_html_packager_desc">VaHTMLFișierul și dependențele sale sunt împachetate într-un singur fișierHTMLFișiere, ușor de partajat și de implementat</string>
 
-    <string name="tool_autoglm_one_click">AutoGLM Configurare cu un singur clic</string>
-    <string name="tool_autoglm_one_click_desc">Cu un singur clic pentru UI Configurarea controlerului autoglm-phone Model și comutare AutoGLM Set de instrumente</string>
     <string name="tool_autoglm_tool">AutoGLM Executare</string>
     <string name="tool_autoglm_tool_desc">Utilizare autoglm-phone Agentul execută sarcinile de automatizare pe telefonul mobil urmând pașii indicați</string>
 
     <!-- AutoGLM One-Click Configuration -->
     <string name="autoglm_config_name">AutoGLM Configurație</string>
-    <string name="autoglm_one_click_title">AutoGLM Configurare cu un singur clic</string>
-    <string name="autoglm_one_click_subtitle">Pentru UI Controlerul creează automat un profil inteligent autoglm-phone Configurarea modelului și comutarea AutoGLM Set de instrumente.</string>
     <string name="autoglm_open_apikey_center">Accesați Zhipu API Key Pagină</string>
     <string name="autoglm_open_apikey_tip">După autentificare, creați și copiați pe platforma Zhipu API Key</string>
     <string name="autoglm_api_key_placeholder">Lipiți aici codul dvs. Zhipu API Key</string>
-    <string name="autoglm_one_click_button">Configurare cu un singur clic AutoGLM</string>
 
     <!-- Process Limit Remover Screen -->
     <string name="process_limit_title">Eliminarea restricțiilor procesului „Illusion”</string>
@@ -2311,7 +2296,6 @@ Acum poate fi utilizat în interfața de dialog AutoGLM A devenit un model.</str
     <string name="overlay_settings_failed">Nu se pot deschide setările ferestrei flotante</string>
     <string name="battery_settings_failed">Nu se pot deschide setările de optimizare a bateriei</string>
     <string name="accessibility_settings_failed">Nu se pot deschide setările serviciilor de accesibilitate</string>
-    <string name="provider_installed">Furnizorul de servicii a fost instalat</string>
     <string name="shizuku_not_found">Nu se găseșteShizukuAplicații</string>
     <string name="shizuku_start_failed">Nu se poate porniShizukuAplicații</string>
     <string name="doc_link_failed">Nu se poate deschide linkul către document</string>
@@ -2964,7 +2948,7 @@ Acum poate fi utilizat în interfața de dialog AutoGLM A devenit un model.</str
     <string name="function_desc_title_generation">Generarea automată a unui titlu scurt și precis pentru conversație, pe baza primului mesaj al utilizatorului</string>
     <string name="function_desc_summary">Comprimă contextul și generează un rezumat al conversației</string>
     <string name="function_desc_memory">Prelucrarea datelor din memorie și stocarea acestora în baza de date</string>
-    <string name="function_desc_file_binding">Combinarea și integrarea inteligentă a conținutului documentelor, oferind o capacitate mai precisă de procesare a codului. Se recomandă utilizarea unor modele rapide și ieftine, cum ar fiGemini Flash, nu se recomandă utilizareaDeepSeek R1</string>
+    <string name="function_desc_file_binding">Combinarea și integrarea inteligentă a conținutului documentelor, oferind o capacitate mai precisă de procesare a codului.</string>
     <string name="function_desc_ui_controller">utilizat pentruUIParcurgerea și operațiunile automate ale interfeței, corespunzătoare UI Modelul de controlor este activat numai atunci când utilizatorul solicită în mod explicit utilizarea controlului de tip „agent inteligent”, de exemplu, opțional autoglm și alte modele specializate.</string>
     <string name="function_desc_translation">Oferă funcții de traducere multilingvă, permițând conversia limbii conținutului text. Se recomandă utilizarea unui model care acceptă mai multe limbi.</string>
     <string name="function_desc_grep">utilizat pentrugrep_contextPlanificarea căutării și filtrarea rezultatelor (în mai multe etape)grep_code)</string>
@@ -3866,7 +3850,6 @@ Acum poate fi utilizat în interfața de dialog AutoGLM A devenit un model.</str
     <string name="api_provider">APIFurnizor</string>
     <string name="select_api_provider">Faceți clic pentru a selectaAPIFurnizor</string>
     <string name="select">Alegere</string>
-    <string name="default_config_model_restriction">Atunci când se utilizează configurația implicită, se poate folosi doardeepseek-v4-flashModel</string>
     <string name="enable_direct_image_processing">Modelul acceptă recunoașterea imaginilor</string>
     <string name="enable_direct_image_processing_desc">După activare, imaginile vor fi trimise direct cătreAIsă se ocupe de asta, în loc să laseAIPrinOCRCitirea instrumentelor</string>
     <string name="enable_direct_audio_processing">Modelul acceptă analiza audio</string>
@@ -3875,12 +3858,8 @@ Acum poate fi utilizat în interfața de dialog AutoGLM A devenit un model.</str
     <string name="enable_direct_video_processing_desc">După activare, videoclipul va fi trimis direct cătreAIPrelucrare, nu extragerea cadrelor cu ajutorul unor instrumente/Analiză</string>
     <string name="enable_google_search">Activare Google Search</string>
     <string name="enable_google_search_desc">După activare,Gemini Se va utiliza Google Căutare pentru a îmbunătăți răspunsul (pot apărea costuri suplimentare)</string>
-    <string name="enable_claude_1h_prompt_cache">Activare Claude 1 Cache pentru alerte orare</string>
-    <string name="enable_claude_1h_prompt_cache_desc">După activare,Claude și Claude Cache-ul de sugestii compatibil cu furnizorul TTL Se va utiliza 1 oră</string>
     <string name="enable_tool_call">Suport pentru modeleToolCall</string>
     <string name="enable_tool_call_desc">Când este dezactivată, apelarea instrumentelor se va efectua prin mecanismul integrat în software; totuși, apelarea instrumentelor poate fi realizată și în acest mod. După activare, se va utilizaAPIprin intermediul unei interfețe dedicate pentru apelarea instrumentelor native (necesită suport din partea modelului)</string>
-    <string name="enable_deepseek_reasoning">Activare DeepSeek Modul de deducție</string>
-    <string name="enable_deepseek_reasoning_desc">După activare,&lt;think&gt;Conținutul din etichetă va fi considerat ca fiindreasoning_contentTrimite cătreDeepSeekModel, utilizat pentru a sprijiniDeepSeek-R1Apeluri către instrumente ale modelelor de deducție etc.</string>
     <string name="search_sources">Sursă de căutare</string>
     <string name="api_settings_saved">APISetările au fost salvate</string>
     <string name="save_api_settings">SalvareAPISetări</string>
@@ -3898,41 +3877,7 @@ Acum poate fi utilizat în interfața de dialog AutoGLM A devenit un model.</str
     <string name="model_name_multiple_hint"> (Se pot separa mai multe modele cu virgulă)</string>
     <string name="auto_save_failed">Salvarea automată a eșuat</string>
     <!-- API Provider names -->
-    <string name="provider_openai">ChatGPT API</string>
-    <string name="provider_xai">SpaceXAI (Grok)</string>
-    <string name="provider_openai_responses">ChatGPT Responses API</string>
-    <string name="provider_openai_responses_generic">OpenAI ResponsesGeneralități</string>
-    <string name="provider_anthropic">Anthropic (ClaudeSerie)</string>
-    <string name="provider_anthropic_generic">AnthropicGeneralități</string>
     <string name="provider_google">Google (GeminiSerie)</string>
-    <string name="provider_gemini_generic">GeminiGeneralități</string>
-    <string name="provider_baidu">Baidu (Seria „Wenxin Yiyuan”)</string>
-    <string name="provider_aliyun">Alibaba Cloud (Seria „O mie de întrebări despre sensul general”)</string>
-    <string name="provider_xunfei">iFlytek (Seria „Scânteia cunoașterii”)</string>
-    <string name="provider_zhipu">ZhipuAI (ChatGLMSerie)</string>
-    <string name="provider_baichuan">Modelul Baichuan</string>
-    <string name="provider_moonshot">Modelul mare „Fața ascunsă a Lunii”</string>
-    <string name="provider_mimo">Xiaomi MiMo</string>
-    <string name="provider_deepseek">DeepseekModele mari</string>
-    <string name="provider_mistral">Mistral AI (Codestral)</string>
-    <string name="provider_siliconflow">Fluxul pe bază de siliciu</string>
-    <string name="provider_iflow">iFlow</string>
-    <string name="provider_openrouter">OpenRouter (Agregarea mai multor modele)</string>
-    <string name="provider_opencode">OpenCode</string>
-    <string name="provider_4router">4Router</string>
-    <string name="provider_nous_portal">Nous Portal</string>
-    <string name="provider_infiniai">Fără întrebări despre cerul stelar</string>
-    <string name="provider_alipay_bailing">Modelul mare Bailing de la Alipay</string>
-    <string name="provider_lmstudio">LM Studio(Model local)</string>
-    <string name="provider_ollama">Ollama(Model local)</string>
-    <string name="provider_openai_local">OpenAICompatibil (model local)</string>
-    <string name="provider_mnn">MNN Raționament local</string>
-    <string name="provider_llama_cpp">llama.cpp Raționament local</string>
-    <string name="provider_ppinfra">Paiou Cloud</string>
-    <string name="provider_novita">Novita AI</string>
-    <string name="provider_minimax">MiniMax</string>
-    <string name="provider_openai_generic">OpenAIGeneralități</string>
-    <string name="provider_other">Alți furnizori</string>
     <string name="select_api_provider_title">AlegereAPIFurnizor</string>
     <string name="search_providers">Furnizori de servicii de căutare</string>
     <!-- ModelParametersSection strings -->
@@ -4063,7 +4008,6 @@ Acum poate fi utilizat în interfața de dialog AutoGLM A devenit un model.</str
     <string name="screen_title_text_to_speech">Conversie text-voce</string>
     <string name="screen_title_speech_to_text">Recunoașterea vocală</string>
     <string name="screen_title_process_limit_remover">Eliminarea restricțiilor procesului „Illusion”</string>
-    <string name="screen_title_autoglm_one_click">AutoGLM Configurare cu un singur clic</string>
     <string name="screen_title_autoglm_tool">autoglmExecutare</string>
     <string name="screen_title_default_assistant_guide">Setările implicite ale Asistentului</string>
     <string name="screen_title_mcp_market">MCP Piața</string>
@@ -5073,32 +5017,6 @@ Acum poate fi utilizat în interfața de dialog AutoGLM A devenit un model.</str
     <string name="toolpkg_widget_picker_selecting">Se configurează…</string>
 
     <!-- MNN Model Download -->
-    <string name="screen_title_mnn_model_download">MNNDescărcare model</string>
-    <string name="mnn_model_download">DescărcareMNNModel</string>
-    <string name="mnn_model_management">Gestionarea modelelor</string>
-    <string name="mnn_download_from_modelscope">De laModelScopeDescărcare</string>
-    <string name="mnn_model_size">Dimensiunea modelului: %1$.2f GB</string>
-    <string name="mnn_downloading">Se descarcă</string>
-    <string name="mnn_download_speed">Viteză: %1$s</string>
-    <string name="mnn_download_complete">Descărcarea s-a încheiat</string>
-    <string name="mnn_download_failed">Descărcarea a eșuat: %1$s</string>
-    <string name="mnn_no_models_downloaded">Nu există încă modele descărcate</string>
-    <string name="mnn_select_downloaded_model">Selectați modelul descărcat</string>
-    <string name="mnn_model_name_only">Denumirea modelului</string>
-    <string name="mnn_download_progress">Stadiul de realizare: %1$d%%</string>
-    <string name="mnn_pause_download">Întârzierea descărcării</string>
-    <string name="mnn_resume_download">Continuă descărcarea</string>
-    <string name="mnn_delete_model">Ștergerea modelului</string>
-    <string name="mnn_confirm_delete">Doriți să confirmați ștergerea acestui model?</string>
-    <string name="mnn_loading_models">Se încarcă lista de modele...</string>
-    <string name="mnn_connecting">Se conectează...</string>
-    <string name="mnn_load_failed">Încărcarea a eșuat</string>
-    <string name="mnn_retry">Reîncercare</string>
-    <string name="mnn_start_download">Începe descărcarea</string>
-    <string name="mnn_no_local_models">Nu a fost descărcat încă niciun model</string>
-    <string name="mnn_go_download">Descărcați</string>
-    <string name="mnn_search_models">Modele de căutare...</string>
-    <string name="mnn_no_search_results">Nu s-au găsit modele corespunzătoare</string>
 
     <!-- Persona Card Generation Screen -->
     <string name="persona_card_generation_title">Cărțile de personaj modificate</string>
@@ -5138,35 +5056,8 @@ Acum poate fi utilizat în interfața de dialog AutoGLM A devenit un model.</str
     <string name="go_clear">A merge la golire</string>
 
     <!-- MNN 本地推理 -->
-    <string name="mnn_local_model_tip">Modelul care rulează local are o capacitate de înțelegere redusă; se recomandă dezactivarea legăturilor de memorie și activarea instrumentului de dezactivare pentru a purta o conversație</string>
-    <string name="mnn_model_path">Calea către fișierul modelului</string>
-    <string name="mnn_model_path_placeholder">IntroducereMNNCalea completă către fișierul modelului</string>
-    <string name="mnn_forward_type">Tip de calcul</string>
-    <string name="mnn_thread_count">Numărul de fire de execuție</string>
 
     <!-- llama.cpp 本地推理 -->
-    <string name="llama_local_model_tip">Modelul care rulează local are o capacitate de înțelegere redusă; se recomandă dezactivarea legăturilor de memorie și activarea instrumentului de dezactivare pentru a purta o conversație</string>
-    <string name="llama_local_model_download_tip">llama.cpp Modelul trebuie descărcat separat (.gguf). Vă rugăm să plasați fișierul modelului în următorul folder, apoi să completați numele fișierului în câmpul „Numele modelului”:</string>
-    <string name="llama_local_model_dir">Directorul implicit al modelelor:%1$s</string>
-    <string name="llama_auto_config_tip">Dimensiunea lotului,mmap,Flash Attention,KV etc. Android Parametrii de compatibilitate sunt integrați; pentru utilizarea obișnuită, este suficient să reglați numărul de fire de execuție, dimensiunea contextului și GPU Numărul de etaje.</string>
-    <string name="llama_select_downloaded_model">Selectați modelul descărcat</string>
-    <string name="llama_thread_count">Numărul de fire de execuție</string>
-    <string name="llama_context_size">Lungimea contextului</string>
-    <string name="llama_context_size_subtitle">Android Se recomandă să începeți mai întâi cu 2048 La început, fișierele prea mari sunt mai susceptibile să eșueze la inițializare din cauza presiunii asupra memoriei</string>
-    <string name="llama_batch_size">Dimensiunea lotului</string>
-    <string name="llama_batch_size_subtitle">Se recomandă să nu depășească 512, și să nu depășească lungimea contextului</string>
-    <string name="llama_ubatch_size">Dimensiunea lotului mic</string>
-    <string name="llama_ubatch_size_subtitle">Se recomandă să nu se depășească dimensiunea lotului,Android De obicei 512 mai stabil</string>
-    <string name="llama_gpu_layers">GPU Numărul de etaje</string>
-    <string name="llama_gpu_layers_subtitle">Există o versiune de compilare curentă GPU backend abia atunci va intra în vigoare,0 înseamnă „pur” CPU</string>
-    <string name="llama_use_mmap">Utilizare mmap</string>
-    <string name="llama_use_mmap_subtitle">Android Opțiunea este dezactivată în mod implicit; pe multe modele, încărcarea se realizează mai ușor după dezactivarea acesteia GGUF</string>
-    <string name="llama_flash_attention">Activare Flash Attention</string>
-    <string name="llama_flash_attention_subtitle">Se recomandă ca opțiunea pentru dispozitivele mobile să fie dezactivată în mod implicit, pentru a evita anumite Android backend instabilitate</string>
-    <string name="llama_kv_unified">Unificare KV Cache</string>
-    <string name="llama_kv_unified_subtitle">Opțiunea de chat cu o singură sesiune este activată în mod implicit, ceea ce poate reduce Android Costurile asociate gestionării contextului</string>
-    <string name="llama_offload_kqv">Dezinstalare KQV până la GPU</string>
-    <string name="llama_offload_kqv_subtitle">Numai în GPU Numărul de etaje este mai mare decât 0 Uneori are sens, alteori nu GPU backend În acest caz, va fi ignorat automat</string>
 
     <!-- 工作流执行状态 -->
     <string name="workflow_execution_running">Se execută…</string>
@@ -5917,8 +5808,6 @@ Acum poate fi utilizat în interfața de dialog AutoGLM A devenit un model.</str
     <string name="backup_memory_import_strategy_create_new_desc">Chiar dacăUUIDAceleași elemente creează, de asemenea, noi amintiri (ceea ce poate duce la repetări)</string>
     <string name="backup_confirm">Confirmare</string>
     <string name="backup_cancel">Anulare</string>
-    <string name="provider_doubao">Pâine cu fasole (model vulcanic)</string>
-    <string name="provider_nvidia">NVIDIA(API Catalog)</string>
 
     <!-- Help Screen - Mirror Selection Dialog -->
     <string name="help_loading_message">Se încarcă manualul de utilizare...</string>
@@ -6624,7 +6513,6 @@ Acum poate fi utilizat în interfața de dialog AutoGLM A devenit un model.</str
     <string name="graph_end_node_not_exist">Nodul țintă \'%1$s\' Nu există</string>
     <string name="stream_tag_required">Etichetele trebuie setate</string>
     <string name="stream_data_required">Fluxul de date trebuie configurat</string>
-    <string name="deepseek_request_body">În finalDeepSeekCorpul cererii pentru modelul de deducție: </string>
     <string name="admin_shell_permission">Sunt necesare drepturi de administrator de echipamente pentru a efectua operațiuni de sistem</string>
     <string name="virtual_display_not_ready">Shower Ecranul virtual nu este încă pregătit</string>
     <string name="xml_content">XMLConținut</string>
@@ -7007,8 +6895,6 @@ Acum poate fi utilizat în interfața de dialog AutoGLM A devenit un model.</str
     <string name="gemini_connection_success">Conectarea s-a realizat cu succes!</string>
     <string name="gemini_connection_test_failed">Testul de conexiune a eșuat: %1$s</string>
 
-    <string name="provider_error_response_empty">APIRăspunsul este gol</string>
-    <string name="provider_error_parsing_failed">Eșecul analizării răspunsului</string>
     <string name="provider_error_retry_message">%1$s, se află la a %2$d A doua încercare...</string>
     <string name="provider_error_timeout">Timpul de așteptare pentru conectare a expirat</string>
     <string name="provider_error_unknown_host">Nu se poate identifica numele de gazdă</string>
@@ -7266,23 +7152,6 @@ Acum poate fi utilizat în interfața de dialog AutoGLM A devenit un model.</str
     <string name="ai_message_user_label">Utilizator</string>
 
     <!-- MNN Provider -->
-    <string name="mnn_model_dir_not_exist">Catalogul de modele nu există: %1$s\nAsigurați-vă că modelul a fost descărcat</string>
-    <string name="mnn_config_not_exist">Fișierul de configurare nu există: %1$s\nAsigurați-vă că modelul a fost descărcat în întregime</string>
-    <string name="mnn_cannot_create_session">Nu se poate creaMNN LLMSesiune: vă rugăm să verificați fișierele modelului și configurația</string>
-    <string name="mnn_user_prompt">Utilizator: %1$s\n</string>
-    <string name="mnn_assistant_prompt">asistent: %1$s\n</string>
-    <string name="mnn_system_prompt">Sistem: %1$s\n</string>
-    <string name="mnn_message_format">Utilizator: %1$s\n</string>
-    <string name="mnn_assistant">asistent: </string>
-    <string name="mnn_error_with_message">Eroare: %1$s</string>
-    <string name="mnn_session_not_initialized">Eroare: LLMSesiunea nu a fost inițializată</string>
-    <string name="mnn_reasoning_error">\n\n[A apărut o eroare în procesul de deducție]</string>
-    <string name="mnn_generic_error">Eroare: %1$s</string>
-    <string name="mnn_model_not_configured">Numele modelului nu a fost configurat</string>
-    <string name="mnn_model_dir_missing">Catalogul de modele nu există: %1$s\nVă rugăm să descărcați mai întâi modelul</string>
-    <string name="mnn_file_status">Starea documentului:</string>
-    <string name="mnn_init_failed">Eșec la inițializarea modelului</string>
-    <string name="mnn_connection_success">MNN LLMModelul a fost conectat cu succes!\n\nModel: %1$s\nCuprins: %2$s\nDimensiunea totală: %3$s\n\n%4$s</string>
 
     <!-- APK Reverse Engineer -->
     <string name="apk_unnamed_function">(Funcție fără nume)</string>
@@ -7439,14 +7308,6 @@ Acum poate fi utilizat în interfața de dialog AutoGLM A devenit un model.</str
     <string name="html_export_footer">Extras din Operit AI Assistant</string>
 
     <!-- MnnModelDownloadManager (新增) -->
-    <string name="mnn_no_cache_data">Date fără cache</string>
-    <string name="mnn_response_empty">Corpul răspunsului este gol</string>
-    <string name="mnn_fetch_repo_files_failed">Eroare la preluarea listei de fișiere din depozit: %1$s</string>
-    <string name="mnn_download_failed_http">Descărcarea a eșuat: HTTP %1$d %2$s</string>
-    <string name="mnn_rename_failed">Eșecul redenumirii</string>
-    <string name="mnn_unknown_error">Eroare necunoscută</string>
-    <string name="mnn_download_file_failed">Descărcarea fișierului a eșuat: %1$s (HTTP %2$d)</string>
-    <string name="mnn_download_paused">Descărcarea a fost suspendată</string>
 
     <!-- MCPBridge (新增) -->
     <string name="mcp_send_command">Trimiterea comenzii de bridge</string>
@@ -7598,13 +7459,6 @@ Acum poate fi utilizat în interfața de dialog AutoGLM A devenit un model.</str
     <string name="conversation_analyze_video_prompt">Please analyze this video.</string>
 
     <!-- LlamaProvider -->
-    <string name="llama_error_model_file_not_exist">Fișierul modelului nu există: %1$s</string>
-    <string name="llama_error_create_session_failed">Creare llama.cpp Eroare de sesiune (nativeCreateSession Înapoi 0)</string>
-    <string name="llama_error_prefix">Eroare</string>
-    <string name="llama_error_session_create_failed">Eroare: Creare llama.cpp Eroare de sesiune (vă rugăm să verificați fișierul modelului și JNI (Rezultatul compilării)</string>
-    <string name="llama_error_chat_template_failed">Eroare: Nu se poate aplica șablonul de dialog al modelului (llama_model_chat_template/llama_chat_apply_template)</string>
-    <string name="llama_error_inference_failed">llama.cpp A apărut o eroare în procesul de deducție</string>
-    <string name="llama_error_inference_tag">[A apărut o eroare în procesul de deducție]</string>
 
     <!-- TaskExecutor -->
     <string name="task_error_execution_failed">Eșecul executării misiunii: %1$s</string>
@@ -7798,10 +7652,6 @@ Acum poate fi utilizat în interfața de dialog AutoGLM A devenit un model.</str
     <string name="a11y_wizard_installed_version">Instalat: %1$s</string>
 
     <!-- UrlConfig -->
-    <string name="url_config_api_key">API Cheie</string>
-    <string name="url_config_usage">Doza</string>
-    <string name="url_config_top_up">Reîncărcare</string>
-    <string name="url_config_profile">Date personale</string>
 
     <!-- FloatingChatService -->
     <string name="floating_chat_window_title">AIFereastra flotantă a asistentului</string>
@@ -8150,8 +8000,6 @@ Acum poate fi utilizat în interfața de dialog AutoGLM A devenit un model.</str
     <string name="token_stats_chart_next_bucket">Interval de timp următor</string>
     <string name="token_stats_chart_bucket_of">Intervalul %1$d / %2$d</string>
     <string name="token_stats_chart_summary">%1$s, %2$s, %3$s, total %4$s</string>
-    <string name="enable_deepseek_web_search">Activați căutarea web DeepSeek</string>
-    <string name="enable_deepseek_web_search_desc">Când utilizați punctul final DeepSeek Responses, permiteți modelului să folosească căutarea web pe server.</string>
     <string name="enable_codex_web_search">Activați căutarea web Codex</string>
     <string name="enable_codex_web_search_desc">După autentificarea la Codex, permiteți modelului să folosească căutarea web pe server.</string>
     <string name="search_query_label">Interogare</string>
@@ -8189,10 +8037,8 @@ Acum poate fi utilizat în interfața de dialog AutoGLM A devenit un model.</str
     <string name="workflow_storage_file_root_invalid">Formatul fișierului de flux de lucru este invalid: %1$s nu este un obiect JSON</string>
     <string name="workflow_storage_invalid_files">S-au găsit %1$d fișiere de flux de lucru cu format invalid, au fost omise: %2$s</string>
     <string name="workflow_storage_single_file_invalid">Formatul fișierului de flux de lucru este invalid, nu poate fi deschis: %1$s</string>
-    <string name="mnn_error_request_cancelled">Cererea a fost anulată de utilizator</string>
     <string name="openai_file_omitted">Conținutul fișierului a fost omis, modelul curent nu suportă procesarea fișierelor</string>
     <string name="conversation_media_file_link">&lt;link type="file" id="%1$s" filename="%2$s"&gt;PDF&lt;/link&gt;</string>
-    <string name="llama_error_request_cancelled">Cererea a fost anulată de utilizator</string>
     <string name="chat_category_all">Toate</string>
     <string name="chat_category_recent">Recent</string>
     <string name="chat_category_favorites">Favorite</string>

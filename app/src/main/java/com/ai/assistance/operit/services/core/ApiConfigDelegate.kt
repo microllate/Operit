@@ -4,7 +4,6 @@ import android.content.Context
 import com.ai.assistance.operit.util.AppLogger
 import com.ai.assistance.operit.api.chat.EnhancedAIService
 import com.ai.assistance.operit.data.model.ActivePrompt
-import com.ai.assistance.operit.data.model.ApiKeyFormatValidator
 import com.ai.assistance.operit.data.model.ApiProviderType
 import com.ai.assistance.operit.data.model.CharacterCardChatModelBindingMode
 import com.ai.assistance.operit.data.model.FunctionType
@@ -150,7 +149,7 @@ class ApiConfigDelegate(
     private val _modelName = MutableStateFlow("")
     val modelName: StateFlow<String> = _modelName.asStateFlow()
 
-    private val _apiProviderType = MutableStateFlow(ApiProviderType.DEEPSEEK)
+    private val _apiProviderType = MutableStateFlow(ApiProviderType.OPENAI_CODEX)
     val apiProviderType: StateFlow<ApiProviderType> = _apiProviderType.asStateFlow()
 
     private val _isInitialized = MutableStateFlow(false)
@@ -544,43 +543,6 @@ class ApiConfigDelegate(
             } catch (e: Exception) {
                 AppLogger.e(TAG, "保存API密钥失败: ${e.message}", e)
             }
-        }
-    }
-
-    suspend fun saveDeepSeekConfiguration(expectedConfigId: String, apiKey: String) {
-        try {
-            val normalizedApiKey = ApiKeyFormatValidator.normalize(apiKey)
-            require(ApiKeyFormatValidator.isValid(normalizedApiKey)) {
-                "DeepSeek API Key format is invalid"
-            }
-            check(_activeConfigId.value == expectedConfigId) {
-                "Active chat configuration changed while saving"
-            }
-            val targetConfig = checkNotNull(modelConfigManager.getModelConfig(expectedConfigId)) {
-                "Active chat configuration no longer exists"
-            }
-            check(
-                ApiProviderType.fromProviderTypeId(targetConfig.apiProviderTypeId) ==
-                    ApiProviderType.DEEPSEEK
-            ) {
-                "Active chat configuration is not a DeepSeek configuration"
-            }
-            modelConfigManager.updateSingleApiKey(expectedConfigId, normalizedApiKey)
-            check(_activeConfigId.value == expectedConfigId) {
-                "Active chat configuration changed while saving"
-            }
-            val enhancedAiService =
-                withContext(Dispatchers.IO) {
-                    EnhancedAIService.refreshServiceForFunction(context, FunctionType.CHAT)
-                    EnhancedAIService.getInstance(context)
-                }
-            withContext(Dispatchers.Main) { onConfigChanged(enhancedAiService) }
-            _isConfigured.value = true
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            AppLogger.e(TAG, "保存 DeepSeek 配置失败: ${e.message}", e)
-            throw e
         }
     }
 

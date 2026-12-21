@@ -24,20 +24,9 @@ data class ChatConfigReadinessResult(val issue: ChatConfigReadinessIssue? = null
 }
 
 object ChatConfigReadiness {
-    private val credentialOptionalProviders =
-        setOf(
-            ApiProviderType.OPENAI_RESPONSES_GENERIC,
-            ApiProviderType.OPENAI_CODEX,
-            ApiProviderType.OPENAI_GENERIC,
-            ApiProviderType.ANTHROPIC_GENERIC,
-            ApiProviderType.GEMINI_GENERIC,
-            ApiProviderType.OTHER
-        )
-
     fun evaluate(
         config: ModelConfigData,
         modelIndex: Int,
-        registeredPluginProviderIds: Set<String>,
         codexAuthenticated: Boolean = false,
     ): ChatConfigReadinessResult {
         val providerTypeId = config.apiProviderTypeId.trim()
@@ -45,14 +34,8 @@ object ChatConfigReadiness {
             return ChatConfigReadinessResult(ChatConfigReadinessIssue.PROVIDER_MISSING)
         }
 
-        val normalizedPluginIds = registeredPluginProviderIds.mapTo(mutableSetOf()) {
-            it.trim().lowercase()
-        }
-        if (providerTypeId.lowercase() in normalizedPluginIds) {
-            return ChatConfigReadinessResult()
-        }
-
         val providerType = ApiProviderType.fromProviderTypeId(providerTypeId)
+            ?.takeIf { it in ApiProviderType.chatProviders }
             ?: return ChatConfigReadinessResult(ChatConfigReadinessIssue.PROVIDER_UNAVAILABLE)
         if (providerType == ApiProviderType.OPENAI_CODEX && !codexAuthenticated) {
             return ChatConfigReadinessResult(ChatConfigReadinessIssue.CODEX_LOGIN_REQUIRED)
@@ -60,10 +43,6 @@ object ChatConfigReadiness {
         val validModelIndex = getValidModelIndex(config.modelName, modelIndex)
         if (getModelByIndex(config.modelName, validModelIndex).isBlank()) {
             return ChatConfigReadinessResult(ChatConfigReadinessIssue.MODEL_MISSING)
-        }
-
-        if (providerType == ApiProviderType.MNN || providerType == ApiProviderType.LLAMA_CPP) {
-            return ChatConfigReadinessResult()
         }
 
         val completedEndpoint = EndpointCompleter.completeEndpoint(config.apiEndpoint, providerType)
@@ -79,8 +58,7 @@ object ChatConfigReadiness {
             config.apiKey.isNotBlank() ||
                 config.apiKeyPool.any { key -> key.isEnabled && key.key.isNotBlank() }
         val keyIsRequired =
-            providerType !in credentialOptionalProviders &&
-                ApiProviderConfigs.requiresApiKey(providerType, config.apiEndpoint)
+            ApiProviderConfigs.requiresApiKey(providerType, config.apiEndpoint)
         val hasUsableKey = ApiKeyFormatValidator.hasUsableKey(config)
 
         if (config.useMultipleApiKeys && !hasUsableKey) {

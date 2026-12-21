@@ -9,12 +9,12 @@ class ReleasedProviderModelKeyDecoderTest {
     fun `provider model key decodes with provider aliases`() {
         assertEquals(
             ReleasedProviderModelKey(
-                storedProviderModel = "TOOLPKG_example_provider:deepseek-chat",
+                storedProviderModel = "TOOLPKG_example_provider:gemini-2.5-flash",
                 provider = "Example Provider",
-                model = "deepseek-chat",
+                model = "gemini-2.5-flash",
             ),
             ReleasedProviderModelKeyDecoder.decodeOrNull(
-                "TOOLPKG_example_provider_deepseek-chat",
+                "TOOLPKG_example_provider_gemini-2.5-flash",
                 mapOf("TOOLPKG_example_provider" to "Example Provider"),
             ),
         )

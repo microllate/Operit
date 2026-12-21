@@ -10,15 +10,15 @@ import org.junit.Test
 
 class ChatConfigReadinessTest {
     @Test
-    fun deepSeekWithValidKey_isReady() {
-        assertReady(remoteConfig(ApiProviderType.DEEPSEEK, apiKey = "sk-valid"))
+    fun googleWithValidKey_isReady() {
+        assertReady(remoteConfig(ApiProviderType.GOOGLE, apiKey = "sk-valid"))
     }
 
     @Test
-    fun deepSeekWithChineseKey_isRejected() {
+    fun googleWithChineseKey_isRejected() {
         assertIssue(
             ChatConfigReadinessIssue.API_KEY_INVALID,
-            remoteConfig(ApiProviderType.DEEPSEEK, apiKey = "中文")
+            remoteConfig(ApiProviderType.GOOGLE, apiKey = "中文")
         )
     }
 
@@ -26,7 +26,7 @@ class ChatConfigReadinessTest {
     fun namedCloudProviderWithoutKey_isRejected() {
         assertIssue(
             ChatConfigReadinessIssue.API_KEY_MISSING,
-            remoteConfig(ApiProviderType.OPENAI, apiKey = "")
+            remoteConfig(ApiProviderType.GOOGLE, apiKey = "")
         )
     }
 
@@ -51,59 +51,8 @@ class ChatConfigReadinessTest {
                 endpoint = "https://chatgpt.com/backend-api/codex/responses",
             ),
             modelIndex = 0,
-            registeredPluginProviderIds = emptySet(),
             codexAuthenticated = true,
         )
-        assertTrue(result.isReady)
-    }
-
-    @Test
-    fun genericProviderMayUseCustomHeaderAuthentication() {
-        assertReady(remoteConfig(ApiProviderType.OPENAI_GENERIC, apiKey = ""))
-    }
-
-    @Test
-    fun genericProviderWithEmptyKeyPool_isRejected() {
-        assertIssue(
-            ChatConfigReadinessIssue.API_KEY_MISSING,
-            remoteConfig(ApiProviderType.OPENAI_GENERIC, apiKey = "").copy(
-                useMultipleApiKeys = true
-            )
-        )
-    }
-
-    @Test
-    fun localProviderDoesNotRequireEndpointOrKey() {
-        assertReady(
-            ModelConfigData(
-                id = "mnn",
-                name = "MNN",
-                modelName = "local-model",
-                apiProviderType = ApiProviderType.MNN,
-                apiProviderTypeId = ApiProviderType.MNN.name,
-                apiKey = "中文",
-                useMultipleApiKeys = true
-            )
-        )
-    }
-
-    @Test
-    fun registeredPluginOwnsItsConfigurationRequirements() {
-        val config =
-            ModelConfigData(
-                id = "plugin",
-                name = "Plugin",
-                apiProviderType = ApiProviderType.OTHER,
-                apiProviderTypeId = "example-provider"
-            )
-
-        val result =
-            ChatConfigReadiness.evaluate(
-                config = config,
-                modelIndex = 0,
-                registeredPluginProviderIds = setOf("example-provider")
-            )
-
         assertTrue(result.isReady)
     }
 
@@ -111,14 +60,14 @@ class ChatConfigReadinessTest {
     fun invalidEndpoint_isRejected() {
         assertIssue(
             ChatConfigReadinessIssue.ENDPOINT_INVALID,
-            remoteConfig(ApiProviderType.DEEPSEEK, endpoint = "not a url")
+            remoteConfig(ApiProviderType.GOOGLE, endpoint = "not a url")
         )
     }
 
     @Test
     fun availableKeyPool_satisfiesNamedCloudProvider() {
         val config =
-            remoteConfig(ApiProviderType.DEEPSEEK, apiKey = "").copy(
+            remoteConfig(ApiProviderType.GOOGLE, apiKey = "").copy(
                 useMultipleApiKeys = true,
                 apiKeyPool =
                     listOf(
@@ -153,7 +102,6 @@ class ChatConfigReadinessTest {
             ChatConfigReadiness.evaluate(
                 config = config,
                 modelIndex = 0,
-                registeredPluginProviderIds = emptySet()
             ).isReady
         )
     }
@@ -164,7 +112,6 @@ class ChatConfigReadinessTest {
             ChatConfigReadiness.evaluate(
                 config = config,
                 modelIndex = 0,
-                registeredPluginProviderIds = emptySet()
             ).issue
         )
     }

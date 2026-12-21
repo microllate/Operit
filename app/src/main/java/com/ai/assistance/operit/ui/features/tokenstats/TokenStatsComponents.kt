@@ -584,14 +584,6 @@ fun TokenStatsCostCompositionCard(
     val total = cost?.knownAmount ?: 0.0
     val breakdown = cost?.breakdown.orEmpty()
     val rows = listOf(
-        Triple("peak_input", "高峰期 · ${stringResource(R.string.token_stats_cost_uncached_input)}", breakdown["peak_input"] ?: 0.0),
-        Triple("peak_cache_hit", "高峰期 · ${stringResource(R.string.token_stats_cost_cache_hit)}", breakdown["peak_cache_hit"] ?: 0.0),
-        Triple("peak_cache_write", "高峰期 · ${stringResource(R.string.token_stats_cost_cache_write)}", breakdown["peak_cache_write"] ?: 0.0),
-        Triple("peak_output", "高峰期 · ${stringResource(R.string.token_stats_cost_output)}", breakdown["peak_output"] ?: 0.0),
-        Triple("offpeak_input", "非高峰期 · ${stringResource(R.string.token_stats_cost_uncached_input)}", breakdown["offpeak_input"] ?: 0.0),
-        Triple("offpeak_cache_hit", "非高峰期 · ${stringResource(R.string.token_stats_cost_cache_hit)}", breakdown["offpeak_cache_hit"] ?: 0.0),
-        Triple("offpeak_cache_write", "非高峰期 · ${stringResource(R.string.token_stats_cost_cache_write)}", breakdown["offpeak_cache_write"] ?: 0.0),
-        Triple("offpeak_output", "非高峰期 · ${stringResource(R.string.token_stats_cost_output)}", breakdown["offpeak_output"] ?: 0.0),
         Triple("input", stringResource(R.string.token_stats_cost_uncached_input), breakdown["input"] ?: 0.0),
         Triple("cache_hit", stringResource(R.string.token_stats_cost_cache_hit), breakdown["cache_hit"] ?: 0.0),
         Triple("cache_write", stringResource(R.string.token_stats_cost_cache_write), breakdown["cache_write"] ?: 0.0),

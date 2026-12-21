@@ -16,26 +16,8 @@ class ThinkingQualityMappingTest {
         )
 
     @Test
-    fun xaiMapsSupportedModelsToReasoningEfforts() {
-        val mapping = mapping(ApiProviderType.XAI, "grok-4.6")
-
-        assertEquals(ThinkingQualityControl.LEVELS, mapping.control)
-        assertEquals("reasoning_effort", mapping.parameterLabel)
-        assertEquals(listOf("low", "medium", "high", "xhigh"), mapping.options.map { it.displayLabel })
-        assertEquals("high", mapping.textValueFor("high"))
-    }
-
-    @Test
-    fun xaiKeepsGenericControlsForNewGrokModels() {
-        val mapping = mapping(ApiProviderType.XAI, "grok-3-mini")
-
-        assertEquals(ThinkingQualityControl.LEVELS, mapping.control)
-        assertTrue(mapping.options.isNotEmpty())
-    }
-
-    @Test
-    fun openAiUsesFiveNamedEffortValues() {
-        val mapping = mapping(ApiProviderType.OPENAI, "gpt-5.6-luna")
+    fun codexUsesNamedEffortValues() {
+        val mapping = mapping(ApiProviderType.OPENAI_CODEX, "gpt-5.6-luna")
 
         assertEquals(listOf("low", "medium", "high", "xhigh", "max"), mapping.options.map { it.displayLabel })
         assertEquals("high", mapping.textValueFor("high"))
@@ -44,62 +26,7 @@ class ThinkingQualityMappingTest {
     @Test
     fun providersUseModelSpecificWireValues() {
         val gemini = mapping(ApiProviderType.GOOGLE, "gemini-3-flash")
-        val deepseek = mapping(ApiProviderType.DEEPSEEK, "deepseek-reasoner")
 
         assertEquals(listOf("MINIMAL", "LOW", "MEDIUM", "HIGH"), gemini.options.map { it.displayLabel })
-        assertEquals(listOf("low", "high", "max"), deepseek.options.map { it.displayLabel })
-        assertEquals(listOf("low", "high", "max"), deepseek.options.map { deepseek.textValueFor(it.id) })
-    }
-
-    @Test
-    fun deepSeekChatRemainsInTheDeepSeekFamilyMapping() {
-        val mapping = mapping(ApiProviderType.DEEPSEEK, "deepseek-chat")
-
-        assertEquals(ThinkingQualityControl.LEVELS, mapping.control)
-        assertEquals(3, mapping.options.size)
-        assertEquals(listOf("low", "high", "max"), mapping.options.map { it.id })
-    }
-
-    @Test
-    fun providerSpecificModelMatchingControlsLevelSupport() {
-        val gptOss = mapping(ApiProviderType.NVIDIA, "gpt-oss-120b")
-        val otherNvidiaModel = mapping(ApiProviderType.NVIDIA, "nemotron-future")
-
-        assertTrue(gptOss.options.isNotEmpty())
-        assertTrue(otherNvidiaModel.options.isNotEmpty())
-    }
-
-    @Test
-    fun numericProviderValuesRemainTyped() {
-        val mapping = mapping(ApiProviderType.SILICONFLOW, "Qwen3")
-
-        assertEquals("128", mapping.options.first().displayLabel)
-        assertEquals(8_192, mapping.numberValueFor("8192"))
-    }
-
-    @Test
-    fun zhipuGlm53UsesRequiredReasoningEffortLevels() {
-        val mapping = mapping(ApiProviderType.ZHIPU, "glm-5.3")
-
-        assertEquals(ThinkingQualityControl.LEVELS, mapping.control)
-        assertEquals("reasoning_effort", mapping.parameterLabel)
-        assertTrue(mapping.reasoningRequired)
-        assertEquals(listOf("low", "high", "max"), mapping.options.map { it.id })
-    }
-
-    @Test
-    fun zhipuOlderThinkingModelsUseToggleOnly() {
-        val mapping = mapping(ApiProviderType.ZHIPU, "glm-4.7-thinking")
-
-        assertEquals(ThinkingQualityControl.TOGGLE_ONLY, mapping.control)
-        assertEquals("thinking.type", mapping.parameterLabel)
-        assertFalse(mapping.reasoningRequired)
-    }
-
-    @Test
-    fun zhipuLegacyModelsDoNotShowThinkingControls() {
-        val mapping = mapping(ApiProviderType.ZHIPU, "glm-3-turbo")
-
-        assertEquals(ThinkingQualityControl.UNSUPPORTED, mapping.control)
     }
 }

@@ -1,14 +1,11 @@
 package com.ai.assistance.operit.api.chat.llmprovider
 
 import android.content.Context
-import android.os.Environment
-import com.ai.assistance.operit.BuildConfig
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.collects.ApiProviderConfigs
 import com.ai.assistance.operit.util.AppLogger
 import com.ai.assistance.operit.data.model.ApiProviderType
 import com.ai.assistance.operit.data.model.ModelOption
-import java.io.File
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.net.URL
@@ -26,7 +23,6 @@ import org.json.JSONObject
 /** 模型列表获取工具，用于从不同API提供商获取可用模型列表 */
 object ModelListFetcher {
     private const val TAG = "ModelListFetcher"
-    private const val ANTHROPIC_VERSION = "2023-06-01"
     private const val API_KEY_LOG_MASK = "API_KEY_HIDDEN"
     private val SENSITIVE_QUERY_PARAMETER_NAMES =
             setOf(
@@ -65,14 +61,6 @@ object ModelListFetcher {
 
         val modelsUrl =
                 when (apiProviderType) {
-                    ApiProviderType.OPENAI,
-                    ApiProviderType.XAI,
-                    ApiProviderType.OPENAI_RESPONSES,
-                    ApiProviderType.OPENAI_RESPONSES_GENERIC,
-                    ApiProviderType.OPENAI_GENERIC,
-                    ApiProviderType.OPENAI_LOCAL -> "${extractBaseUrl(apiEndpoint)}/v1/models"
-                    ApiProviderType.ANTHROPIC,
-                    ApiProviderType.ANTHROPIC_GENERIC -> "${extractBaseUrl(apiEndpoint)}/v1/models"
                     ApiProviderType.GOOGLE,
                     ApiProviderType.GEMINI_GENERIC -> {
                         // 对于Gemini API，直接使用提供的端点或默认端点
@@ -104,25 +92,6 @@ object ModelListFetcher {
                             "https://generativelanguage.googleapis.com/v1beta/models"
                         }
                     }
-                    ApiProviderType.ZHIPU -> "${extractBaseUrl(apiEndpoint)}/v4/models"
-                    ApiProviderType.DEEPSEEK -> "${extractBaseUrl(apiEndpoint)}/v1/models"
-                    ApiProviderType.OPENROUTER -> "${extractBaseUrl(apiEndpoint)}/v1/models"
-                    ApiProviderType.OPENCODE -> OpenCodeRouting.modelsEndpoint(apiEndpoint)
-                    ApiProviderType.FOUR_ROUTER -> "${extractBaseUrl(apiEndpoint)}/v1/models"
-                    ApiProviderType.NOUS_PORTAL -> "${extractBaseUrl(apiEndpoint)}/v1/models"
-                    ApiProviderType.MOONSHOT -> "${extractBaseUrl(apiEndpoint)}/v1/models"
-                    ApiProviderType.MIMO -> "${extractBaseUrl(apiEndpoint)}/v1/models"
-                    ApiProviderType.SILICONFLOW -> "${extractBaseUrl(apiEndpoint)}/v1/models"
-                    ApiProviderType.IFLOW -> "${extractBaseUrl(apiEndpoint)}/v1/models"
-                    ApiProviderType.DOUBAO -> "${extractBaseUrl(apiEndpoint)}/v3/models"
-                    ApiProviderType.NVIDIA -> "${extractBaseUrl(apiEndpoint)}/v1/models"
-                    ApiProviderType.BAICHUAN -> "${extractBaseUrl(apiEndpoint)}/v1/models"
-                    ApiProviderType.INFINIAI -> "${extractBaseUrl(apiEndpoint)}/maas/v1/models"
-                    ApiProviderType.ALIPAY_BAILING -> "${extractBaseUrl(apiEndpoint)}/llm/v1/models"
-                    ApiProviderType.LMSTUDIO -> "${extractBaseUrl(apiEndpoint)}/v1/models"
-                    ApiProviderType.OLLAMA -> "${extractBaseUrl(apiEndpoint)}/v1/models"
-                    ApiProviderType.PPINFRA -> "${extractBaseUrl(apiEndpoint)}/v1/models"
-                    // 其他API提供商可能需要特殊处理
                     else -> "${extractBaseUrl(apiEndpoint)}/v1/models" // 默认尝试OpenAI兼容格式
                 }
 
@@ -145,17 +114,6 @@ object ModelListFetcher {
         return sanitizedUrl
     }
 
-    private fun isKimiCodingEndpoint(apiEndpoint: String): Boolean {
-        return apiEndpoint.contains("api.kimi.com/coding/v1", ignoreCase = true)
-    }
-
-    private fun getKimiCodingModels(): List<ModelOption> {
-        return KIMI_CODING_MODELS.map { modelId ->
-            ModelOption(id = modelId, name = modelId)
-        }
-    }
-
-    /** 从完整URL提取基本URL 例如: https://api.openai.com/v1/chat/completions -> https://api.openai.com */
     private fun extractBaseUrl(fullUrl: String): String {
         return try {
             val url = URL(fullUrl)
@@ -196,10 +154,11 @@ object ModelListFetcher {
             context: Context,
             apiKey: String,
             apiEndpoint: String,
-            apiProviderType: ApiProviderType = ApiProviderType.OPENAI
+            apiProviderType: ApiProviderType = ApiProviderType.OPENAI_GENERIC
     ): Result<List<ModelOption>> {
         AppLogger.d(TAG, "开始获取模型列表: 端点=${sanitizeUrlForLog(apiEndpoint, apiKey)}, 提供商=${apiProviderType.name}")
 
+        if (apiProviderType == ApiProviderType.OPENAI_CODEX) return CodexModelListFetcher.getModelsList()
         return withContext(Dispatchers.IO) {
             val maxRetries = 2
             var retryCount = 0
@@ -209,14 +168,6 @@ object ModelListFetcher {
                 try {
                     val completedEndpoint =
                             EndpointCompleter.completeEndpoint(apiEndpoint, apiProviderType)
-
-                    if (
-                            apiProviderType == ApiProviderType.MOONSHOT &&
-                                    isKimiCodingEndpoint(completedEndpoint)
-                    ) {
-                        AppLogger.d(TAG, "检测到 Kimi Code 端点，返回官方配置中的固定模型列表")
-                        return@withContext Result.success(getKimiCodingModels())
-                    }
 
                     // 根据提供商类型获取模型列表URL
                     val modelsUrl = getModelsListUrl(completedEndpoint, apiProviderType)
@@ -246,43 +197,6 @@ object ModelListFetcher {
                             )
                             requestBuilder.url(urlWithKey)
                         }
-                        ApiProviderType.OPENROUTER -> {
-                            // OpenRouter需要添加特定请求头
-                            AppLogger.d(TAG, "使用Bearer认证方式并添加OpenRouter特定请求头")
-                            requestBuilder.addHeader("Authorization", "Bearer $apiKey")
-                            requestBuilder.addHeader("HTTP-Referer", "ai.assistance.operit")
-                            requestBuilder.addHeader("X-Title", "Assistance App")
-                        }
-                        ApiProviderType.NOUS_PORTAL -> {
-                            // Nous Portal 当前沿用 OpenRouter 兼容接入，保持同一组默认头
-                            AppLogger.d(TAG, "使用Bearer认证方式并添加Nous Portal兼容请求头")
-                            requestBuilder.addHeader("Authorization", "Bearer $apiKey")
-                            requestBuilder.addHeader("HTTP-Referer", "ai.assistance.operit")
-                            requestBuilder.addHeader("X-Title", "Assistance App")
-                        }
-                        ApiProviderType.MIMO -> {
-                            AppLogger.d(TAG, "使用MiMo官方兼容认证头")
-                            if (apiKey.isNotBlank()) {
-                                requestBuilder.addHeader("Authorization", "Bearer $apiKey")
-                                requestBuilder.addHeader("api-key", apiKey)
-                            }
-                        }
-                        ApiProviderType.ANTHROPIC,
-                        ApiProviderType.ANTHROPIC_GENERIC -> {
-                            AppLogger.d(TAG, "使用Anthropic x-api-key认证方式")
-                            if (apiKey.isNotBlank()) {
-                                requestBuilder.addHeader("x-api-key", apiKey)
-                            }
-                            requestBuilder.addHeader("anthropic-version", ANTHROPIC_VERSION)
-                        }
-                        ApiProviderType.OPENCODE -> {
-                            // Zen and Go expose an OpenAI-compatible model catalog and expect
-                            // the same agent-owned identity as their inference requests.
-                            if (apiKey.isNotBlank()) {
-                                requestBuilder.addHeader("Authorization", "Bearer $apiKey")
-                            }
-                            requestBuilder.addHeader("User-Agent", "Operit/${BuildConfig.VERSION_NAME}")
-                        }
                         else -> {
                             if (apiKey.isNotBlank()) {
                                 AppLogger.d(TAG, "使用Bearer认证方式")
@@ -304,37 +218,6 @@ object ModelListFetcher {
                         val errorBody = response.body?.string() ?: context.getString(R.string.model_fetch_no_error_details)
                         val responseCode = response.code
                         response.close()
-                        if ((apiProviderType == ApiProviderType.OPENAI || apiProviderType == ApiProviderType.XAI || apiProviderType == ApiProviderType.OPENAI_RESPONSES || apiProviderType == ApiProviderType.OPENAI_RESPONSES_GENERIC || apiProviderType == ApiProviderType.OPENAI_GENERIC || apiProviderType == ApiProviderType.OPENAI_LOCAL || apiProviderType == ApiProviderType.IFLOW || apiProviderType == ApiProviderType.NVIDIA || apiProviderType == ApiProviderType.LMSTUDIO || apiProviderType == ApiProviderType.OLLAMA || apiProviderType == ApiProviderType.FOUR_ROUTER || apiProviderType == ApiProviderType.NOUS_PORTAL || apiProviderType == ApiProviderType.MIMO) &&
-                                        modelsUrl.endsWith("/v1/models")) {
-                            val fallbackUrl = modelsUrl.removeSuffix("/v1/models") + "/models"
-                            AppLogger.w(TAG, "API请求失败，尝试兼容路径: $fallbackUrl")
-                            val fallbackRequest = request.newBuilder().url(fallbackUrl).get().build()
-                            val fallbackResponse = client.newCall(fallbackRequest).execute()
-                            if (fallbackResponse.isSuccessful) {
-                                val fallbackBody = fallbackResponse.body?.string()
-                                if (fallbackBody.isNullOrEmpty()) {
-                                    fallbackResponse.close()
-                                    return@withContext Result.failure(IOException(context.getString(R.string.model_fetch_response_empty)))
-                                }
-                                fallbackResponse.close()
-                                val modelOptions = parseOpenAIModelResponse(context, fallbackBody)
-                                AppLogger.d(TAG, "成功解析模型列表，共获取 ${modelOptions.size} 个模型")
-                                return@withContext Result.success(modelOptions)
-                            } else {
-                                val fallbackErrorBody = fallbackResponse.body?.string() ?: context.getString(R.string.model_fetch_no_error_details)
-                                AppLogger.e(
-                                        TAG,
-                                        "API请求失败: 状态码=${fallbackResponse.code}, 错误=$fallbackErrorBody"
-                                )
-                                fallbackResponse.close()
-                                return@withContext Result.failure(
-                                        IOException(
-                                                context.getString(R.string.model_fetch_api_failed, fallbackResponse.code, fallbackErrorBody)
-                                        )
-                                )
-                            }
-                        }
-
                         AppLogger.e(TAG, "API请求失败: 状态码=$responseCode, 错误=$errorBody")
                         return@withContext Result.failure(IOException(context.getString(R.string.model_fetch_api_failed, responseCode, errorBody)))
                     }
@@ -355,36 +238,8 @@ object ModelListFetcher {
                     val modelOptions =
                             try {
                                 when (apiProviderType) {
-                                    ApiProviderType.OPENAI,
-                                    ApiProviderType.XAI,
-                                    ApiProviderType.OPENAI_RESPONSES,
-                                    ApiProviderType.OPENAI_RESPONSES_GENERIC,
-                                    ApiProviderType.OPENAI_GENERIC,
-                                    ApiProviderType.OPENAI_LOCAL,
-                                    ApiProviderType.DEEPSEEK,
-                                    ApiProviderType.MOONSHOT,
-                                    ApiProviderType.MIMO,
-                                    ApiProviderType.SILICONFLOW,
-                                    ApiProviderType.IFLOW,
-                                    ApiProviderType.DOUBAO,
-                                    ApiProviderType.NVIDIA,
-                                    ApiProviderType.BAICHUAN,
-                                     ApiProviderType.OPENROUTER,
-                                     ApiProviderType.OPENCODE,
-                                     ApiProviderType.FOUR_ROUTER,
-                                    ApiProviderType.NOUS_PORTAL,
-                                    ApiProviderType.INFINIAI,
-                                    ApiProviderType.ALIPAY_BAILING,
-                                    ApiProviderType.ZHIPU,
-                                    ApiProviderType.LMSTUDIO,
-                                    ApiProviderType.OLLAMA,
-                                    ApiProviderType.PPINFRA -> parseOpenAIModelResponse(context, responseBody)
-                                    ApiProviderType.ANTHROPIC,
-                                    ApiProviderType.ANTHROPIC_GENERIC -> parseAnthropicModelResponse(context, responseBody)
                                     ApiProviderType.GOOGLE,
                                     ApiProviderType.GEMINI_GENERIC -> parseGoogleModelResponse(context, responseBody)
-
-                                    // 其他提供商可能需要单独的解析方法
                                     else -> parseOpenAIModelResponse(context, responseBody) // 默认尝试OpenAI格式
                                 }
                             } catch (e: Exception) {
@@ -468,47 +323,6 @@ object ModelListFetcher {
         return modelList.sortedBy { it.id }
     }
 
-    /** 解析Anthropic格式的模型响应 */
-    private fun parseAnthropicModelResponse(context: Context, jsonResponse: String): List<ModelOption> {
-        val modelList = mutableListOf<ModelOption>()
-
-        try {
-            val jsonObject = JSONObject(jsonResponse)
-            val modelsArray = when {
-                jsonObject.has("data") -> jsonObject.getJSONArray("data")
-                jsonObject.has("models") -> jsonObject.getJSONArray("models")
-                else -> {
-                    AppLogger.e(TAG, "Anthropic响应格式错误: 缺少'data'或'models'字段")
-                    throw JSONException(context.getString(R.string.modellist_error_missing_data_or_models))
-                }
-            }
-
-            AppLogger.d(TAG, "解析Anthropic格式响应: 发现 ${modelsArray.length()} 个模型")
-
-            for (i in 0 until modelsArray.length()) {
-                val modelObj = modelsArray.getJSONObject(i)
-
-                val id = when {
-                    modelObj.has("id") -> modelObj.getString("id")
-                    modelObj.has("name") -> modelObj.getString("name")
-                    else -> continue
-                }
-                val displayName = modelObj.optString("display_name", id)
-                modelList.add(ModelOption(id = id, name = displayName))
-            }
-        } catch (e: JSONException) {
-            AppLogger.e(TAG, "解析Anthropic模型JSON失败: ${e.message}", e)
-            throw e
-        }
-
-        return modelList.sortedBy { it.id }
-    }
-
-    /**
-     * 解析Google Gemini API格式的模型响应 Gemini API有两种格式:
-     * 1. 直接API格式: {"models": [{model对象}, ...]}
-     * 2. Vertex AI格式: {"models" 或 "publisher_models": [{model对象}, ...]}
-     */
     private fun parseGoogleModelResponse(context: Context, jsonResponse: String): List<ModelOption> {
         val modelList = mutableListOf<ModelOption>()
 
@@ -583,102 +397,5 @@ object ModelListFetcher {
         }
 
         return modelList.sortedBy { it.id }
-    }
-
-    /**
-     * 获取本地MNN模型列表
-     * 从固定目录读取已下载的MNN模型文件夹
-     */
-    suspend fun getMnnLocalModels(context: Context): Result<List<ModelOption>> {
-        return withContext(Dispatchers.IO) {
-            try {
-                val modelsDir = File(
-                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                    "Operit/models/mnn"
-                )
-                
-                AppLogger.d(TAG, "读取MNN模型目录: ${modelsDir.absolutePath}")
-                
-                if (!modelsDir.exists()) {
-                    AppLogger.w(TAG, "MNN模型目录不存在")
-                    return@withContext Result.success(emptyList())
-                }
-                
-                // 遍历所有模型文件夹
-                val models = modelsDir.listFiles { file -> 
-                    file.isDirectory
-                }?.mapNotNull { folder ->
-                    // 在文件夹中查找 llm.mnn 主文件
-                    val mnnFile = File(folder, "llm.mnn")
-                    val mnnWeightFile = File(folder, "llm.mnn.weight")
-                    
-                    if (mnnFile.exists()) {
-                        // 计算文件夹总大小
-                        val totalSize = folder.listFiles()?.sumOf { it.length() } ?: 0L
-                        
-                        AppLogger.d(TAG, "找到MNN模型: ${folder.name}, 主文件: ${mnnFile.exists()}, 权重文件: ${mnnWeightFile.exists()}, 总大小: ${formatFileSize(totalSize)}")
-                        
-                        ModelOption(
-                            id = folder.name,  // 使用文件夹名称作为ID（与其他提供商保持一致）
-                            name = "${folder.name} (${formatFileSize(totalSize)})"
-                        )
-                    } else {
-                        AppLogger.w(TAG, "文件夹 ${folder.name} 中未找到 llm.mnn 文件")
-                        null
-                    }
-                }?.sortedBy { it.name } ?: emptyList()
-                
-                AppLogger.d(TAG, "找到 ${models.size} 个可用的MNN模型")
-                Result.success(models)
-            } catch (e: Exception) {
-                AppLogger.e(TAG, "读取MNN模型列表失败", e)
-                Result.failure(e)
-            }
-        }
-    }
-
-    suspend fun getLlamaLocalModels(context: Context): Result<List<ModelOption>> {
-        return withContext(Dispatchers.IO) {
-            try {
-                val modelsDir = File(
-                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                    "Operit/models/llama"
-                )
-
-                AppLogger.d(TAG, "读取llama.cpp模型目录: ${modelsDir.absolutePath}")
-
-                if (!modelsDir.exists()) {
-                    AppLogger.w(TAG, "llama.cpp模型目录不存在")
-                    return@withContext Result.success(emptyList())
-                }
-
-                val models = modelsDir.listFiles { file ->
-                    file.isFile && file.name.lowercase().endsWith(".gguf")
-                }?.map { file ->
-                    ModelOption(
-                        id = file.name,
-                        name = "${file.name} (${formatFileSize(file.length())})"
-                    )
-                }?.sortedBy { it.name } ?: emptyList()
-
-                AppLogger.d(TAG, "找到 ${models.size} 个可用的llama.cpp模型")
-                Result.success(models)
-            } catch (e: Exception) {
-                AppLogger.e(TAG, "读取llama.cpp模型列表失败", e)
-                Result.failure(e)
-            }
-        }
-    }
-
-    /**
-     * 格式化文件大小
-     */
-    private fun formatFileSize(sizeBytes: Long): String {
-        return when {
-            sizeBytes < 1024 -> "$sizeBytes B"
-            sizeBytes < 1024 * 1024 -> "${sizeBytes / 1024} KB"
-            sizeBytes < 1024 * 1024 * 1024 -> "${sizeBytes / (1024 * 1024)} MB"
-            else -> String.format("%.2f GB", sizeBytes / (1024.0 * 1024.0 * 1024.0))
-        }
     }
 }

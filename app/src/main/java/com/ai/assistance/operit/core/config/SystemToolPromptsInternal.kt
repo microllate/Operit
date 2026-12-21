@@ -2011,7 +2011,7 @@ object SystemToolPromptsInternal {
                                     ToolParameterSchema(
                                         name = "api_provider_type",
                                         type = "string",
-                                        description = "optional, provider enum name (e.g. OPENAI_GENERIC/OPENAI_LOCAL/OPENAI_RESPONSES_GENERIC/DEEPSEEK/MIMO/GEMINI_GENERIC/LMSTUDIO/OLLAMA/MNN/LLAMA_CPP)",
+                                        description = "optional, provider enum name (e.g. OPENAI_CODEX/GOOGLE)",
                                         required = false
                                     ),
                                     ToolParameterSchema(
@@ -2192,7 +2192,7 @@ object SystemToolPromptsInternal {
                                     ToolParameterSchema(
                                         name = "api_provider_type",
                                         type = "string",
-                                        description = "optional, provider enum name",
+                                        description = "optional, OPENAI_CODEX or GOOGLE",
                                         required = false
                                     ),
                                     ToolParameterSchema(
@@ -2376,45 +2376,9 @@ object SystemToolPromptsInternal {
                                         required = false
                                     ),
                                     ToolParameterSchema(
-                                        name = "enable_claude_1h_prompt_cache",
-                                        type = "boolean",
-                                        description = "optional, Claude 1-hour prompt cache switch",
-                                        required = false
-                                    ),
-                                    ToolParameterSchema(
                                         name = "enable_tool_call",
                                         type = "boolean",
                                         description = "optional, enable provider-native tool call",
-                                        required = false
-                                    ),
-                                    ToolParameterSchema(
-                                        name = "mnn_forward_type",
-                                        type = "integer",
-                                        description = "optional, MNN forward type",
-                                        required = false
-                                    ),
-                                    ToolParameterSchema(
-                                        name = "mnn_thread_count",
-                                        type = "integer",
-                                        description = "optional, MNN thread count",
-                                        required = false
-                                    ),
-                                    ToolParameterSchema(
-                                        name = "llama_thread_count",
-                                        type = "integer",
-                                        description = "optional, llama.cpp thread count",
-                                        required = false
-                                    ),
-                                    ToolParameterSchema(
-                                        name = "llama_context_size",
-                                        type = "integer",
-                                        description = "optional, llama.cpp context size",
-                                        required = false
-                                    ),
-                                    ToolParameterSchema(
-                                        name = "llama_gpu_layers",
-                                        type = "integer",
-                                        description = "optional, llama.cpp GPU layer count",
                                         required = false
                                     ),
                                     ToolParameterSchema(
@@ -5003,7 +4967,7 @@ object SystemToolPromptsInternal {
                                     ToolParameterSchema(
                                         name = "api_provider_type",
                                         type = "string",
-                                        description = "可选，提供商枚举名（如 OPENAI_GENERIC/OPENAI_LOCAL/OPENAI_RESPONSES_GENERIC/DEEPSEEK/MIMO/GEMINI_GENERIC/LMSTUDIO/OLLAMA/MNN/LLAMA_CPP）",
+                                        description = "可选，提供商枚举名（如 OPENAI_CODEX/GOOGLE）",
                                         required = false
                                     ),
                                     ToolParameterSchema(
@@ -5184,7 +5148,7 @@ object SystemToolPromptsInternal {
                                     ToolParameterSchema(
                                         name = "api_provider_type",
                                         type = "string",
-                                        description = "可选，提供商枚举名",
+                                        description = "可选，OPENAI_CODEX 或 GOOGLE",
                                         required = false
                                     ),
                                     ToolParameterSchema(
@@ -5368,45 +5332,9 @@ object SystemToolPromptsInternal {
                                         required = false
                                     ),
                                     ToolParameterSchema(
-                                        name = "enable_claude_1h_prompt_cache",
-                                        type = "boolean",
-                                        description = "可选，Claude 1 小时提示缓存开关",
-                                        required = false
-                                    ),
-                                    ToolParameterSchema(
                                         name = "enable_tool_call",
                                         type = "boolean",
                                         description = "可选，是否开启模型原生 Tool Call",
-                                        required = false
-                                    ),
-                                    ToolParameterSchema(
-                                        name = "mnn_forward_type",
-                                        type = "integer",
-                                        description = "可选，MNN 前向类型",
-                                        required = false
-                                    ),
-                                    ToolParameterSchema(
-                                        name = "mnn_thread_count",
-                                        type = "integer",
-                                        description = "可选，MNN 线程数",
-                                        required = false
-                                    ),
-                                    ToolParameterSchema(
-                                        name = "llama_thread_count",
-                                        type = "integer",
-                                        description = "可选，llama.cpp 线程数",
-                                        required = false
-                                    ),
-                                    ToolParameterSchema(
-                                        name = "llama_context_size",
-                                        type = "integer",
-                                        description = "可选，llama.cpp 上下文大小",
-                                        required = false
-                                    ),
-                                    ToolParameterSchema(
-                                        name = "llama_gpu_layers",
-                                        type = "integer",
-                                        description = "可选，llama.cpp GPU 层数",
                                         required = false
                                     ),
                                     ToolParameterSchema(

@@ -90,7 +90,8 @@ internal class CodexWebSocketTransport {
                     val socket = connect(client, request)
                     exchange(
                         socket, payload, warmup = false,
-                        onResponseStarted = onResponseStarted, consume = consume
+                        onResponseStarted = onResponseStarted, consume = consume,
+                        requestId = request.tag(LlmRequestTraceContext::class.java)?.requestId
                     )
                     true
                 } catch (e: Exception) {
@@ -130,6 +131,7 @@ internal class CodexWebSocketTransport {
         warmup: Boolean,
         onResponseStarted: () -> Unit = {},
         consume: suspend (suspend () -> String?) -> Unit,
+        requestId: String? = null,
     ) {
         val input = fullRequest.getJSONArray("input")
         val options = JSONObject(fullRequest.toString()).apply { remove("input") }.toString()
@@ -147,13 +149,14 @@ internal class CodexWebSocketTransport {
         }
         val wireText = wireRequest.toString()
         val sentAtNanos = System.nanoTime()
+        val requestLabel = requestId?.let { " req=$it" }.orEmpty()
         if (!connection.socket.send(wireText)) {
             throw IOException("Codex WebSocket closed before sending")
         }
         if (!warmup) {
             AppLogger.d(
                 "CodexWebSocket",
-                "Turn sent: incremental=${wireRequest.has("previous_response_id")}, items=${wireRequest.getJSONArray("input").length()}"
+                "Turn sent: incremental=${wireRequest.has("previous_response_id")}, items=${wireRequest.getJSONArray("input").length()}$requestLabel"
             )
         }
 
@@ -161,6 +164,7 @@ internal class CodexWebSocketTransport {
         var sawFirstFrame = false
         var sawResponseCreated = false
         var sawFirstOutput = false
+        val seenPhases = mutableSetOf<String>()
         var completedResponse: JSONObject? = null
         val streamedOutput = sortedMapOf<Int, JSONObject>()
         consume {
@@ -175,16 +179,20 @@ internal class CodexWebSocketTransport {
                     val elapsedMs = (frame.receivedAtNanos - sentAtNanos) / 1_000_000
                     if (!sawFirstFrame) {
                         sawFirstFrame = true
-                        AppLogger.d("CodexWebSocket", "First frame: ${elapsedMs}ms")
+                        AppLogger.d("CodexWebSocket", "First frame: ${elapsedMs}ms$requestLabel")
                         onResponseStarted()
                     }
                     if (!sawResponseCreated && type == "response.created") {
                         sawResponseCreated = true
-                        AppLogger.d("CodexWebSocket", "Response created: ${elapsedMs}ms")
+                        AppLogger.d("CodexWebSocket", "Response created: ${elapsedMs}ms$requestLabel")
                     }
                     if (!sawFirstOutput && isOutputDelta(type) && event.optString("delta").isNotEmpty()) {
                         sawFirstOutput = true
-                        AppLogger.d("CodexWebSocket", "First output delta: ${elapsedMs}ms")
+                        AppLogger.d("CodexWebSocket", "First output delta: ${elapsedMs}ms$requestLabel")
+                    }
+                    val phase = responsePhase(type, event)
+                    if (phase != null && seenPhases.add(phase)) {
+                        AppLogger.d("CodexWebSocket", "$phase: ${elapsedMs}ms$requestLabel")
                     }
                 }
                 when (type) {
@@ -215,6 +223,13 @@ internal class CodexWebSocketTransport {
             }
         }
         val response = completedResponse
+        if (!warmup) {
+            val reasoningTokens = response?.optJSONObject("usage")
+                ?.optJSONObject("output_tokens_details")?.optLong("reasoning_tokens", -1L)
+            if (reasoningTokens != null && reasoningTokens >= 0) {
+                AppLogger.d("CodexWebSocket", "Reasoning tokens: $reasoningTokens$requestLabel")
+            }
+        }
         val responseId = response?.optString("id").orEmpty()
         val output = response?.optJSONArray("output")
         val completedOutput = if (output == null) {
@@ -319,6 +334,22 @@ internal class CodexWebSocketTransport {
         "response.reasoning_summary_text.delta",
         "response.function_call_arguments.delta" -> true
         else -> false
+    }
+
+    private fun responsePhase(type: String, event: JSONObject): String? = when (type) {
+        "response.in_progress" -> "In progress"
+        "response.output_item.added" -> when (event.optJSONObject("item")?.optString("type")) {
+            "reasoning" -> "Reasoning item added"
+            "message" -> "Message item added"
+            "function_call", "web_search_call" -> "Tool item added"
+            else -> null
+        }
+        "response.reasoning_summary_part.added" -> "Reasoning summary started"
+        "response.reasoning_text.delta", "response.reasoning_summary_text.delta" ->
+            "First reasoning delta".takeIf { event.optString("delta").isNotEmpty() }
+        "response.output_text.delta" ->
+            "First text delta".takeIf { event.optString("delta").isNotEmpty() }
+        else -> null
     }
 
     private data class Frame(val text: String, val receivedAtNanos: Long)

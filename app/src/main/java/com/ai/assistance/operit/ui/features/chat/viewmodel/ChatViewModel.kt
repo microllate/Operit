@@ -22,8 +22,8 @@ import com.ai.assistance.operit.api.chat.EnhancedAIService
 import com.ai.assistance.operit.core.chat.AIMessageManager
 import com.ai.assistance.operit.core.tools.AIToolHandler
 import com.ai.assistance.operit.core.tools.FileOperationData
-import com.ai.assistance.operit.data.collects.ApiProviderConfigs
-import com.ai.assistance.operit.data.model.ApiKeyFormatValidator
+import com.ai.assistance.operit.api.chat.llmprovider.ChatConfigReadiness
+import com.ai.assistance.operit.data.api.CodexAuthManager
 import com.ai.assistance.operit.data.model.ApiProviderType
 import com.ai.assistance.operit.data.model.AttachmentInfo
 import com.ai.assistance.operit.data.model.AITool
@@ -430,20 +430,17 @@ class ChatViewModel(private val context: Context) : ViewModel() {
                 isApiConfigInitialized,
                 activeChatModelConfig,
                 activeChatConfigId,
-                effectiveChatConfigTarget
-            ) { initialized, config, activeConfigId, effectiveConfigTarget ->
+                effectiveChatConfigTarget,
+                CodexAuthManager.getInstance(context).authState
+            ) { initialized, config, activeConfigId, effectiveConfigTarget, auth ->
                 initialized &&
                     config != null &&
                     config.id == activeConfigId &&
                     effectiveConfigTarget.isResolved &&
                     effectiveConfigTarget.configId == activeConfigId &&
-                    ApiProviderType.fromProviderTypeId(config.apiProviderTypeId) ==
-                        ApiProviderType.DEEPSEEK &&
-                    ApiProviderConfigs.requiresApiKey(
-                        ApiProviderType.DEEPSEEK,
-                        config.apiEndpoint
-                    ) &&
-                    !ApiKeyFormatValidator.hasUsableKey(config)
+                    !ChatConfigReadiness.evaluate(
+                        config, 0, codexAuthenticated = auth != null
+                    ).isReady
             }.collect { shouldShow ->
                 _shouldShowConfigDialog.value = shouldShow
             }
@@ -572,9 +569,6 @@ class ChatViewModel(private val context: Context) : ViewModel() {
 
     fun updateApiProviderType(providerType: ApiProviderType) = apiConfigDelegate.updateApiProviderType(providerType)
     fun saveApiSettings() = apiConfigDelegate.saveApiSettings()
-    suspend fun saveDeepSeekConfiguration(configId: String, apiKey: String) {
-        apiConfigDelegate.saveDeepSeekConfiguration(configId, apiKey)
-    }
     fun useDefaultConfig() {
         if (apiConfigDelegate.useDefaultConfig()) {
             uiStateDelegate.showToast(context.getString(R.string.chat_use_default_config_continue))

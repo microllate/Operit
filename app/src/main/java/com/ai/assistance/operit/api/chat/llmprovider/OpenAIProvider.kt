@@ -235,11 +235,6 @@ open class OpenAIProvider(
         return OpenAIResponsesPayloadAdapter.createReasoningMetadataTag(item)
     }
 
-    protected open fun createResponsesMessageMetadataTag(
-        item: JSONObject,
-        bufferedText: String
-    ): String? = null
-
     protected open fun parseResponsesNonStreamingResponse(
         jsonResponse: JSONObject
     ): OpenAIResponsesPayloadAdapter.ParsedResponseOutput {
@@ -1926,9 +1921,6 @@ open class OpenAIProvider(
         val responsesWebSearchItems: MutableMap<Int, JSONObject> = linkedMapOf(),
         val emittedResponsesWebSearchKeys: MutableSet<String> = mutableSetOf(),
         val emittedResponsesOutputItemMetadataKeys: MutableSet<String> = mutableSetOf(),
-        val responsesOutputTextBuffers: MutableMap<Int, StringBuilder> = linkedMapOf(),
-        val responsesMessageItems: MutableMap<Int, JSONObject> = linkedMapOf(),
-        val responsesLiveEmittedOutputIndexes: MutableSet<Int> = mutableSetOf()
     )
 
     /**
@@ -2153,10 +2145,6 @@ open class OpenAIProvider(
         item: JSONObject,
         response: JSONObject? = null
     ): String? = null
-
-    protected open val bufferResponsesOutputTextUntilItemDone: Boolean = false
-
-    protected open fun isResponsesCommentaryMessage(item: JSONObject): Boolean = false
 
     protected data class ResponsesWebSearchSource(
         val type: String,
@@ -2656,16 +2644,7 @@ open class OpenAIProvider(
             "response.output_text.delta" -> {
                 val delta = jsonResponse.optString("delta", "")
                 if (delta.isNotEmpty()) {
-                    val outputIndex = jsonResponse.optInt("output_index", -1)
-                    if (bufferResponsesOutputTextUntilItemDone && outputIndex >= 0) {
-                        // Keep a buffer for commentary metadata. Visible final text is emitted
-                        // live once output_item.added has shown this item is not commentary.
-                        state.responsesOutputTextBuffers.getOrPut(outputIndex) { StringBuilder() }
-                            .append(delta)
-                        emitLiveResponsesOutputText(outputIndex, delta, state, emitter)
-                    } else {
-                        processResponsesRegularContentDelta(delta, state, emitter)
-                    }
+                    processResponsesRegularContentDelta(delta, state, emitter)
                 }
             }
 
@@ -2717,45 +2696,6 @@ open class OpenAIProvider(
                         // Responses output item 的顺序是 reasoning -> web search -> message。
                         // 消息边界只负责把已完成的搜索来源放到正文之前。
                         emitResponsesWebSearchDisplayFromResponse(context, null, state, emitter)
-                        if (bufferResponsesOutputTextUntilItemDone && outputIndex >= 0) {
-                            state.responsesMessageItems[outputIndex] = JSONObject(item.toString())
-                            val pendingText =
-                                state.responsesOutputTextBuffers[outputIndex]?.toString().orEmpty()
-                            if (pendingText.isNotEmpty() &&
-                                outputIndex !in state.responsesLiveEmittedOutputIndexes
-                            ) {
-                                emitLiveResponsesOutputText(
-                                    outputIndex,
-                                    pendingText,
-                                    state,
-                                    emitter
-                                )
-                            }
-                        }
-                    } else if (eventType == "response.output_item.done") {
-                        val bufferedText =
-                            if (outputIndex >= 0) {
-                                state.responsesOutputTextBuffers[outputIndex]?.toString().orEmpty()
-                            } else {
-                                ""
-                            }
-                        if (bufferResponsesOutputTextUntilItemDone) {
-                            if (outputIndex in state.responsesLiveEmittedOutputIndexes) {
-                                state.responsesOutputTextBuffers.remove(outputIndex)
-                            } else {
-                                emitBufferedResponsesMessageItemContent(
-                                    item,
-                                    outputIndex,
-                                    state,
-                                    emitter
-                                )
-                            }
-                        }
-                        // Some Responses providers attach opaque continuation state to a completed
-                        // message item. The provider-specific hook owns both the encoding and replay.
-                        createResponsesMessageMetadataTag(item, bufferedText)?.let { metadataTag ->
-                            emitter.emitMetadataTag(metadataTag)
-                        }
                     }
                     return
                 }
@@ -3046,48 +2986,6 @@ open class OpenAIProvider(
         processContentDelta("", regularContent, state, emitter)
     }
 
-    private suspend fun emitLiveResponsesOutputText(
-        outputIndex: Int,
-        text: String,
-        state: StreamingState,
-        emitter: StreamEmitter
-    ) {
-        if (text.isEmpty() || outputIndex < 0) {
-            return
-        }
-        val item = state.responsesMessageItems[outputIndex] ?: return
-        if (isResponsesCommentaryMessage(item)) {
-            return
-        }
-        processResponsesRegularContentDelta(text, state, emitter)
-        state.responsesLiveEmittedOutputIndexes.add(outputIndex)
-    }
-
-    private suspend fun emitBufferedResponsesMessageItemContent(
-        item: JSONObject,
-        outputIndex: Int,
-        state: StreamingState,
-        emitter: StreamEmitter
-    ) {
-        val bufferedText =
-            if (outputIndex >= 0) {
-                state.responsesOutputTextBuffers.remove(outputIndex)?.toString().orEmpty()
-            } else {
-                ""
-            }
-        if (bufferedText.isEmpty()) {
-            return
-        }
-
-        if (isResponsesCommentaryMessage(item)) {
-            // DeepSeek commentary is persisted as hidden metadata on output_item.done.
-            // Emitting it as think would show a second thinking block next to the reasoning item.
-            state.reasoningObserved = true
-        } else {
-            processResponsesRegularContentDelta(bufferedText, state, emitter)
-        }
-    }
-
     /**
      * 处理单个响应块
      */
@@ -3317,7 +3215,7 @@ open class OpenAIProvider(
                     "AIService",
                     "【发送消息】准备构建请求体，模型参数数量: ${modelParameters.size}，已启用参数: ${modelParameters.count { it.isEnabled }}"
                 )
-                // 直接传递原始历史记录给createRequestBody，让具体的Provider决定如何处理（例如Deepseek需要保留<think>标签）
+                // 直接传递原始历史记录给createRequestBody，让具体的Provider决定如何处理
                 val requestBody = createRequestBody(
                     context,
                     currentHistory,

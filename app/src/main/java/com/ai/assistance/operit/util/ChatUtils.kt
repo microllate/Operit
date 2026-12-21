@@ -76,7 +76,7 @@ object ChatUtils {
     }
 
     /**
-     * 提取think标签内的内容（用于DeepSeek的reasoning_content）
+     * 提取think标签内的内容
      * @param content 包含think标签的内容
      * @return Pair(移除think标签后的内容, think标签内的内容)
      */

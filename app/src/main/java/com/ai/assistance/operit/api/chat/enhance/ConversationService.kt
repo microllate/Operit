@@ -754,7 +754,7 @@ class ConversationService(
             // 根据标签类型分配角色
             when (normalizedTagName) {
                 "think", "thinking" -> {
-                    // 保留完整的think标签（用于DeepSeek推理模式）
+                    // 保留完整的think标签
                     segments.add(PromptTurn(kind = PromptTurnKind.ASSISTANT, content = tagContent))
                 }
                 "status" -> {
