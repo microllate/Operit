@@ -94,8 +94,13 @@ object SystemToolPromptsInternal {
                                 )
                         ),
                         ToolPrompt(
+                            name = "wait_hidden_terminal",
+                            description = "Wait up to 20s for a pending hidden command. Poll again if RUNNING. Never resubmit it.",
+                            parametersStructured = listOf(ToolParameterSchema(name = "task_id", description = "RUNNING task_id", required = true))
+                        ),
+                        ToolPrompt(
                             name = "execute_hidden_terminal_command",
-                            description = "Execute a command in a hidden non-PTY terminal executor. Commands using the same executor_key reuse the same hidden login context and are not shown in the visible terminal UI.",
+                            description = "Execute a command in a hidden non-PTY terminal executor. Commands using the same executor_key reuse the same hidden login context and are not shown in the visible terminal UI. If RUNNING after 20s in chat, use wait_hidden_terminal.",
                             parametersStructured =
                                 listOf(
                                     ToolParameterSchema(
@@ -3050,8 +3055,13 @@ object SystemToolPromptsInternal {
                                 )
                         ),
                         ToolPrompt(
+                            name = "wait_hidden_terminal",
+                            description = "按任务号等待隐藏命令结果，每次最多等20秒。仍在运行时继续查询，切勿重复执行。",
+                            parametersStructured = listOf(ToolParameterSchema(name = "task_id", description = "RUNNING task_id", required = true))
+                        ),
+                        ToolPrompt(
                             name = "execute_hidden_terminal_command",
-                            description = "在隐藏的非 PTY 终端执行器中执行命令。使用相同 executor_key 的命令会复用同一个后台登录上下文，且不会显示在可见终端 UI 中。",
+                            description = "在隐藏的非 PTY 终端执行器中执行命令。使用相同 executor_key 的命令会复用同一个后台登录上下文，且不会显示在可见终端 UI 中。 聊天中等待20秒后若返回 RUNNING，使用 wait_hidden_terminal 查询。",
                             parametersStructured =
                                 listOf(
                                     ToolParameterSchema(

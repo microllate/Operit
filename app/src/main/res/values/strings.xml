@@ -8365,4 +8365,6 @@
     <string name="speech_services_edge_reset_endpoint">恢复微软默认地址</string>
     <string name="speech_services_edge_preview">试听</string>
     <string name="speech_services_edge_preview_text">你好，我是晓晓。很高兴为你朗读。</string>
+    <string name="first_output_timeout">等待 120 秒仍未收到模型输出，请检查网络后重试。</string>
+    <string name="request_token_breakdown">请求估算（Token）\n系统提示 %1$d · 工具定义及调用 %2$d\n附件 %3$d · 工具结果 %4$d\n对话 %5$d</string>
 </resources>

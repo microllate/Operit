@@ -50,8 +50,13 @@ object SystemToolPrompts {
                 )
             ),
             ToolPrompt(
+                name = "wait_hidden_terminal",
+                description = "Wait up to 20s for a pending hidden command. Poll again if RUNNING. Never resubmit it.",
+                parametersStructured = listOf(ToolParameterSchema(name = "task_id", description = "RUNNING task_id", required = true))
+            ),
+            ToolPrompt(
                 name = "execute_hidden_terminal_command",
-                description = "Preferred first choice for Linux workspace commands, file operations, script editing, and code search. Runs directly in the built-in background terminal; do not activate super_admin for these tasks. Use super_admin:terminal only when this tool cannot meet the task requirements.",
+                description = "Preferred first choice for Linux workspace commands, file operations, script editing, and code search. Runs directly in the built-in background terminal; do not activate super_admin for these tasks. Use super_admin:terminal only when this tool cannot meet the task requirements. If RUNNING after 20s in chat, use wait_hidden_terminal.",
                 parametersStructured = listOf(
                     ToolParameterSchema(name = "command", type = "string", description = "Command to execute", required = true),
                     ToolParameterSchema(name = "executor_key", type = "string", description = "Optional terminal context key", required = false, default = "default"),
@@ -84,8 +89,13 @@ object SystemToolPrompts {
                 )
             ),
             ToolPrompt(
+                name = "wait_hidden_terminal",
+                description = "按任务号等待隐藏命令结果，每次最多等20秒。仍在运行时继续查询，切勿重复执行。",
+                parametersStructured = listOf(ToolParameterSchema(name = "task_id", description = "RUNNING task_id", required = true))
+            ),
+            ToolPrompt(
                 name = "execute_hidden_terminal_command",
-                description = "Linux 工作区命令、文件操作、脚本修改和代码搜索优先使用本工具。直接调用，无需激活 super_admin；只有本工具无法满足任务需求时才使用 super_admin:terminal。",
+                description = "Linux 工作区命令、文件操作、脚本修改和代码搜索优先使用本工具。直接调用，无需激活 super_admin；只有本工具无法满足任务需求时才使用 super_admin:terminal。 聊天中等待20秒后若返回 RUNNING，使用 wait_hidden_terminal 查询。",
                 parametersStructured = listOf(
                     ToolParameterSchema(name = "command", type = "string", description = "执行命令", required = true),
                     ToolParameterSchema(name = "executor_key", type = "string", description = "Optional terminal context key", required = false, default = "default"),

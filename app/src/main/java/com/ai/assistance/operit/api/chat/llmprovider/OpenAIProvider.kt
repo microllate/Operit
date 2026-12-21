@@ -1566,10 +1566,12 @@ open class OpenAIProvider(
         private val eventChannel: com.ai.assistance.operit.util.stream.MutableSharedStream<TextStreamEvent>,
         private val onTokensUpdated: suspend (Long, Long, Long) -> Unit
     ) {
+        var deadline = FirstOutputDeadline()
         private val savepointLengths = mutableMapOf<String, Int>()
 
         suspend fun emitContent(content: String) {
             if (content.isNotNullOrEmpty()) {
+                deadline.output(content)
                 emit(content)
                 receivedContent.append(content)
                 tokenCacheManager.addOutputTokens(ChatUtils.estimateTokenCount(content))
@@ -1583,6 +1585,7 @@ open class OpenAIProvider(
 
         suspend fun emitThinkContent(thinkContent: String, tag: String = "think") {
             if (thinkContent.isNotNullOrEmpty()) {
+                deadline.output(thinkContent)
                 val wrapped = "<$tag>$thinkContent</$tag>"
                 emit(wrapped)
                 receivedContent.append(wrapped)
@@ -1596,6 +1599,7 @@ open class OpenAIProvider(
         }
 
         suspend fun emitTag(tag: String) {
+            if (tag.startsWith("<tool")) deadline.output(tag)
             emit(tag)
             receivedContent.append(tag)
         }
@@ -3242,7 +3246,9 @@ open class OpenAIProvider(
 
                 // 确保在IO线程执行网络请求和响应体读取
                 AppLogger.d("AIService", "[req=$requestTraceId] 【发送消息】切换到IO线程执行网络请求")
-                withContext(Dispatchers.IO) {
+                val call = client.newCall(request)
+                emitter.deadline = FirstOutputDeadline()
+                emitter.deadline.runAttempt(call, context.getString(R.string.first_output_timeout)) {
                     val codexSocket = codexSession?.webSocket
                     if (stream && codexSocket != null) {
                         activeCodexSocket = codexSocket
@@ -3255,10 +3261,9 @@ open class OpenAIProvider(
                         } finally {
                             activeCodexSocket = null
                         }
-                        if (streamed) return@withContext
+                        if (streamed) return@runAttempt
                     }
 
-                    val call = client.newCall(request)
                     activeCall = call
                     AppLogger.d("AIService", "[req=$requestTraceId] 【发送消息】正在建立连接到服务器...")
                     val executeStartNs = System.nanoTime()
@@ -3434,6 +3439,10 @@ open class OpenAIProvider(
                     "【发送消息】请求成功完成，输入token: ${tokenCacheManager.totalInputTokenCount}(缓存:${tokenCacheManager.cachedInputTokenCount})，输出token: ${tokenCacheManager.outputTokenCount}"
                 )
                 return@stream
+            } catch (e: FirstOutputTimeout) {
+                activeCall = null
+                activeResponse = null
+                throw e
             } catch (e: Exception) {
                 lastException = e
                 retryCount = handleRetryableError(

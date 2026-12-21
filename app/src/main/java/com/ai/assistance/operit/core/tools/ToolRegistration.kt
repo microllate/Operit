@@ -351,6 +351,12 @@ fun registerAllTools(handler: AIToolHandler, context: Context) {
     )
 
     handler.registerTool(
+            name = "wait_hidden_terminal",
+            descriptionGenerator = { "wait_hidden_terminal" },
+            executor = { tool -> ToolGetter.getTerminalCommandExecutor(context).waitHiddenTerminal(tool) }
+    )
+
+    handler.registerTool(
             name = "execute_hidden_terminal_command",
             descriptionGenerator = { tool ->
                 val command = tool.parameters.find { it.name == "command" }?.value ?: ""

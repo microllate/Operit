@@ -1210,7 +1210,7 @@ open class GeminiProvider(
         }
 
         // 捕获stream collector的引用
-        val streamCollector = this
+        val downstream = this
 
         // 状态更新函数 - 在Stream中我们使用emit来传递连接状态
         val emitConnectionStatus: (String) -> Unit = { status ->
@@ -1250,7 +1250,14 @@ open class GeminiProvider(
                 emitConnectionStatus(context.getString(R.string.gemini_connecting))
 
                 val startTime = System.currentTimeMillis()
-                withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val deadline = FirstOutputDeadline()
+                val streamCollector = object : StreamCollector<String> {
+                    override suspend fun emit(value: String) {
+                        deadline.output(value)
+                        downstream.emit(value)
+                    }
+                }
+                deadline.runAttempt(call, context.getString(R.string.first_output_timeout)) {
                     val response = call.execute()
                     activeResponse = response
                     try {
@@ -1315,6 +1322,10 @@ open class GeminiProvider(
                 }
                 onUsageFinalized?.invoke(retryCount + 1)
                 return@stream
+            } catch (e: FirstOutputTimeout) {
+                activeCall = null
+                activeResponse = null
+                throw e
             } catch (e: Exception) {
                 lastException = e
                 retryCount = handleRetryableError(

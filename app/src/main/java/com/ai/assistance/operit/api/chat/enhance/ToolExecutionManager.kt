@@ -45,6 +45,7 @@ object ToolExecutionManager {
     private val toolRuntimeContextThreadLocal = ThreadLocal<ToolRuntimeContext?>()
 
     data class ToolRuntimeContext(
+        val chatId: String? = null,
         val callerCardId: String? = null,
         val workspacePath: String? = null,
         val toolExposureMode: ToolExposureMode = ToolExposureMode.FULL
@@ -539,6 +540,7 @@ object ToolExecutionManager {
         }
         val toolRuntimeContext =
             ToolRuntimeContext(
+                chatId = callerChatId,
                 callerCardId = callerCardId,
                 workspacePath = chatWorkspacePath,
                 toolExposureMode = toolExposureMode
@@ -623,47 +625,31 @@ object ToolExecutionManager {
                 }
             }
 
-        // 4. 按并行/串行对工具进行分组
-        val parallelizableToolNames = setOf(
+        // A mutation separates read batches so later reads observe earlier writes.
+        val independentReads = setOf(
             "list_files", "read_file", "read_file_part", "read_file_full", "file_exists",
-            "find_files", "file_info", "grep_code", "calculate", "ffmpeg_info",
-            "visit_web", "download_file"
+            "find_files", "file_info", "grep_code", "grep_context", "calculate", "ffmpeg_info",
+            "query_memory", "get_memory_by_title", "device_info", "visit_web", "wait_hidden_terminal"
         )
-        val (parallelInvocations, serialInvocations) = injectedInvocations.partition {
-            parallelizableToolNames.contains(
-                it.value.tool.name
-            )
+        suspend fun runOne(item: IndexedValue<ToolInvocation>) {
+            val result = executeTool(item.value, toolHandler, packageManager, toolRuntimeContext)
+            orderedResults.complete(item.index, result)
         }
-
-        // 5. 执行工具并收集聚合结果
-        // 启动并行工具
-        val parallelJobs = parallelInvocations.map { (index, invocation) ->
-            async {
-                val result =
-                    executeTool(
-                        invocation = invocation,
-                        toolHandler = toolHandler,
-                        packageManager = packageManager,
-                        runtimeContext = toolRuntimeContext
-                    )
-                orderedResults.complete(index, result)
+        val batch = mutableListOf<IndexedValue<ToolInvocation>>()
+        suspend fun flushReads() {
+            batch.map { item -> async(Dispatchers.IO) { runOne(item) } }.awaitAll()
+            batch.clear()
+        }
+        for (item in injectedInvocations) {
+            if (item.value.tool.name in independentReads) {
+                batch.add(item)
+                if (batch.size == 4) flushReads()
+            } else {
+                flushReads()
+                runOne(item)
             }
         }
-
-        // 顺序执行串行工具
-        for ((index, invocation) in serialInvocations) {
-            val result =
-                executeTool(
-                    invocation = invocation,
-                    toolHandler = toolHandler,
-                    packageManager = packageManager,
-                    runtimeContext = toolRuntimeContext
-                )
-            orderedResults.complete(index, result)
-        }
-
-        // 等待所有并行任务完成
-        parallelJobs.awaitAll()
+        flushReads()
 
         return@coroutineScope orderedResults.finish()
     }

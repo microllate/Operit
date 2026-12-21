@@ -8371,4 +8371,6 @@
     <string name="speech_services_edge_reset_endpoint">Restore Microsoft address</string>
     <string name="speech_services_edge_preview">Preview</string>
     <string name="speech_services_edge_preview_text">你好，我是晓晓。很高兴为你朗读。</string>
+    <string name="first_output_timeout">No model output after 120 seconds. Check the connection and try again.</string>
+    <string name="request_token_breakdown">Estimated tokens\nSystem %1$d · Tools %2$d\nFiles %3$d · Results %4$d\nConversation %5$d</string>
 </resources>

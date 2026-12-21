@@ -701,6 +701,46 @@ class EnhancedAIService private constructor(private val context: Context) {
         return output.toString()
     }
 
+    data class WindowBreakdown(
+        val system: Long, val tools: Long, val files: Long, val results: Long, val conversation: Long
+    )
+
+    private val _breakdown = MutableStateFlow<WindowBreakdown?>(null)
+    val breakdown = _breakdown.asStateFlow()
+    private val attachmentBlock = Regex("""<attachment\b[^>]*>.*?</attachment>""", RegexOption.DOT_MATCHES_ALL)
+
+    private fun estimateBreakdown(history: List<PromptTurn>, tools: List<ToolPrompt>?): WindowBreakdown {
+        var system = 0L
+        var declarations = tools.orEmpty().sumOf { ChatUtils.estimateTokenCount(it.toString()) }
+        var files = 0L
+        var results = 0L
+        var conversation = 0L
+        for (turn in history) {
+            val text = turn.content
+            val tokens = ChatUtils.estimateTokenCount(text)
+            when (turn.kind) {
+                PromptTurnKind.SYSTEM -> {
+                    // XML mode renders ToolPrompt lines inside the system turn.
+                    val embedded = if (tools.isNullOrEmpty()) text.lineSequence()
+                        .filter { it.startsWith("- ") && it.contains(" Parameters: ") }
+                        .sumOf { ChatUtils.estimateTokenCount(it) } else 0L
+                    system += tokens - embedded
+                    declarations += embedded
+                }
+                PromptTurnKind.TOOL_CALL -> declarations += tokens
+                PromptTurnKind.TOOL_RESULT -> results += tokens
+                PromptTurnKind.USER -> {
+                    val attached = if ("<attachment" in text) attachmentBlock.findAll(text)
+                        .sumOf { ChatUtils.estimateTokenCount(it.value) } else 0L
+                    files += attached
+                    conversation += tokens - attached
+                }
+                else -> conversation += tokens
+            }
+        }
+        return WindowBreakdown(system, declarations, files, results, conversation)
+    }
+
     private fun publishRequestWindowEstimate(windowSize: Long) {
         _requestWindowEstimate.value = windowSize
     }
@@ -717,6 +757,7 @@ class EnhancedAIService private constructor(private val context: Context) {
                 availableTools = availableTools
             )
         if (publishEstimate) {
+            _breakdown.value = if (windowSize > 0) estimateBreakdown(preparedHistory, availableTools) else null
             publishRequestWindowEstimate(windowSize)
         }
         return windowSize

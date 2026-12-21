@@ -24,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
+import com.ai.assistance.operit.api.chat.EnhancedAIService
 import com.ai.assistance.operit.util.AppLogger
 import com.ai.assistance.operit.data.preferences.CharacterCardManager
 import com.ai.assistance.operit.data.preferences.CharacterGroupCardManager
@@ -257,6 +258,7 @@ fun ChatScreenHeader(
                     }
 
             // 使用一个状态来跟踪是否显示详细信息
+            val statsChatId by actualViewModel.currentChatId.collectAsState()
             val (showDetailedStats, setShowDetailedStats) = remember { mutableStateOf(false) }
 
             Box {
@@ -306,6 +308,25 @@ fun ChatScreenHeader(
                         enabled = false
                     )
                     
+                    if (showDetailedStats && currentWindowSize > 0) {
+                        statsChatId?.let { id ->
+                            androidx.compose.runtime.key(id) {
+                                val stats by remember(context, id) {
+                                    EnhancedAIService.getChatInstance(context, id).breakdown
+                                }.collectAsState()
+                                stats?.let { counts ->
+                                    Text(
+                                        stringResource(
+                                            R.string.request_token_breakdown, counts.system, counts.tools,
+                                            counts.files, counts.results, counts.conversation
+                                        ),
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                            }
+                        }
+                    }
                     DropdownMenuItem(
                             text = { Text(stringResource(R.string.input_tokens, inputTokenCount)) },
                             onClick = {},
