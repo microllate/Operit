@@ -24,6 +24,7 @@ internal class CodexRequestSession(
     chatId: String?,
     val webSocket: CodexWebSocketTransport? = null,
     val onResponseStarted: () -> Unit = {},
+    val onToolPreview: (String) -> Unit = {},
 ) : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<CodexRequestSession>
 

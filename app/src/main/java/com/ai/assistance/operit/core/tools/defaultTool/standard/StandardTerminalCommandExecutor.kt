@@ -22,9 +22,10 @@ class StandardTerminalCommandExecutor(private val context: Context) {
     private val TAG = "TerminalCommandExecutor"
 
     private class Pending(
-        val owner: String,
+        val owner: ToolExecutionManager.ToolRuntimeContext,
         val key: String,
-        val result: Deferred<ToolResult>
+        val result: Deferred<ToolResult>,
+        var offset: Int = 0
     )
 
     companion object {
@@ -354,7 +355,7 @@ class StandardTerminalCommandExecutor(private val context: Context) {
         ToolResult(toolName = tool.name, success = false, result = StringResultData(""), error = message)
 
     private fun owner() = ToolExecutionManager.currentToolRuntimeContext()
-        ?.takeIf { it.allowTerminalWait }?.chatId?.takeIf { it.isNotBlank() }
+        ?.takeIf { it.allowTerminalWait && !it.chatId.isNullOrBlank() }
 
     private fun receive(tool: AITool, id: String, task: Pending): ToolResult = runBlocking {
         val result = withTimeoutOrNull(WAIT_MS) { task.result.await() }
@@ -364,8 +365,25 @@ class StandardTerminalCommandExecutor(private val context: Context) {
                 result = StringResultData("RUNNING task_id=$id. Do not repeat the command. Call wait_hidden_terminal with this task_id to collect the result.")
             )
         } else {
-            synchronized(pending) { pending.remove(id) }
-            result.copy(toolName = tool.name)
+            synchronized(pending) {
+                if (pending[id] !== task) return@synchronized failure(tool, "Task already collected or expired")
+                val data = result.result as? HiddenTerminalCommandResultData
+                if (data == null || !result.success) {
+                    pending.remove(id)
+                    return@synchronized result.copy(toolName = tool.name)
+                }
+                // Keep the command in the original call only. Page stdout without restarting it.
+                val text = data.output
+                val start = task.offset
+                var end = minOf(start + 12_000, text.length)
+                if (end < text.length && text[end - 1].isHighSurrogate()) end--
+                val more = end < text.length
+                if (!more) pending.remove(id)
+                task.offset = end
+                val page = if (more || start > 0) " task_id=$id offset=$start has_more_output=$more" else ""
+                val header = "exit_code=" + data.exitCode + page
+                result.copy(toolName = tool.name, result = StringResultData(header + "\n" + text.substring(start, end)))
+            }
         }
     }
 

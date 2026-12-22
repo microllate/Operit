@@ -1101,6 +1101,15 @@ class EnhancedAIService private constructor(private val context: Context) {
                     codexRequestSession = CodexRequestSession(
                         chatId = conversationId,
                         webSocket = foregroundCodexSocket.get().takeIf { !conversationId.isNullOrBlank() },
+                        onToolPreview = { names ->
+                            if (conversationId != null) {
+                                _inputProcessingState.update { state ->
+                                    if (state is InputProcessingState.Connecting || state is InputProcessingState.Receiving) {
+                                        InputProcessingState.Receiving(context.getString(R.string.codex_preparing_tools, names))
+                                    } else state
+                                }
+                            }
+                        },
                         onResponseStarted = {
                             if (!isSubTask && !internalSummary) {
                                 _inputProcessingState.update { state ->

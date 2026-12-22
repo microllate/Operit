@@ -18,7 +18,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** Only approved invocations enter this registry. Receipts never restart a plugin. */
 internal object PackageExecutions {
     private const val WAIT_MS = 20_000L
-    private const val PAGE = 20_000
+    private const val PAGE = 12_000
     private const val MAX_TASKS = 12
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val tasks = mutableMapOf<String, Task>()

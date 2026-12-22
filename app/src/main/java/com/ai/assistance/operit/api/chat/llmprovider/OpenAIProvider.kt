@@ -2577,7 +2577,17 @@ open class OpenAIProvider(
                         emitter.deadline.output(item.optString("name"))
                         val index = jsonResponse.optInt("output_index", -1)
                         if (index < 0) throw IOException("Missing Codex tool output index")
+                        val previousName = state.codexCalls[index]?.optString("name")
                         state.codexCalls[index] = item
+                        val name = item.optString("name")
+                        if (name.isNotBlank() && name != previousName) {
+                            // Presentation only. Never emit executable markup from partial arguments.
+                            val names = state.codexCalls.values.joinToString(", ", limit = 4) {
+                                it.optString("name").take(64)
+                            }
+                            currentCoroutineContext()[CodexRequestSession]?.onToolPreview?.invoke(names)
+                            AppLogger.d("CodexModel", "Tool preview index=$index")
+                        }
                         return
                     }
                 }

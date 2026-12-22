@@ -23,9 +23,11 @@ internal class CodexWebSocketTransport {
     @Volatile private var connection: Connection? = null
     @Volatile private var retired = false
     @Volatile private var ready = false
+    private val warmupFinished = CompletableDeferred<Unit>()
 
     fun retire() {
         retired = true
+        warmupFinished.complete(Unit)
         closeIdleConnection()
     }
 
@@ -69,6 +71,7 @@ internal class CodexWebSocketTransport {
             throw e
         } finally {
             mutex.unlock()
+            warmupFinished.complete(Unit)
             if (retired) closeIdleConnection()
         }
     }
@@ -79,8 +82,13 @@ internal class CodexWebSocketTransport {
         onResponseStarted: () -> Unit = {},
         consume: suspend (suspend () -> String?) -> Unit,
     ): Boolean {
-        // Sending immediately after opening a chat need not wait for speculative warmup.
-        if (!ready) return false
+        // Allow an already connected warmup one short grace period, never wait for DNS/TLS.
+        val warming = connection
+        if (!ready && !retired && warming != null && !warming.closed && warming.opened.isCompleted) {
+            withTimeoutOrNull(300L) { warmupFinished.await() }
+            AppLogger.d("CodexWebSocket", "Warmup overlap ready=$ready")
+        }
+        if (!ready || retired) return false
         try {
             return mutex.withLock {
                 // A turn that has left the foreground uses the normal HTTP entry point.
@@ -143,6 +151,9 @@ internal class CodexWebSocketTransport {
         val wireRequest = fullRequest.apply {
             put("type", "response.create")
             if (warmup) put("generate", false)
+            if (!warmup && previous != null && options != previous.options) {
+                AppLogger.d("CodexWebSocket", "Full input: request options changed")
+            }
             if (!warmup && previous != null && options == previous.options) {
                 val additionalInput = incrementalInput(input, inputItems, previous)
                 if (additionalInput != null) {
@@ -266,13 +277,19 @@ internal class CodexWebSocketTransport {
 
     private fun incrementalInput(input: JSONArray, inputItems: List<String>, previous: Baseline): JSONArray? {
         val prefixSize = previous.inputItems.size + previous.outputItems.size
-        if (input.length() <= prefixSize) return null
-        if (previous.inputItems.indices.any { inputItems[it] != previous.inputItems[it] }) {
+        fun mismatch(reason: String): JSONArray? {
+            AppLogger.d("CodexWebSocket", "Full input: $reason")
             return null
         }
+        if (input.length() <= prefixSize) return mismatch("history replaced or shortened")
+        for (index in previous.inputItems.indices) {
+            if (inputItems[index] != previous.inputItems[index]) {
+                return mismatch("prefix changed at item $index")
+            }
+        }
         for ((index, item) in previous.outputItems.withIndex()) {
-            val replayed = input.optJSONObject(previous.inputItems.size + index) ?: return null
-            if (!matchesOutputItem(item, replayed)) return null
+            val replayed = input.optJSONObject(previous.inputItems.size + index) ?: return mismatch("invalid replay")
+            if (!matchesOutputItem(item, replayed)) return mismatch("output changed at item $index")
         }
 
         val remaining = previous.pendingCallIds.toMutableSet()
@@ -282,20 +299,38 @@ internal class CodexWebSocketTransport {
             when (item.optString("type")) {
                 // The server already has its own call. Never reintroduce a locally rebuilt call
                 // in a delta that references the earlier response.
-                "function_call" -> return null
+                "function_call" -> return mismatch("extra tool call")
                 "function_call_output" -> {
                     val id = item.optString("call_id")
-                    if (id.isBlank() || !remaining.remove(id)) return null
+                    if (id.isBlank() || !remaining.remove(id)) return mismatch("tool result ID changed")
                 }
-                else -> if (remaining.isNotEmpty()) return null
+                else -> if (remaining.isNotEmpty()) return mismatch("missing tool result")
             }
             additional.put(item)
         }
-        return additional.takeIf { remaining.isEmpty() }
+        return if (remaining.isEmpty()) additional else mismatch("incomplete tool batch")
+    }
+
+    // Responses returns output_text parts with server metadata. Operit rebuilds the same
+    // assistant turn as a string or input_text. Require exact text and never drop media.
+    private fun assistantText(message: JSONObject): String? {
+        if (message.optString("type") != "message" || message.optString("role") != "assistant") return null
+        val content = message.opt("content")
+        if (content is String) return content.takeIf { it.isNotEmpty() }
+        if (content !is JSONArray || content.length() != 1) return null
+        val part = content.optJSONObject(0) ?: return null
+        if (part.optString("type") !in setOf("output_text", "input_text", "text")) return null
+        if ((part.optJSONArray("annotations")?.length() ?: 0) > 0) return null
+        return (part.opt("text") as? String)?.takeIf { it.isNotEmpty() }
     }
 
     private fun matchesOutputItem(original: JSONObject, replayed: JSONObject): Boolean {
         if (original.toString() == replayed.toString()) return true
+        if (original.optString("type") == "message") {
+            if (original.optString("status", "completed") != "completed") return false
+            val text = assistantText(original) ?: return false
+            return text == assistantText(replayed)
+        }
         if (original.optString("type") != "function_call" ||
             replayed.optString("type") != "function_call" ||
             original.optString("call_id").isBlank() ||

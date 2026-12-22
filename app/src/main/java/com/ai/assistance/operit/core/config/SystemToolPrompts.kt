@@ -51,12 +51,12 @@ object SystemToolPrompts {
             ),
             ToolPrompt(
                 name = "wait_hidden_terminal",
-                description = "Wait up to 20s for a pending hidden command. Poll again if RUNNING. Never resubmit it.",
-                parametersStructured = listOf(ToolParameterSchema(name = "task_id", description = "RUNNING task_id", required = true))
+                description = "Wait up to 20s for a hidden command or fetch the next page. Reuse task_id for RUNNING or has_more_output=true. Never resubmit.",
+                parametersStructured = listOf(ToolParameterSchema(name = "task_id", description = "Terminal task_id", required = true))
             ),
             ToolPrompt(
                 name = "execute_hidden_terminal_command",
-                description = "Preferred first choice for Linux workspace commands, file operations, script editing, and code search. Runs directly in the built-in background terminal; do not activate super_admin for these tasks. Use super_admin:terminal only when this tool cannot meet the task requirements. If RUNNING after 20s in chat, use wait_hidden_terminal.",
+                description = "For Linux commands and scripts. Prefer dedicated read tools for independent queries. Use wait_hidden_terminal for RUNNING or has_more_output=true.",
                 parametersStructured = listOf(
                     ToolParameterSchema(name = "command", type = "string", description = "Command to execute", required = true),
                     ToolParameterSchema(name = "executor_key", type = "string", description = "Optional terminal context key", required = false, default = "default"),
@@ -70,7 +70,7 @@ object SystemToolPrompts {
             ),
             ToolPrompt(
                 name = "use_package",
-                description = "Activate a package only when its specific capabilities are needed. Do not activate super_admin solely for Linux file operations or code search; prefer execute_hidden_terminal_command. For Android shell commands prefer execute_shell.",
+                description = "Activate a package only when its specific capabilities are needed. Do not activate super_admin solely for Linux file operations or code search; use dedicated read tools for queries. For Android shell commands prefer execute_shell.",
                 parametersStructured = listOf(
                     ToolParameterSchema(
                         name = "package_name",
@@ -95,12 +95,12 @@ object SystemToolPrompts {
             ),
             ToolPrompt(
                 name = "wait_hidden_terminal",
-                description = "按任务号等待隐藏命令结果，每次最多等20秒。仍在运行时继续查询，切勿重复执行。",
-                parametersStructured = listOf(ToolParameterSchema(name = "task_id", description = "RUNNING task_id", required = true))
+                description = "按 task_id 等待结果或取下一页。RUNNING 时最多等20秒，has_more_output=true 时按需续读，勿重跑。",
+                parametersStructured = listOf(ToolParameterSchema(name = "task_id", description = "Terminal task_id", required = true))
             ),
             ToolPrompt(
                 name = "execute_hidden_terminal_command",
-                description = "Linux 工作区命令、文件操作、脚本修改和代码搜索优先使用本工具。直接调用，无需激活 super_admin；只有本工具无法满足任务需求时才使用 super_admin:terminal。 聊天中等待20秒后若返回 RUNNING，使用 wait_hidden_terminal 查询。",
+                description = "执行 Linux 命令和脚本。独立查询优先用专用只读工具。返回 RUNNING 或 has_more_output=true 时用 wait_hidden_terminal 领取。",
                 parametersStructured = listOf(
                     ToolParameterSchema(name = "command", type = "string", description = "执行命令", required = true),
                     ToolParameterSchema(name = "executor_key", type = "string", description = "Optional terminal context key", required = false, default = "default"),
@@ -114,7 +114,7 @@ object SystemToolPrompts {
             ),
             ToolPrompt(
                 name = "use_package",
-                description = "仅在需要工具包特有能力时激活。Linux 文件操作和代码搜索优先使用 execute_hidden_terminal_command，Android Shell 优先使用 execute_shell；不要仅为执行这些命令而激活 super_admin。",
+                description = "仅在需要工具包特有能力时激活。查询优先用专用只读工具，Android Shell 优先使用 execute_shell；不要仅为执行这些命令而激活 super_admin。",
                 parametersStructured = listOf(
                     ToolParameterSchema(name = "package_name", type = "string", description = "要激活的包名", required = true)
                 )
@@ -123,9 +123,30 @@ object SystemToolPrompts {
     )
     
     // ==================== 文件系统工具 ====================
+    private fun workspaceReads(cn: Boolean): List<ToolPrompt> {
+        val location = listOf(
+            ToolParameterSchema("path", description = if (cn) "绝对路径" else "Absolute path"),
+            ToolParameterSchema("environment", description = "linux / android / repo:<name>", required = false)
+        )
+        return listOf(
+            ToolPrompt("read_file_part", if (cn) "按行读取文本，多个已知文件同轮查询。" else "Read a line range. Batch independent files together.",
+                parametersStructured = location + listOf(
+                    ToolParameterSchema("start_line", "integer", "First line (1-based)", false),
+                    ToolParameterSchema("end_line", "integer", "Last line (inclusive)", false)
+                )),
+            ToolPrompt("grep_code", if (cn) "按正则检索文件或目录。先限制结果数量。" else "Search a file or directory by regex. Limit matches.",
+                parametersStructured = location + listOf(
+                    ToolParameterSchema("pattern", description = "Regex"),
+                    ToolParameterSchema("file_pattern", description = "File glob", required = false),
+                    ToolParameterSchema("max_results", "integer", "Maximum matches", false),
+                    ToolParameterSchema("context_lines", "integer", "Surrounding lines", false)
+                ))
+        )
+    }
+
     val fileSystemTools = SystemToolPromptCategory(
         categoryName = "File System Tools",
-        tools = listOf(
+        tools = workspaceReads(false) + listOf(
             ToolPrompt(
                 name = "grep_context",
                 description = "Search for relevant content based on intent/context understanding. Supports two modes: 1) Directory mode: when path is a directory, finds most relevant files. 2) File mode: when path is a file, finds most relevant code segments within that file. Uses semantic relevance scoring.",
@@ -155,7 +176,7 @@ object SystemToolPrompts {
     
     val fileSystemToolsCn = SystemToolPromptCategory(
         categoryName = "文件系统工具",
-        tools = listOf(
+        tools = workspaceReads(true) + listOf(
             ToolPrompt(
                 name = "grep_context",
                 description = "语义搜索文件或代码。path 为目录时返回相关文件，为文件时返回相关代码段，按相关度排序。",

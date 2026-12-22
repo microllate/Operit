@@ -646,11 +646,23 @@ object ToolExecutionManager {
         }
         val batch = mutableListOf<IndexedValue<ToolInvocation>>()
         suspend fun flushReads() {
+            if (batch.size > 1) AppLogger.d(TAG, "Parallel read batch size=" + batch.size)
             batch.map { item -> async(Dispatchers.IO) { runOne(item) } }.awaitAll()
             batch.clear()
         }
         for (item in injectedInvocations) {
             if (item.value.tool.name in independentReads) {
+                // Duplicate waits consume a cursor, so keep their page order deterministic.
+                val wait = item.value.tool
+                val cursor = when (wait.name) {
+                    "package_wait" -> "execution_id"
+                    "wait_hidden_terminal" -> "task_id"
+                    else -> null
+                }
+                if (cursor != null && batch.any {
+                        it.value.tool.name == wait.name &&
+                            getParameterValue(it.value.tool, cursor) == getParameterValue(wait, cursor)
+                    }) flushReads()
                 batch.add(item)
                 if (batch.size == 4) flushReads()
             } else {

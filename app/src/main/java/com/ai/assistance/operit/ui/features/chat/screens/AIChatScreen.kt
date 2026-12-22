@@ -394,7 +394,7 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
     ) {
         val chatId = foregroundChatId ?: return@LaunchedEffect
         if (!isCurrentScreen || isFloatingMode || disableStreamOutput) return@LaunchedEffect
-        codexLifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+        codexLifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             actualViewModel.keepCodexChatWarm(chatId, enableThinkingMode)
         }
     }
