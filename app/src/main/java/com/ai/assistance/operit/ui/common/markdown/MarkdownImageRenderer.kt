@@ -2,6 +2,10 @@ package com.ai.assistance.operit.ui.common.markdown
 
 import android.content.ContentValues
 import android.content.Context
+import android.graphics.BitmapFactory
+import android.media.MediaScannerConnection
+import android.net.Uri
+import android.webkit.MimeTypeMap
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
@@ -64,7 +68,9 @@ import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
 import com.ai.assistance.operit.R
 import java.io.File
-import java.io.FileOutputStream
+import java.io.InputStream
+import java.net.URL
+import kotlinx.coroutines.CancellationException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -446,61 +452,88 @@ private fun ZoomablePreviewImage(image: MarkdownPreviewImage, isSettledPage: Boo
     }
 }
 
-/** 从URL保存图片到设备相册 */
+// Coil accepts absolute paths as well as URIs. A workspace path is not a network URL.
+private fun openPreviewSource(context: Context, source: String): InputStream {
+    if (source.startsWith('/')) {
+        val file = File(source)
+        require(file.isFile)
+        return file.inputStream()
+    }
+    val uri = Uri.parse(source)
+    return when (uri.scheme) {
+        "content", "file" -> checkNotNull(context.contentResolver.openInputStream(uri))
+        "https", "http" -> URL(source).openConnection().apply {
+            connectTimeout = 15_000
+            readTimeout = 30_000
+        }.getInputStream()
+        else -> error("Unsupported preview source")
+    }
+}
+
 private suspend fun saveImageFromUrl(context: Context, imageUrl: String): Boolean =
-        withContext(Dispatchers.IO) {
+    withContext(Dispatchers.IO) {
+        try {
+            // Check the same bytes that will be published, without decoding a full-size drawing.
+            val temp = File.createTempFile("preview_", ".tmp", context.cacheDir)
             try {
-                // 创建图片文件名
-                val fileName =
-                        "markdown_${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())}.jpg"
-
-                // 根据Android版本选择不同的保存策略
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    val contentValues =
-                            ContentValues().apply {
-                                put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
-                                put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
-                                put(
-                                        MediaStore.MediaColumns.RELATIVE_PATH,
-                                        "${Environment.DIRECTORY_PICTURES}/Markdown"
-                                )
-                            }
-
-                    val uri =
-                            context.contentResolver.insert(
-                                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                                    contentValues
-                            )
-                    uri?.let { imageUri ->
-                        context.contentResolver.openOutputStream(imageUri)?.use { outputStream ->
-                            // 下载图片
-                            val connection = java.net.URL(imageUrl).openConnection()
-                            connection.connect()
-                            connection.getInputStream().use { input -> input.copyTo(outputStream) }
-                            return@withContext true
-                        }
-                    }
-                } else {
-                    // 较老版本的Android使用传统文件访问方式
-                    val imagesDir =
-                            Environment.getExternalStoragePublicDirectory(
-                                    Environment.DIRECTORY_PICTURES
-                            )
-                    val markdownDir = File(imagesDir, "Markdown").apply { if (!exists()) mkdirs() }
-
-                    val imageFile = File(markdownDir, fileName)
-                    FileOutputStream(imageFile).use { outputStream ->
-                        // 下载图片
-                        val connection = java.net.URL(imageUrl).openConnection()
-                        connection.connect()
-                        connection.getInputStream().use { input -> input.copyTo(outputStream) }
-                        return@withContext true
-                    }
+                openPreviewSource(context, imageUrl).use { input ->
+                    temp.outputStream().use { output -> input.copyTo(output) }
                 }
-
-                return@withContext false
-            } catch (e: Exception) {
-                AppLogger.e(TAG, "保存图片失败", e)
-                return@withContext false
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(temp.absolutePath, bounds)
+                require(bounds.outWidth > 0 && bounds.outHeight > 0)
+                val mime = requireNotNull(bounds.outMimeType)
+                val extension = requireNotNull(MimeTypeMap.getSingleton().getExtensionFromMimeType(mime))
+                val stamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
+                val name = "markdown_$stamp.$extension"
+                publishPreviewImage(context, temp, name, mime)
+            } finally {
+                temp.delete()
             }
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AppLogger.e(TAG, "保存图片失败 ${e.javaClass.simpleName}")
+            false
         }
+    }
+
+private fun publishPreviewImage(context: Context, source: File, name: String, mime: String) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        val resolver = context.contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+            put(MediaStore.MediaColumns.MIME_TYPE, mime)
+            put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Markdown")
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val uri = checkNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values))
+        var published = false
+        try {
+            checkNotNull(resolver.openOutputStream(uri)).use { output ->
+                source.inputStream().use { input -> check(input.copyTo(output) == source.length()) }
+            }
+            values.clear()
+            values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+            check(resolver.update(uri, values, null, null) == 1)
+            published = true
+        } finally {
+            if (!published) resolver.delete(uri, null, null)
+        }
+    } else {
+        val pictures = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
+        val target = File(File(pictures, "Markdown"), name)
+        target.parentFile?.mkdirs()
+        check(target.createNewFile())
+        try {
+            target.outputStream().use { output ->
+                source.inputStream().use { input -> check(input.copyTo(output) == source.length()) }
+            }
+        } catch (e: Exception) {
+            target.delete()
+            throw e
+        }
+        MediaScannerConnection.scanFile(context, arrayOf(target.absolutePath), arrayOf(mime), null)
+    }
+}
