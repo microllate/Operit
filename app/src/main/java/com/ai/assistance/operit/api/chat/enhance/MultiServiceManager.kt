@@ -126,18 +126,11 @@ class MultiServiceManager(private val context: Context) {
         )
     }
 
-    /** The warmup owns its request builder and cannot overwrite live token counters. */
-    internal suspend fun createCodexPrewarmService(configId: String?, modelIndex: Int?): ServiceLease? {
+    internal suspend fun createCodexPreconnectService(configId: String?, modelIndex: Int?): AIService? {
         val mapping = functionalConfigManager.getConfigMappingForFunction(FunctionType.CHAT)
         val config = modelConfigManager.getModelConfigFlow(configId ?: mapping.configId).first()
         if (config.apiProviderType != ApiProviderType.OPENAI_CODEX) return null
-        val service = createServiceFromConfig(config, modelIndex ?: mapping.modelIndex)
-        return ServiceLease(
-            closeAction = { service.release() },
-            service = service,
-            modelConfig = config,
-            modelParameters = modelConfigManager.getModelParametersForConfig(config.id)
-        )
+        return createServiceFromConfig(config, modelIndex ?: mapping.modelIndex)
     }
 
     private suspend fun getOrCreateServiceForFunctionLocked(functionType: FunctionType): ManagedService {

@@ -1796,28 +1796,14 @@ open class OpenAIProvider(
         return Pair(textContent.trim(), results)
     }
 
-    // 创建请求
-    protected suspend fun createRequest(
-        requestBody: RequestBody,
-        requestTraceId: String,
-        stream: Boolean,
-        attemptNumber: Int,
-        codexSessionId: String?
-    ): Request {
+    protected suspend fun createPreconnectRequest(sessionId: String): Request =
+        authenticatedRequestBuilder(EndpointCompleter.completeEndpoint(apiEndpoint, providerType), sessionId)
+            .removeHeader("Content-Type").get().build()
+
+    private suspend fun authenticatedRequestBuilder(endpointUrl: String, codexSessionId: String?): Request.Builder {
         val currentApiKey = apiKeyProvider.getApiKey().trim()
-        val endpointUrl = EndpointCompleter.completeEndpoint(apiEndpoint, providerType)
-        val traceContext =
-            LlmRequestTraceContext(
-                requestId = requestTraceId,
-                provider = providerType.name,
-                model = modelName,
-                stream = stream,
-                attempt = attemptNumber,
-                endpointLabel = endpointUrl.substringBefore('?')
-            )
         val builder = Request.Builder()
             .url(endpointUrl)
-            .tag(LlmRequestTraceContext::class.java, traceContext)
             .addHeader("Content-Type", "application/json")
 
         applyAuthenticationHeaders(builder, currentApiKey)
@@ -1830,6 +1816,28 @@ open class OpenAIProvider(
             builder.header("session-id", codexSessionId)
         }
 
+        return builder
+    }
+
+    protected suspend fun createRequest(
+        requestBody: RequestBody,
+        requestTraceId: String,
+        stream: Boolean,
+        attemptNumber: Int,
+        codexSessionId: String?
+    ): Request {
+        val endpointUrl = EndpointCompleter.completeEndpoint(apiEndpoint, providerType)
+        val traceContext =
+            LlmRequestTraceContext(
+                requestId = requestTraceId,
+                provider = providerType.name,
+                model = modelName,
+                stream = stream,
+                attempt = attemptNumber,
+                endpointLabel = endpointUrl.substringBefore('?')
+            )
+        val builder = authenticatedRequestBuilder(endpointUrl, codexSessionId)
+            .tag(LlmRequestTraceContext::class.java, traceContext)
         val request = builder.post(requestBody).build()
         val bodyBytes = runCatching { requestBody.contentLength() }.getOrDefault(-1L)
         AppLogger.d(

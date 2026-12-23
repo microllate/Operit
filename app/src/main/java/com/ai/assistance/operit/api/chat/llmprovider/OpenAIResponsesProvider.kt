@@ -55,21 +55,6 @@ open class OpenAIResponsesProvider(
         availableTools: List<ToolPrompt>?,
         preserveThinkInHistory: Boolean,
         codexSessionId: String?
-    ): RequestBody = createResponsesRequestBody(
-        context, chatHistory, modelParameters, enableThinking, stream, availableTools,
-        preserveThinkInHistory, prewarm = false, codexSessionId = codexSessionId
-    )
-
-    protected fun createResponsesRequestBody(
-        context: Context,
-        chatHistory: List<PromptTurn>,
-        modelParameters: List<ModelParameter<*>>,
-        enableThinking: Boolean,
-        stream: Boolean,
-        availableTools: List<ToolPrompt>?,
-        preserveThinkInHistory: Boolean,
-        prewarm: Boolean,
-        codexSessionId: String?,
     ): RequestBody {
         val requestChatHistory =
             if (enableThinking) {
@@ -93,7 +78,7 @@ open class OpenAIResponsesProvider(
         ) {
             jsonObject.put("prompt_cache_key", codexSessionId)
         }
-        return createJsonRequestBody(jsonObject.toString(), if (prewarm) null else context)
+        return createJsonRequestBody(jsonObject.toString(), context)
     }
 
     override fun customizeFinalRequestObject(

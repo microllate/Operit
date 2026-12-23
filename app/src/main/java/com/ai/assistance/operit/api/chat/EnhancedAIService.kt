@@ -970,56 +970,26 @@ class EnhancedAIService private constructor(private val context: Context) {
         )
     }
 
-    internal suspend fun keepCodexChatWarm(
+    internal suspend fun keepCodexConnected(
         chatId: String,
-        workspacePath: String?,
-        workspaceEnv: String?,
-        roleCardId: String?,
         configId: String?,
         modelIndex: Int?,
-        memorySpaceId: String?,
-        enableThinking: Boolean,
     ): Unit = withContext(Dispatchers.IO) {
-        val lease = multiServiceManager.createCodexPrewarmService(configId, modelIndex)
+        val service = multiServiceManager.createCodexPreconnectService(configId, modelIndex)
             ?: return@withContext
         val socket = CodexWebSocketTransport()
         foregroundCodexSocket.getAndSet(socket)?.retire()
         try {
             try {
-                val messages = ChatHistoryManager.getInstance(context).loadChatMessages(chatId)
-                val memory = AIMessageManager.getMemoryFromMessages(messages)
-                val imageLimited = AIMessageManager.limitImageLinksInChatHistory(
-                    memory, apiPreferences.maxImageHistoryUserTurnsFlow.first()
-                )
-                val history = AIMessageManager.limitMediaLinksInChatHistory(
-                    imageLimited, apiPreferences.maxMediaHistoryUserTurnsFlow.first()
-                )
-                val prepared = prepareConversationHistory(
-                    chatHistory = history,
-                    processedInput = "",
-                    chatId = chatId,
-                    workspacePath = workspacePath,
-                    workspaceEnv = workspaceEnv,
-                    promptFunctionType = PromptFunctionType.CHAT,
-                    roleCardId = roleCardId,
-                    enableGroupOrchestrationHint = false,
-                    modelConfig = lease.modelConfig,
-                    memorySpaceIdOverride = memorySpaceId,
-                )
-                val tools = getAvailableToolsForFunction(
-                    FunctionType.CHAT, chatId, PromptFunctionType.CHAT, roleCardId, lease.modelConfig
-                )
                 withContext(CodexRequestSession(chatId, socket)) {
-                    lease.service.prewarmCodexContext(
-                        context, prepared, lease.modelParameters, enableThinking, tools
-                    )
+                    service.preconnectCodex()
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                AppLogger.w(TAG, "Codex foreground prewarm did not complete", e)
+                AppLogger.w(TAG, "Codex foreground handshake did not complete", e)
             } finally {
-                withContext(NonCancellable) { lease.close() }
+                withContext(NonCancellable) { service.release() }
             }
             awaitCancellation()
         } finally {

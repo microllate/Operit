@@ -23,11 +23,9 @@ internal class CodexWebSocketTransport {
     @Volatile private var connection: Connection? = null
     @Volatile private var retired = false
     @Volatile private var ready = false
-    private val warmupFinished = CompletableDeferred<Unit>()
 
     fun retire() {
         retired = true
-        warmupFinished.complete(Unit)
         closeIdleConnection()
     }
 
@@ -45,34 +43,21 @@ internal class CodexWebSocketTransport {
         connection?.socket?.cancel()
     }
 
-    suspend fun prewarm(client: OkHttpClient, request: Request) {
-        if (!mutex.tryLock()) return
-        try {
+    suspend fun preconnect(client: OkHttpClient, request: Request) {
+        require(request.method == "GET" && request.body == null)
+        mutex.withLock {
             if (retired || connection != null) return
-            val payload = websocketPayload(request)
-            withTimeoutOrNull(8000L) {
-                val socket = connect(client, request)
-                exchange(socket, payload, warmup = true, consume = { next ->
-                    while (next() != null) {
-                        // A warmup response is never emitted or recorded as model usage.
-                    }
-                })
-                if (socket.baseline != null) {
-                    ready = true
-                    AppLogger.d("CodexWebSocket", "Foreground context warmed")
-                }
-                true
-            } ?: run {
+            try {
+                // Only the authenticated upgrade. A model request requires an explicit send.
+                connect(client, request)
+                ready = true
+                AppLogger.d("CodexWebSocket", "Handshake ready, no input sent")
+            } catch (e: Exception) {
                 closeConnection()
-                AppLogger.d("CodexWebSocket", "Foreground context warmup timed out")
+                throw e
+            } finally {
+                if (retired) closeConnection()
             }
-        } catch (e: Exception) {
-            closeConnection()
-            throw e
-        } finally {
-            mutex.unlock()
-            warmupFinished.complete(Unit)
-            if (retired) closeIdleConnection()
         }
     }
 
@@ -82,12 +67,6 @@ internal class CodexWebSocketTransport {
         onResponseStarted: () -> Unit = {},
         consume: suspend (suspend () -> String?) -> Unit,
     ): Boolean {
-        // Allow an already connected warmup one short grace period, never wait for DNS/TLS.
-        val warming = connection
-        if (!ready && !retired && warming != null && !warming.closed && warming.opened.isCompleted) {
-            withTimeoutOrNull(300L) { warmupFinished.await() }
-            AppLogger.d("CodexWebSocket", "Warmup overlap ready=$ready")
-        }
         if (!ready || retired) return false
         try {
             return mutex.withLock {
@@ -97,7 +76,7 @@ internal class CodexWebSocketTransport {
                     val payload = websocketPayload(request)
                     val socket = connect(client, request)
                     exchange(
-                        socket, payload, warmup = false,
+                        socket, payload,
                         onResponseStarted = onResponseStarted, consume = consume,
                         requestId = request.tag(LlmRequestTraceContext::class.java)?.requestId
                     )
@@ -136,7 +115,6 @@ internal class CodexWebSocketTransport {
     private suspend fun exchange(
         connection: Connection,
         fullRequest: JSONObject,
-        warmup: Boolean,
         onResponseStarted: () -> Unit = {},
         consume: suspend (suspend () -> String?) -> Unit,
         requestId: String? = null,
@@ -150,11 +128,10 @@ internal class CodexWebSocketTransport {
         val inputItems = (0 until input.length()).map { input.get(it).toString() }
         val wireRequest = fullRequest.apply {
             put("type", "response.create")
-            if (warmup) put("generate", false)
-            if (!warmup && previous != null && options != previous.options) {
+            if (previous != null && options != previous.options) {
                 AppLogger.d("CodexWebSocket", "Full input: request options changed")
             }
-            if (!warmup && previous != null && options == previous.options) {
+            if (previous != null && options == previous.options) {
                 val additionalInput = incrementalInput(input, inputItems, previous)
                 if (additionalInput != null) {
                     put("previous_response_id", previous.responseId)
@@ -168,12 +145,10 @@ internal class CodexWebSocketTransport {
         if (!connection.socket.send(wireText)) {
             throw IOException("Codex WebSocket closed before sending")
         }
-        if (!warmup) {
-            AppLogger.d(
-                "CodexWebSocket",
-                "Turn sent: incremental=${wireRequest.has("previous_response_id")}, items=${wireRequest.getJSONArray("input").length()}$requestLabel"
-            )
-        }
+        AppLogger.d(
+            "CodexWebSocket",
+            "Turn sent: incremental=${wireRequest.has("previous_response_id")}, items=${wireRequest.getJSONArray("input").length()}$requestLabel"
+        )
 
         var terminal = false
         var sawFirstFrame = false
@@ -190,31 +165,29 @@ internal class CodexWebSocketTransport {
                     ?: throw SocketTimeoutException("Codex WebSocket response timed out")
                 val event = JSONObject(frame.text)
                 val type = event.optString("type")
-                if (!warmup) {
-                    val elapsedMs = (frame.receivedAtNanos - sentAtNanos) / 1_000_000
-                    if (!sawFirstFrame) {
-                        sawFirstFrame = true
-                        AppLogger.d("CodexWebSocket", "First frame: ${elapsedMs}ms$requestLabel")
-                        onResponseStarted()
-                    }
-                    if (!sawResponseCreated && type == "response.created") {
-                        sawResponseCreated = true
-                        AppLogger.d("CodexWebSocket", "Response created: ${elapsedMs}ms$requestLabel")
-                    }
-                    if (!sawFirstOutput && isOutputDelta(type) && event.optString("delta").isNotEmpty()) {
-                        sawFirstOutput = true
-                        AppLogger.d("CodexWebSocket", "First output delta: ${elapsedMs}ms$requestLabel")
-                    }
-                    val phase = responsePhase(type, event)
-                    if (phase != null && seenPhases.add(phase)) {
-                        AppLogger.d("CodexWebSocket", "$phase: ${elapsedMs}ms$requestLabel")
-                    }
+                val elapsedMs = (frame.receivedAtNanos - sentAtNanos) / 1_000_000
+                if (!sawFirstFrame) {
+                    sawFirstFrame = true
+                    AppLogger.d("CodexWebSocket", "First frame: ${elapsedMs}ms$requestLabel")
+                    onResponseStarted()
+                }
+                if (!sawResponseCreated && type == "response.created") {
+                    sawResponseCreated = true
+                    AppLogger.d("CodexWebSocket", "Response created: ${elapsedMs}ms$requestLabel")
+                }
+                if (!sawFirstOutput && isOutputDelta(type) && event.optString("delta").isNotEmpty()) {
+                    sawFirstOutput = true
+                    AppLogger.d("CodexWebSocket", "First output delta: ${elapsedMs}ms$requestLabel")
+                }
+                val phase = responsePhase(type, event)
+                if (phase != null && seenPhases.add(phase)) {
+                    AppLogger.d("CodexWebSocket", "$phase: ${elapsedMs}ms$requestLabel")
                 }
                 when (type) {
                     "response.output_item.added", "response.output_item.done" -> {
                         val index = event.optInt("output_index", -1)
                         val item = event.optJSONObject("item")
-                        if (!warmup && index >= 0 && item != null &&
+                        if (index >= 0 && item != null &&
                             (type == "response.output_item.done" || index !in streamedOutput)
                         ) {
                             streamedOutput[index] = item
@@ -231,19 +204,16 @@ internal class CodexWebSocketTransport {
                     }
                     "response.incomplete", "response.failed", "response.error", "error" -> {
                         terminal = true
-                        if (warmup) throw IOException("Codex context warmup was rejected")
                     }
                 }
                 frame.text
             }
         }
         val response = completedResponse
-        if (!warmup) {
-            val reasoningTokens = response?.optJSONObject("usage")
-                ?.optJSONObject("output_tokens_details")?.optLong("reasoning_tokens", -1L)
-            if (reasoningTokens != null && reasoningTokens >= 0) {
-                AppLogger.d("CodexWebSocket", "Reasoning tokens: $reasoningTokens$requestLabel")
-            }
+        val reasoningTokens = response?.optJSONObject("usage")
+            ?.optJSONObject("output_tokens_details")?.optLong("reasoning_tokens", -1L)
+        if (reasoningTokens != null && reasoningTokens >= 0) {
+            AppLogger.d("CodexWebSocket", "Reasoning tokens: $reasoningTokens$requestLabel")
         }
         val responseId = response?.optString("id").orEmpty()
         val output = response?.optJSONArray("output")
@@ -251,9 +221,6 @@ internal class CodexWebSocketTransport {
             emptyList()
         } else {
             (0 until output.length()).mapNotNull { output.optJSONObject(it) }
-        }
-        if (warmup && completedOutput.isNotEmpty()) {
-            throw IOException("Codex context warmup produced output")
         }
         connection.baseline = if (responseId.isNotBlank()) {
             Baseline(

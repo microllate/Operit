@@ -232,24 +232,20 @@ class MessageCoordinationDelegate(
             ?: activePromptManager.resolveActiveCardIdForSend()
     }
 
-    internal suspend fun keepCodexChatWarm(chatId: String, enableThinking: Boolean) =
+    internal suspend fun keepCodexConnected(chatId: String) =
         withContext(Dispatchers.IO) {
             if (apiConfigDelegate.disableStreamOutput.value || isGroupChatSession(chatId) ||
                 activePromptManager.getActivePrompt() is ActivePrompt.CharacterGroup
             ) return@withContext
-            val chat = chatHistoryDelegate.chatHistories.value.firstOrNull { it.id == chatId }
-                ?: return@withContext
+            if (chatHistoryDelegate.chatHistories.value.none { it.id == chatId }) return@withContext
             try {
                 val roleCardId = resolveRoleCardId(chatId, null, preferActiveRoleCard = true)
                 val (configId, modelIndex) = resolveRoleCardChatModelOverrides(roleCardId)
-                EnhancedAIService.getChatInstance(context, chatId).keepCodexChatWarm(
-                    chatId, chat.workspace, chat.workspaceEnv, roleCardId, configId, modelIndex,
-                    resolveRoleCardMemoryProfileOverride(roleCardId), enableThinking
-                )
+                EnhancedAIService.getChatInstance(context, chatId).keepCodexConnected(chatId, configId, modelIndex)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                AppLogger.w(TAG, "Codex prewarm preparation did not complete", e)
+                AppLogger.w(TAG, "Codex preconnection did not complete", e)
             }
         }
 

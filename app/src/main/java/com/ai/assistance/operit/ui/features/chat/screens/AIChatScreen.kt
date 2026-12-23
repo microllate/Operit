@@ -43,7 +43,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.debounce
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.core.tools.AIToolHandler
@@ -114,7 +116,7 @@ import java.util.UUID
 
 
 @RequiresApi(Build.VERSION_CODES.O)
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, kotlinx.coroutines.FlowPreview::class)
 @Composable
 @Preview(showBackground = true)
 fun AIChatScreen(
@@ -389,14 +391,18 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
     val foregroundChatId = currentChatView?.id
     LaunchedEffect(
         actualViewModel, codexLifecycle, isCurrentScreen, isFloatingMode, foregroundChatId,
-        currentChatView?.workspace, currentChatView?.workspaceEnv, activePrompt, activeChatConfigId,
-        modelName, enableThinkingMode, thinkingOptionId, disableStreamOutput
+        activePrompt, activeChatConfigId, modelName, disableStreamOutput
     ) {
         val chatId = foregroundChatId ?: return@LaunchedEffect
         if (!isCurrentScreen || isFloatingMode || disableStreamOutput) return@LaunchedEffect
-        codexLifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            actualViewModel.keepCodexChatWarm(chatId, enableThinkingMode)
-        }
+        // Debounce only background transitions. Leaving this chat cancels the effect immediately.
+        codexLifecycle.currentStateFlow
+            .map { it.isAtLeast(Lifecycle.State.STARTED) }
+            .debounce { visible -> if (visible) 0L else 30_000L }
+            .distinctUntilChanged()
+            .collectLatest { visible ->
+                if (visible) actualViewModel.keepCodexConnected(chatId)
+            }
     }
     var historyDisplayMode by rememberLocal(
         "chat_history_display_mode",
