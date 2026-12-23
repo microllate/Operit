@@ -18,6 +18,23 @@ import org.junit.Test
  * opened by the message right before its run. See issue #1027.
  */
 class StructuredToolCallBridgeHistoryTest {
+    @Test
+    fun codexSummaryRemainsAnExactPrefixAfterFirstQuestion() {
+        val warm = listOf(
+            PromptTurn(PromptTurnKind.SYSTEM, "system"),
+            PromptTurn(PromptTurnKind.SUMMARY, "summary")
+        )
+        val sent = warm + PromptTurn(PromptTurnKind.USER, "question")
+        for (native in listOf(true, false)) {
+            val prefix = StructuredToolCallBridge.compileHistoryForProvider(warm, native, isolateSummary = true)
+            val actual = StructuredToolCallBridge.compileHistoryForProvider(sent, native, isolateSummary = true)
+            assertEquals(prefix + PromptTurn(PromptTurnKind.USER, "question"), actual)
+            assertEquals(listOf("system", "summary", "question"), actual.map { it.content })
+            assertEquals(listOf("system", "summary\nquestion"),
+                StructuredToolCallBridge.compileHistoryForProvider(sent, native).map { it.content })
+        }
+    }
+
     private var previousSystemLogEnabled = true
     private var previousFileLogEnabled = true
 

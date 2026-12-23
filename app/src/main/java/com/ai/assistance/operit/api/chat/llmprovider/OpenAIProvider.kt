@@ -727,7 +727,8 @@ open class OpenAIProvider(
     ): List<PromptTurn> {
         return StructuredToolCallBridge.compileHistoryForProvider(
             buildEffectiveHistory(chatHistory),
-            useToolCall = useToolCall
+            useToolCall = useToolCall,
+            isolateSummary = providerType == ApiProviderType.OPENAI_CODEX
         )
     }
 
