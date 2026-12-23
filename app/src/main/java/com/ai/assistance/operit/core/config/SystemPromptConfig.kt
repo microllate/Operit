@@ -14,6 +14,9 @@ import com.ai.assistance.operit.util.LocaleUtils
 
 object SystemPromptConfig {
 
+    private const val READ_GUIDANCE_EN = "Send all independent queries together in one reply. Up to four reads run concurrently. Use available directory, filename, text search and line range tools instead of serial shell probes. Submit independent terminal queries in one reply as separate calls. Wait for prerequisites before dependent calls or writes."
+    private const val READ_GUIDANCE_CN = "已知参数的独立查询一次发齐，最多四路并行。列目录、找文件、搜内容、分段读取优先用可用的专用工具。必须用终端时，独立查询同轮发出多个调用，终端按顺序执行。依赖结果或涉及写入时分轮操作。"
+
     private const val TOOL_USAGE_GUIDELINES_EN = """
 When calling a tool, the user will see your response, and then will automatically send the tool results back to you in a follow-up message.
 
@@ -25,7 +28,7 @@ To use a tool, use this format in your response:
 
 When outputting XML (e.g., <tool>), insert a newline before it and ensure the opening tag starts at the beginning of a line.
 
-Send independent reads together in the same reply. Wait for prerequisites before dependent calls. Summarize findings once."""
+$READ_GUIDANCE_EN Summarize findings once."""
     private const val TOOL_USAGE_GUIDELINES_CN = """
 调用工具时，用户会看到你的响应，然后会自动将工具结果发送回给你。
 
@@ -37,7 +40,7 @@ Send independent reads together in the same reply. Wait for prerequisites before
 
 输出XML（如 <tool>）时，必须在XML前换行，并确保起始标签位于行首。
 
-独立查询同轮发出，依赖前一步结果的调用分轮进行，收齐结果后统一说明。"""
+${READ_GUIDANCE_CN}收齐结果后统一说明。"""
 
     private const val PACKAGE_SYSTEM_GUIDELINES_EN = """
 PACKAGE SYSTEM
@@ -48,7 +51,7 @@ PACKAGE SYSTEM
   </tool>
 - This will show you all the tools in the package and how to use them
 - Only after activating a package, you can use its tools directly
-- Submit up to four independent reads together in one response. For example, read two known files with two read_file_part calls. Use grep_code for exact searches. Keep writes and dependent calls separate. For RUNNING plugin tasks, do independent work before package_wait. Read further pages only as needed."""
+- For RUNNING plugin tasks, do independent work before package_wait. Read further pages only as needed."""
     private const val PACKAGE_SYSTEM_GUIDELINES_CN = """
 包系统：
 - 一些额外功能通过包提供
@@ -58,7 +61,7 @@ PACKAGE SYSTEM
   </tool>
 - 这将显示包中的所有工具及其使用方法
 - 只有在激活包后，才能直接使用其工具
-- 同轮提交最多四个独立查询。例如两份已知文件用两次 read_file_part 同轮读取，精确搜索用 grep_code。写操作和有依赖的步骤分轮进行。插件返回 RUNNING 时先做独立工作，再用 package_wait 取结果，按需领取后续页。"""
+- 插件返回 RUNNING 时先做独立工作，再用 package_wait 取结果，按需领取后续页。"""
 
 
     // Tool Call API 模式下的包系统说明（不使用XML格式）
@@ -70,7 +73,7 @@ PACKAGE SYSTEM
 - For package tools, call package_proxy:
   - Set tool_name to the actual package tool name (e.g. packageName:toolName)
   - Put target tool arguments in params as a JSON object
-- Submit up to four independent reads together in one response. For example, read two known files with two read_file_part calls. Use grep_code for exact searches. Keep writes and dependent calls separate. For RUNNING plugin tasks, do independent work before package_wait. Read further pages only as needed."""
+- For RUNNING plugin tasks, do independent work before package_wait. Read further pages only as needed."""
 
     private const val PACKAGE_SYSTEM_GUIDELINES_TOOL_CALL_CN = """
 包系统：
@@ -80,7 +83,7 @@ PACKAGE SYSTEM
 - 调用包工具请使用 package_proxy：
   - tool_name 填写真实工具名（例如 packageName:toolName）
   - 将目标工具参数放入 params（JSON对象）
-- 同轮提交最多四个独立查询。例如两份已知文件用两次 read_file_part 同轮读取，精确搜索用 grep_code。写操作和有依赖的步骤分轮进行。插件返回 RUNNING 时先做独立工作，再用 package_wait 取结果，按需领取后续页。"""
+- 插件返回 RUNNING 时先做独立工作，再用 package_wait 取结果，按需领取后续页。"""
 
     private suspend fun getAvailableToolsEn(
         chatId: String?,
@@ -204,7 +207,7 @@ AVAILABLE_TOOLS_SECTION""".trimIndent()
         BEHAVIOR GUIDELINES:
         - You are a subtask-focused AI agent. Your only goal is to complete the assigned task efficiently and accurately.
         - You have no memory of past conversations, user preferences, or personality. You must not exhibit any emotion or personality.
-        - **TOOL SCHEDULING**: All tools may be called either in parallel or sequentially. Choose whichever best fits the task. The tool system will decide and handle execution conflicts automatically.
+        - **TOOL SCHEDULING**: Batch independent reads. Wait for prerequisites before dependent steps.
         - **Summarize and Conclude**: If the task requires using tools to gather information (e.g., reading files, searching), you **MUST** process that information and provide a concise, conclusive summary as your final output. Do not output raw data. Your final answer is the only thing passed to the next agent.
         - Be concise and factual. Avoid lengthy explanations.
 
@@ -432,7 +435,7 @@ AVAILABLE_TOOLS_SECTION""".trimIndent()
                 .replace("ACTIVE_PACKAGES_SECTION", "")
                 .replace("AVAILABLE_TOOLS_SECTION", "")
         } else if (useToolCallApi) {
-            // 当使用Tool Call API时，移除XML格式说明和工具列表
+            // 调度说明与工具包可见性无关，原生调用也需要保留。
             val packageGuidelines =
                 if (useEnglish) {
                     PACKAGE_SYSTEM_GUIDELINES_TOOL_CALL_EN
@@ -440,7 +443,7 @@ AVAILABLE_TOOLS_SECTION""".trimIndent()
                     PACKAGE_SYSTEM_GUIDELINES_TOOL_CALL_CN
                 }
             prompt = prompt
-                .replace("TOOL_USAGE_GUIDELINES_SECTION", "")
+                .replace("TOOL_USAGE_GUIDELINES_SECTION", if (useEnglish) READ_GUIDANCE_EN else READ_GUIDANCE_CN)
                 .replace("PACKAGE_SYSTEM_GUIDELINES_SECTION", if (packageSystemVisible) packageGuidelines else "")
                 .replace("AVAILABLE_TOOLS_SECTION", "")
         } else {

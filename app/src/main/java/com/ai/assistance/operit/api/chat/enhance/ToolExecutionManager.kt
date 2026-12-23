@@ -17,8 +17,6 @@ import com.ai.assistance.operit.util.stream.StreamCollector
 import com.ai.assistance.operit.data.preferences.CharacterCardToolAccessResolver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asContextElement
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import com.ai.assistance.operit.data.model.AITool
 import com.ai.assistance.operit.data.model.ToolParameter
@@ -647,7 +645,7 @@ object ToolExecutionManager {
         val batch = mutableListOf<IndexedValue<ToolInvocation>>()
         suspend fun flushReads() {
             if (batch.size > 1) AppLogger.d(TAG, "Parallel read batch size=" + batch.size)
-            batch.map { item -> async(Dispatchers.IO) { runOne(item) } }.awaitAll()
+            runIndependentReads(batch) { runOne(it) }
             batch.clear()
         }
         for (item in injectedInvocations) {
@@ -664,7 +662,6 @@ object ToolExecutionManager {
                             getParameterValue(it.value.tool, cursor) == getParameterValue(wait, cursor)
                     }) flushReads()
                 batch.add(item)
-                if (batch.size == 4) flushReads()
             } else {
                 flushReads()
                 runOne(item)

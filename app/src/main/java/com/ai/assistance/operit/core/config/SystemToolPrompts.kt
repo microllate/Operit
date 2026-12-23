@@ -56,7 +56,7 @@ object SystemToolPrompts {
             ),
             ToolPrompt(
                 name = "execute_hidden_terminal_command",
-                description = "For Linux commands and scripts. Prefer dedicated read tools for independent queries. Use wait_hidden_terminal for RUNNING or has_more_output=true.",
+                description = "For Linux commands and scripts. Terminal calls run serially. Batch independent list_files, find_files, grep_code or read_file_part calls together. Use wait_hidden_terminal for RUNNING or has_more_output=true.",
                 parametersStructured = listOf(
                     ToolParameterSchema(name = "command", type = "string", description = "Command to execute", required = true),
                     ToolParameterSchema(name = "executor_key", type = "string", description = "Optional terminal context key", required = false, default = "default"),
@@ -100,7 +100,7 @@ object SystemToolPrompts {
             ),
             ToolPrompt(
                 name = "execute_hidden_terminal_command",
-                description = "执行 Linux 命令和脚本。独立查询优先用专用只读工具。返回 RUNNING 或 has_more_output=true 时用 wait_hidden_terminal 领取。",
+                description = "执行 Linux 命令和脚本。终端串行执行。独立查询同轮调用 list_files、find_files、grep_code 或 read_file_part。返回 RUNNING 或 has_more_output=true 时用 wait_hidden_terminal 领取。",
                 parametersStructured = listOf(
                     ToolParameterSchema(name = "command", type = "string", description = "执行命令", required = true),
                     ToolParameterSchema(name = "executor_key", type = "string", description = "Optional terminal context key", required = false, default = "default"),
@@ -129,6 +129,12 @@ object SystemToolPrompts {
             ToolParameterSchema("environment", description = "linux / android / repo:<name>", required = false)
         )
         return listOf(
+            ToolPrompt("list_files", if (cn) "列出目录，优先用于 ls 类查询。" else "List a directory instead of running ls.",
+                parametersStructured = location),
+            ToolPrompt("find_files", if (cn) "在指定目录按文件名通配符查找，尽量缩小目录范围。" else "Find files by name glob under a narrow directory.",
+                parametersStructured = location + ToolParameterSchema("pattern", description = "Filename glob, e.g. *.kt")),
+            ToolPrompt("file_exists", if (cn) "检查路径是否存在。" else "Check whether a path exists.",
+                parametersStructured = location),
             ToolPrompt("read_file_part", if (cn) "按行读取文本，多个已知文件同轮查询。" else "Read a line range. Batch independent files together.",
                 parametersStructured = location + listOf(
                     ToolParameterSchema("start_line", "integer", "First line (1-based)", false),
