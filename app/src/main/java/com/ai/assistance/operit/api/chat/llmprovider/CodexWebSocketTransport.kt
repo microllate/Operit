@@ -289,7 +289,11 @@ internal class CodexWebSocketTransport {
         }
         for ((index, item) in previous.outputItems.withIndex()) {
             val replayed = input.optJSONObject(previous.inputItems.size + index) ?: return mismatch("invalid replay")
-            if (!matchesOutputItem(item, replayed)) return mismatch("output changed at item $index")
+            if (!matchesOutputItem(item, replayed)) {
+                val expected = item.optString("type")
+                val actual = replayed.optString("type")
+                return mismatch("output changed at item $index ($expected -> $actual)")
+            }
         }
 
         val remaining = previous.pendingCallIds.toMutableSet()
@@ -324,8 +328,29 @@ internal class CodexWebSocketTransport {
         return (part.opt("text") as? String)?.takeIf { it.isNotEmpty() }
     }
 
-    private fun matchesOutputItem(original: JSONObject, replayed: JSONObject): Boolean {
+    // The Responses adapter rebuilds encrypted reasoning in a fixed field order and
+    // omits server status. Compare the replay fields without logging their values.
+    private fun matchesReasoning(original: JSONObject, replayed: JSONObject): Boolean {
+        if (replayed.opt("type") != "reasoning") return false
+        val id = original.opt("id") as? String ?: return false
+        val encrypted = original.opt("encrypted_content") as? String ?: return false
+        if (id.isBlank() || id != replayed.opt("id") ||
+            encrypted.isBlank() || encrypted != replayed.opt("encrypted_content")
+        ) return false
+        for (item in listOf(original, replayed)) {
+            if (!item.isNull("status") && item.opt("status") != "completed") return false
+            if (item.has("summary") && item.optJSONArray("summary") == null) return false
+            if (item.keys().asSequence().any {
+                    it !in setOf("type", "id", "encrypted_content", "summary", "status") && !item.isNull(it)
+                }) return false
+        }
+        val summary = replayed.optJSONArray("summary") ?: return false
+        return (original.optJSONArray("summary")?.toString() ?: "[]") == summary.toString()
+    }
+
+    internal fun matchesOutputItem(original: JSONObject, replayed: JSONObject): Boolean {
         if (original.toString() == replayed.toString()) return true
+        if (original.opt("type") == "reasoning") return matchesReasoning(original, replayed)
         if (original.optString("type") == "message") {
             if (original.optString("status", "completed") != "completed") return false
             val text = assistantText(original) ?: return false
