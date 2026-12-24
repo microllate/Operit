@@ -1,7 +1,6 @@
 package com.ai.assistance.operit.api.chat.llmprovider
 
 import com.ai.assistance.operit.util.AppLogger
-import java.io.File
 import java.io.IOException
 import java.net.SocketTimeoutException
 import kotlinx.coroutines.CompletableDeferred
@@ -18,8 +17,8 @@ import okio.Buffer
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Socket lifetime is independent of the chat's durable continuation. */
-internal class CodexWebSocketTransport(private val ownerChatId: String, private val storageRoot: File) {
+/** Holds one foreground chat's socket and the last response on that socket. */
+internal class CodexWebSocketTransport(private val ownerChatId: String) {
     private val mutex = Mutex()
     @Volatile private var connection: Connection? = null
     @Volatile private var retired = false
@@ -144,19 +143,14 @@ internal class CodexWebSocketTransport(private val ownerChatId: String, private 
         val options = JSONObject().apply {
             fullRequest.keys().forEach { key -> if (key != "input") put(key, fullRequest.get(key)) }
         }.toString()
-        val scope = CodexContinuation.fingerprint(listOf(
-            ownerChatId, connection.handshake.url.toString(),
-            requireNotNull(connection.handshake.header("ChatGPT-Account-ID")),
-            requireNotNull(connection.handshake.header("session-id")), options
-        ))
-        val previous = CodexContinuationStore.read(storageRoot, ownerChatId)
+        val previous = connection.baseline
         val inputItems = (0 until input.length()).map { input.get(it).toString() }
         val wireRequest = fullRequest.apply {
             put("type", "response.create")
-            if (previous != null && scope != previous.scope) {
+            if (previous != null && options != previous.options) {
                 AppLogger.d("CodexWebSocket", "Full input: request options changed")
             }
-            if (previous != null && scope == previous.scope) {
+            if (previous != null && options == previous.options) {
                 val additionalInput = incrementalInput(input, inputItems, previous)
                 if (additionalInput != null) {
                     put("previous_response_id", previous.responseId)
@@ -233,13 +227,6 @@ internal class CodexWebSocketTransport(private val ownerChatId: String, private 
                     }
                     "response.incomplete", "response.failed", "response.error", "error" -> {
                         terminal = true
-                        val rejected = event.optJSONObject("error")?.optString("code") == "previous_response_not_found" ||
-                            event.optJSONObject("response")?.optJSONObject("error")?.optString("code") == "previous_response_not_found" ||
-                            event.optString("code") == "previous_response_not_found"
-                        if (rejected && previous != null && wireRequest.has("previous_response_id")) {
-                            CodexContinuationStore.clear(storageRoot, ownerChatId, previous.responseId)
-                            throw IOException("Codex previous_response_not_found")
-                        }
                     }
                 }
                 frame.text
@@ -251,29 +238,30 @@ internal class CodexWebSocketTransport(private val ownerChatId: String, private 
         if (reasoningTokens != null && reasoningTokens >= 0) {
             AppLogger.d("CodexWebSocket", "Reasoning tokens: $reasoningTokens$requestLabel")
         }
-        val responseId = (response?.opt("id") as? String).orEmpty()
+        val responseId = response?.optString("id").orEmpty()
         val output = response?.optJSONArray("output")
         val completedOutput = if (output == null) {
             emptyList()
         } else {
             (0 until output.length()).mapNotNull { output.optJSONObject(it) }
         }
-        if (responseId.isNotBlank()) {
-            val items = if (completedOutput.size >= streamedOutput.size) completedOutput else streamedOutput.values.toList()
-            val next = CodexContinuation(
+        connection.baseline = if (responseId.isNotBlank()) {
+            Baseline(
                 responseId = responseId,
-                scope = scope,
-                inputCount = inputItems.size,
-                inputHash = CodexContinuation.fingerprint(inputItems),
-                outputs = items.mapIndexed { index, item ->
-                    outputFingerprint(replayBaseline(item, reasoningDone[index]))
-                },
-                pendingCalls = (completedOutput + streamedOutput.values)
+                options = options,
+                inputItems = inputItems,
+                outputItems = (if (completedOutput.size >= streamedOutput.size) {
+                    completedOutput
+                } else {
+                    streamedOutput.values.toList()
+                }).mapIndexed { index, item -> replayBaseline(item, reasoningDone[index]) },
+                pendingCallIds = (completedOutput + streamedOutput.values)
                     .filter { it.optString("type") == "function_call" }
-                    .map { CodexContinuation.fingerprint(listOf(it.optString("call_id"))) }
-                    .toSet()
+                    .map { it.optString("call_id") }
+                    .toSet(),
             )
-            CodexContinuationStore.save(storageRoot, ownerChatId, next)
+        } else {
+            null
         }
     }
 
@@ -296,22 +284,35 @@ internal class CodexWebSocketTransport(private val ownerChatId: String, private 
         }
     }
 
-    internal fun incrementalInput(input: JSONArray, inputItems: List<String>, previous: CodexContinuation): JSONArray? {
-        val prefixSize = previous.inputCount + previous.outputs.size
+    private fun incrementalInput(input: JSONArray, inputItems: List<String>, previous: Baseline): JSONArray? {
+        val prefixSize = previous.inputItems.size + previous.outputItems.size
         fun mismatch(reason: String): JSONArray? {
             AppLogger.d("CodexWebSocket", "Full input: $reason")
             return null
         }
-        if (previous.inputCount > input.length() || input.length() <= prefixSize) return mismatch("history replaced or shortened")
-        if (previous.inputCount > inputItems.size ||
-            CodexContinuation.fingerprint(inputItems.subList(0, previous.inputCount)) != previous.inputHash
-        ) return mismatch("history prefix changed")
-        for ((index, expected) in previous.outputs.withIndex()) {
-            val replayed = input.optJSONObject(previous.inputCount + index) ?: return mismatch("invalid replay")
-            if (expected != outputFingerprint(replayed)) return mismatch("output changed at item $index")
+        if (input.length() <= prefixSize) return mismatch("history replaced or shortened")
+        for (index in previous.inputItems.indices) {
+            if (inputItems[index] != previous.inputItems[index]) {
+                return mismatch("prefix changed at item $index")
+            }
+        }
+        for ((index, item) in previous.outputItems.withIndex()) {
+            val replayed = input.optJSONObject(previous.inputItems.size + index) ?: return mismatch("invalid replay")
+            if (!matchesOutputItem(item, replayed)) {
+                val expected = item.optString("type")
+                val actual = replayed.optString("type")
+                val detail = if (expected == "reasoning" && actual == expected) {
+                    when {
+                        item.opt("id") != replayed.opt("id") -> " id"
+                        item.opt("encrypted_content") != replayed.opt("encrypted_content") -> " encrypted_content"
+                        else -> " summary or shape"
+                    }
+                } else ""
+                return mismatch("output changed at item $index ($expected -> $actual)$detail")
+            }
         }
 
-        val remaining = previous.pendingCalls.toMutableSet()
+        val remaining = previous.pendingCallIds.toMutableSet()
         val additional = JSONArray()
         for (index in prefixSize until input.length()) {
             val item = input.optJSONObject(index) ?: return null
@@ -321,7 +322,7 @@ internal class CodexWebSocketTransport(private val ownerChatId: String, private 
                 "function_call" -> return mismatch("extra tool call")
                 "function_call_output" -> {
                     val id = item.optString("call_id")
-                    if (id.isBlank() || !remaining.remove(CodexContinuation.fingerprint(listOf(id)))) return mismatch("tool result ID changed")
+                    if (id.isBlank() || !remaining.remove(id)) return mismatch("tool result ID changed")
                 }
                 else -> if (remaining.isNotEmpty()) return mismatch("missing tool result")
             }
@@ -343,44 +344,51 @@ internal class CodexWebSocketTransport(private val ownerChatId: String, private 
         return (part.opt("text") as? String)?.takeIf { it.isNotEmpty() }
     }
 
-    // Normalize only the fields the chat adapter can rebuild. Unknown shapes require exact JSON.
-    internal fun outputFingerprint(item: JSONObject): String {
-        fun hash(vararg fields: String) = CodexContinuation.fingerprint(fields.asList())
-        fun exact() = hash("exact", item.toString())
-        when (item.optString("type")) {
-            "reasoning" -> {
-                val id = item.opt("id") as? String ?: return exact()
-                val encrypted = item.opt("encrypted_content") as? String ?: return exact()
-                if (id.isBlank() || encrypted.isBlank() ||
-                    (!item.isNull("status") && item.opt("status") != "completed") ||
-                    (item.has("summary") && item.optJSONArray("summary") == null) ||
-                    item.keys().asSequence().any {
-                        it !in setOf("type", "id", "encrypted_content", "summary", "status") && !item.isNull(it)
-                    }
-                ) return exact()
-                return hash("reasoning", id, encrypted, item.optJSONArray("summary")?.toString() ?: "[]")
-            }
-            "message" -> {
-                if (item.optString("status", "completed") != "completed") return exact()
-                return hash("message", assistantText(item) ?: return exact())
-            }
-            "function_call" -> {
-                val id = item.optString("call_id")
-                if (id.isBlank()) return exact()
-                val args = try {
-                    JSONObject(item.optString("arguments", "{}"))
-                } catch (_: org.json.JSONException) {
-                    return exact()
-                }
-                val fields = mutableListOf("function_call", id, item.optString("name"))
-                for (key in args.keys().asSequence().sorted()) {
-                    fields.add(key)
-                    fields.add(args.optString(key))
-                }
-                return CodexContinuation.fingerprint(fields)
-            }
-            else -> return exact()
+    // The Responses adapter rebuilds encrypted reasoning in a fixed field order and
+    // omits server status. Compare the replay fields without logging their values.
+    private fun matchesReasoning(original: JSONObject, replayed: JSONObject): Boolean {
+        if (replayed.opt("type") != "reasoning") return false
+        val id = original.opt("id") as? String ?: return false
+        val encrypted = original.opt("encrypted_content") as? String ?: return false
+        if (id.isBlank() || id != replayed.opt("id") ||
+            encrypted.isBlank() || encrypted != replayed.opt("encrypted_content")
+        ) return false
+        for (item in listOf(original, replayed)) {
+            if (!item.isNull("status") && item.opt("status") != "completed") return false
+            if (item.has("summary") && item.optJSONArray("summary") == null) return false
+            if (item.keys().asSequence().any {
+                    it !in setOf("type", "id", "encrypted_content", "summary", "status") && !item.isNull(it)
+                }) return false
         }
+        val summary = replayed.optJSONArray("summary") ?: return false
+        return (original.optJSONArray("summary")?.toString() ?: "[]") == summary.toString()
+    }
+
+    internal fun matchesOutputItem(original: JSONObject, replayed: JSONObject): Boolean {
+        if (original.toString() == replayed.toString()) return true
+        if (original.opt("type") == "reasoning") return matchesReasoning(original, replayed)
+        if (original.optString("type") == "message") {
+            if (original.optString("status", "completed") != "completed") return false
+            val text = assistantText(original) ?: return false
+            return text == assistantText(replayed)
+        }
+        if (original.optString("type") != "function_call" ||
+            replayed.optString("type") != "function_call" ||
+            original.optString("call_id").isBlank() ||
+            original.optString("call_id") != replayed.optString("call_id") ||
+            original.optString("name") != replayed.optString("name")
+        ) return false
+
+        // The chat markup stores parameter values as text. Compare those values while retaining
+        // the server's original typed call in the response chain.
+        return runCatching {
+            val originalArgs = JSONObject(original.optString("arguments", "{}"))
+            val replayedArgs = JSONObject(replayed.optString("arguments", "{}"))
+            originalArgs.length() == replayedArgs.length() &&
+                originalArgs.keys().asSequence().all { key ->
+                    replayedArgs.has(key) && originalArgs.optString(key) == replayedArgs.optString(key)
+                }
+        }.getOrDefault(false)
     }
 
     private fun websocketPayload(request: Request): JSONObject {
@@ -426,6 +434,14 @@ internal class CodexWebSocketTransport(private val ownerChatId: String, private 
 
     private data class Frame(val text: String, val receivedAtNanos: Long)
 
+    private data class Baseline(
+        val responseId: String,
+        val options: String,
+        val inputItems: List<String>,
+        val outputItems: List<JSONObject>,
+        val pendingCallIds: Set<String>,
+    )
+
     private class Connection(
         val handshake: Request,
         val readTimeoutMs: Long,
@@ -434,6 +450,7 @@ internal class CodexWebSocketTransport(private val ownerChatId: String, private 
         val opened = CompletableDeferred<Unit>()
         val events = Channel<Frame>(Channel.UNLIMITED)
         @Volatile var closed = false
+        var baseline: Baseline? = null
 
         override fun onOpen(webSocket: WebSocket, response: Response) {
             opened.complete(Unit)

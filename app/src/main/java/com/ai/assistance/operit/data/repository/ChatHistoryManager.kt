@@ -1,7 +1,6 @@
 package com.ai.assistance.operit.data.repository
 
 import android.content.Context
-import com.ai.assistance.operit.api.chat.llmprovider.CodexContinuationStore
 import android.net.Uri
 import com.ai.assistance.operit.util.AppLogger
 import androidx.datastore.preferences.core.edit
@@ -957,12 +956,6 @@ class ChatHistoryManager private constructor(private val context: Context) {
     suspend fun deleteGroup(groupName: String, deleteChats: Boolean, characterCardName: String?) {
         globalMutex.withLock {
             try {
-                val removedIds = if (deleteChats) {
-                    chatDao.getAllChatsDirectly().filter {
-                        !it.locked && it.group == groupName &&
-                            (characterCardName == null || it.characterCardName == characterCardName)
-                    }.map { it.id }
-                } else emptyList()
                 if (characterCardName != null) {
                     // 只删除指定角色卡下的分组（使用 SQL 批量操作）
                     if (deleteChats) {
@@ -982,7 +975,6 @@ class ChatHistoryManager private constructor(private val context: Context) {
                         chatDao.removeGroupFromChats(groupName)
                     }
                 }
-                removedIds.forEach { CodexContinuationStore.clear(context.noBackupFilesDir, it) }
             } catch (e: Exception) {
                 AppLogger.e(
                     TAG,
@@ -1361,7 +1353,6 @@ class ChatHistoryManager private constructor(private val context: Context) {
             try {
                 messageVariantDao.deleteAllVariantsForChat(chatId)
                 messageDao.deleteAllMessagesForChat(chatId)
-                CodexContinuationStore.clear(context.noBackupFilesDir, chatId)
                 // 更新聊天元数据
                 chatDao.getChatById(chatId)?.let { chat ->
                     chatDao.updateChatMetadata(
@@ -1482,7 +1473,6 @@ class ChatHistoryManager private constructor(private val context: Context) {
                 }
                 // 删除聊天实体（级联删除所有消息）
                 chatDao.deleteChat(chatId)
-                CodexContinuationStore.clear(context.noBackupFilesDir, chatId)
 
                 // 如果删除的是当前聊天，清除当前聊天ID
                 val currentChatId = currentChatIdFlow.first()
@@ -2745,16 +2735,11 @@ class ChatHistoryManager private constructor(private val context: Context) {
                 val currentChatId = currentChatIdFlow.first()
                 val currentChat = currentChatId?.let { chatDao.getChatById(it) }
 
-                val removedIds = chatDao.getAllChatsDirectly().filter {
-                    !it.locked && it.characterCardName == sourceCharacterCardName &&
-                        (sourceCharacterCardName != null || it.characterGroupId == null)
-                }.map { it.id }
                 val deletedCount = if (sourceCharacterCardName == null) {
                     chatDao.deleteUnlockedUnboundChats()
                 } else {
                     chatDao.deleteUnlockedChatsByCharacterCardName(sourceCharacterCardName)
                 }
-                removedIds.forEach { CodexContinuationStore.clear(context.noBackupFilesDir, it) }
 
                 val currentChatShouldBeCleared =
                     currentChat != null &&

@@ -974,7 +974,7 @@ class EnhancedAIService private constructor(private val context: Context) {
     // transport, detached from the UI and released at the end of the whole tool chain.
     private fun acquireCodexTurn(chatId: String): CodexWebSocketTransport {
         foregroundCodexSocket.get()?.acquireTurn(chatId)?.let { return it }
-        val socket = CodexWebSocketTransport(chatId, context.noBackupFilesDir)
+        val socket = CodexWebSocketTransport(chatId)
         checkNotNull(socket.acquireTurn(chatId))
         socket.retire()
         return socket
@@ -987,7 +987,7 @@ class EnhancedAIService private constructor(private val context: Context) {
     ): Unit = withContext(Dispatchers.IO) {
         val service = multiServiceManager.createCodexPreconnectService(configId, modelIndex)
             ?: return@withContext
-        val socket = CodexWebSocketTransport(chatId, context.noBackupFilesDir)
+        val socket = CodexWebSocketTransport(chatId)
         foregroundCodexSocket.getAndSet(socket)?.retire()
         try {
             try {

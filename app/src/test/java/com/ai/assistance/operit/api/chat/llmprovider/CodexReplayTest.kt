@@ -7,28 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CodexReplayTest {
-    private val socket = CodexWebSocketTransport("chat", java.io.File("."))
-    private fun matchesOutputItem(first: JSONObject, second: JSONObject) =
-        socket.outputFingerprint(first) == socket.outputFingerprint(second)
-
-    @Test
-    fun restoredContinuationSendsOnlyTheNewMessage() {
-        val before = JSONObject().put("type", "message").put("content", "private-input")
-        val reply = JSONObject().put("type", "message").put("role", "assistant").put("content", "private-output")
-        val next = JSONObject().put("type", "message").put("content", "new")
-        val saved = CodexContinuation("resp_1", "scope", 1,
-            CodexContinuation.fingerprint(listOf(before.toString())),
-            listOf(socket.outputFingerprint(reply)), emptySet())
-        val encoded = saved.encode()
-        assertFalse(encoded.contains("private-"))
-        val restored = CodexContinuation.decode(encoded)
-        assertTrue(restored == saved)
-        val input = JSONArray().put(before).put(reply).put(next)
-        val reopened = CodexWebSocketTransport("chat", java.io.File("."))
-        val delta = reopened.incrementalInput(input, List(input.length()) { input.get(it).toString() }, restored)
-        assertTrue(delta?.length() == 1 && delta.getJSONObject(0) === next)
-    }
-
+    private val socket = CodexWebSocketTransport("chat")
     private val original = JSONObject(
         """{"id":"rs_1","type":"reasoning","status":"completed","summary":[],"encrypted_content":"opaque"}"""
     )
@@ -51,17 +30,17 @@ class CodexReplayTest {
         val done = JSONObject(original.toString()).put("content", JSONArray())
         val finalItem = JSONObject(original.toString()).put("encrypted_content", "final-snapshot")
         val baseline = socket.replayBaseline(finalItem, done)
-        assertTrue(matchesOutputItem(baseline, replay))
-        assertFalse(matchesOutputItem(baseline, JSONObject(replay.toString()).put("encrypted_content", "other")))
+        assertTrue(socket.matchesOutputItem(baseline, replay))
+        assertFalse(socket.matchesOutputItem(baseline, JSONObject(replay.toString()).put("encrypted_content", "other")))
         assertTrue(socket.replayBaseline(finalItem, done.put("id", "rs_other")) === finalItem)
         assertTrue(socket.replayBaseline(finalItem, null) === finalItem)
     }
 
     @Test
     fun acceptsRebuiltReasoningWithCompletedStatusOmitted() {
-        assertTrue(matchesOutputItem(original, replay))
+        assertTrue(socket.matchesOutputItem(original, replay))
         original.remove("summary")
-        assertTrue(matchesOutputItem(original, replay))
+        assertTrue(socket.matchesOutputItem(original, replay))
     }
 
     @Test
@@ -71,9 +50,29 @@ class CodexReplayTest {
             "summary" to JSONArray().put("changed"), "status" to "in_progress",
             "content" to JSONArray().put("unexpected")
         )) {
-            assertFalse(key, matchesOutputItem(original, JSONObject(replay.toString()).put(key, value)))
+            assertFalse(key, socket.matchesOutputItem(original, JSONObject(replay.toString()).put(key, value)))
         }
         replay.remove("encrypted_content")
-        assertFalse(matchesOutputItem(original, replay))
+        assertFalse(socket.matchesOutputItem(original, replay))
+    }
+
+    @Test
+    fun toolPrefixAndTypedHistoryAreStableAfterReopening() {
+        val read = JSONObject("""{"type":"function","name":"read","parameters":{"properties":{"line":{"type":"integer"},"flag":{"type":"boolean"},"path":{"type":"string"}}}}""")
+        val list = JSONObject("""{"type":"function","name":"list"}""")
+        val args = JSONObject("""{"line":"12","flag":"false","path":"001","unknown":"42"}""")
+        val call = JSONObject("""{"type":"function_call","name":"read","call_id":"call_1"}""")
+            .put("arguments", args.toString())
+        val request = JSONObject().put("tools", JSONArray().put(read).put(list))
+            .put("input", JSONArray().put(call))
+        CodexReplayTools.normalize(request)
+        val restored = JSONObject(call.getString("arguments"))
+        assertTrue(restored.get("line") is Number)
+        assertTrue(restored.get("flag") == false)
+        assertTrue(restored.get("path") == "001" && restored.get("unknown") == "42")
+        assertTrue(request.getJSONArray("tools").getJSONObject(0).getString("name") == "list")
+        val first = request.toString()
+        CodexReplayTools.normalize(request)
+        assertTrue(first == request.toString())
     }
 }

@@ -95,6 +95,7 @@ class CodexProvider(
         if (enableWebSearch) {
             appendWebSearchTool(requestObject)
         }
+        CodexReplayTools.normalize(requestObject)
         CodexModelVariant.applyRequestParameters(requestObject, modelName)
         requestObject.put("store", false)
         if ((requestObject.optJSONArray("tools")?.length() ?: 0) > 0) {
@@ -236,4 +237,41 @@ internal object CodexModelVariant {
     }
 
     fun apiModelId(modelName: String): String = modelName.removeSuffix(FAST_SUFFIX)
+}
+
+// A new socket sends the whole history. Keep the tool prefix deterministic and restore
+// scalar types lost when native tool arguments were saved as XML text.
+internal object CodexReplayTools {
+    fun normalize(request: JSONObject) {
+        val tools = request.optJSONArray("tools") ?: return
+        val ordered = List(tools.length()) { tools.getJSONObject(it) }
+            .sortedWith(compareBy<JSONObject>({ it.optString("type") }, { it.optString("name") }))
+        request.put("tools", JSONArray(ordered))
+        val schemas = ordered.filter { it.optString("type") == "function" }
+            .associate { it.optString("name") to it.optJSONObject("parameters")?.optJSONObject("properties") }
+        val input = request.optJSONArray("input") ?: return
+        for (index in 0 until input.length()) {
+            val item = input.optJSONObject(index) ?: continue
+            if (item.optString("type") != "function_call") continue
+            val schema = schemas[item.optString("name")] ?: continue
+            val raw = item.opt("arguments") as? String ?: continue
+            val args = try {
+                JSONObject(raw)
+            } catch (_: org.json.JSONException) {
+                continue
+            }
+            var changed = false
+            for (key in args.keys().asSequence().toList()) {
+                val text = args.opt(key) as? String ?: continue
+                val value: Any = when (schema.optJSONObject(key)?.optString("type")) {
+                    "integer" -> text.toLongOrNull()?.takeIf { it.toString() == text } ?: continue
+                    "boolean" -> text.toBooleanStrictOrNull() ?: continue
+                    else -> continue
+                }
+                args.put(key, value)
+                changed = true
+            }
+            if (changed) item.put("arguments", args.toString())
+        }
+    }
 }
