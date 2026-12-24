@@ -2,9 +2,7 @@ package com.ai.assistance.operit.core.chat
 
 import android.content.Context
 import com.ai.assistance.operit.data.model.Memory
-import com.ai.assistance.operit.data.preferences.preferencesManager
 import com.ai.assistance.operit.data.repository.MemoryRepository
-import kotlinx.coroutines.flow.first
 import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -13,7 +11,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** Stores conversation summaries as individual issue memories in the workspace folder. */
-internal class SummaryMemorySyncManager(private val context: Context) {
+internal class SummaryMemorySyncManager(private val context: Context, private val spaceId: String) {
     data class Issue(
         val key: String,
         val title: String,
@@ -51,10 +49,32 @@ internal class SummaryMemorySyncManager(private val context: Context) {
         fun issueTag(key: String): String? =
             key.trim().takeIf(issueKeyPattern::matches)?.let { "问题:$it" }
 
+        const val CHAT_SUMMARY_ROOT = "对话摘要"
+
+        fun chatFolder(chatId: String): String {
+            require(chatId.isNotBlank())
+            return "$CHAT_SUMMARY_ROOT/${digest(chatId).take(16)}"
+        }
+
+        // Only edit one trailing delimiter after the final string. Never rewrite quoted content.
+        internal fun normalizeIssueTail(json: String): String {
+            val end = json.lastIndexOf('"')
+            if (end < 0) return json
+            val tail = json.substring(end + 1).filterNot { it.isWhitespace() }
+            val expected = "}]}"
+            if (tail == expected || tail == "]}]}" || tail.any { it != '}' && it != ']' }) return json
+            val (longer, shorter) = if (tail.length > expected.length) tail to expected else expected to tail
+            if (longer.length != shorter.length + 1 ||
+                longer.indices.none { longer.removeRange(it, it + 1) == shorter }) return json
+            return json.substring(0, end + 1) + expected
+        }
+
         fun parseIssues(response: String): List<Issue> {
             val json = response.trim().removePrefix("```json").removePrefix("```")
                 .removeSuffix("```").trim()
-            val array = JSONObject(json).getJSONArray("issues")
+            val reader = org.json.JSONTokener(normalizeIssueTail(json))
+            val array = JSONObject(reader).getJSONArray("issues")
+            require(reader.nextClean().code == 0) { "Unexpected text after issue summary" }
             require(array.length() in 1..30) { "Expected 1–30 issue summaries" }
             return List(array.length()) { index ->
                 val item = array.getJSONObject(index)
@@ -94,8 +114,22 @@ internal class SummaryMemorySyncManager(private val context: Context) {
         }
     }
 
+    suspend fun saveChatSummary(chatId: String, chatTitle: String, summary: String) {
+        val folder = chatFolder(chatId)
+        val timestamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date())
+        val eventKey = digest("$chatId|$timestamp|$summary").take(16)
+        val repository = MemoryRepository(context, spaceId)
+        checkNotNull(repository.createMemory(
+            title = "对话摘要 ${chatTitle.trim().take(100)} [$timestamp/$eventKey]",
+            content = summary,
+            source = "chat_summary",
+            folderPath = folder,
+            tags = listOf("历史摘要", "聊天:$chatId")
+        )) { "Unable to save chat summary" }
+    }
+
     suspend fun recentIssueKeys(workspacePath: String): List<Pair<String, String>> {
-        val repository = MemoryRepository(context, preferencesManager.activeMemorySpaceIdFlow.first())
+        val repository = MemoryRepository(context, spaceId)
         return repository.getMemoriesByFolderPath(workspaceFolder(workspacePath))
             .sortedByDescending { it.createdAt }
             .asSequence()
@@ -118,7 +152,7 @@ internal class SummaryMemorySyncManager(private val context: Context) {
         val eventKey = digest(
             "$workspacePath|$chatId|$timestamp|" + issues.joinToString("\n\n") { it.toMarkdown() }
         ).take(16)
-        val repository = MemoryRepository(context, preferencesManager.activeMemorySpaceIdFlow.first())
+        val repository = MemoryRepository(context, spaceId)
         for (issue in issues) {
             val tag = requireNotNull(issueTag(issue.key))
             val title = "${issue.title} [$timestamp/$eventKey/${issue.key}]"

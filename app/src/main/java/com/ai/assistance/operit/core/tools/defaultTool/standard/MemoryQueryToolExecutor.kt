@@ -162,6 +162,13 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
     private fun workspaceMemoryFolder(workspacePath: String): String =
         SummaryMemorySyncManager.workspaceFolder(workspacePath)
 
+    private fun currentSummaryFolder(): String? {
+        val workspace = currentWorkspacePath()
+        if (workspace != null) return workspaceMemoryFolder(workspace)
+        val chatId = ToolExecutionManager.currentToolRuntimeContext()?.chatId
+        return chatId?.takeIf { it.isNotBlank() }?.let { SummaryMemorySyncManager.chatFolder(it) }
+    }
+
     private fun parseTimeBoundary(value: String?, isEnd: Boolean): Long? {
         val trimmed = value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         val timezone = TimeZone.getDefault()
@@ -232,7 +239,7 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
         )
         val scope = tool.parameters.find { it.name == "scope" }?.value?.trim().orEmpty()
         val summaryOnly = scope == "summary"
-        val workspaceFolder = currentWorkspacePath()?.let(::workspaceMemoryFolder)
+        val workspaceFolder = currentSummaryFolder()
         val searchRoots = when (scope) {
             "common" -> listOf(MemoryLibrary.COMMON_FACT_FOLDER)
             "workspace", "summary" -> listOfNotNull(workspaceFolder)
@@ -249,7 +256,7 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
                 toolName = tool.name,
                 success = false,
                 result = StringResultData(""),
-                error = "The requested scope requires a current workspace."
+                error = "The requested scope requires a current workspace or chat."
             )
         }
         val restrictedFolder = requestedFolder?.takeIf { folder ->
@@ -417,8 +424,7 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
         AppLogger.d(TAG, "Getting memory by title: $title, chunk_index: $chunkIndexParam, chunk_range: $chunkRangeParam, query: $queryParam, limit: $chunkLimitParam")
 
         return try {
-            val workspacePath = currentWorkspacePath()
-            val workspaceFolder = workspacePath?.let(::workspaceMemoryFolder)
+            val workspaceFolder = currentSummaryFolder()
             val isSummaryAlias = title.trim() == "摘要" || title.trim() == "历史摘要"
             if (isSummaryAlias) {
                 val summaries = workspaceFolder?.let { folder ->
@@ -439,7 +445,7 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
                     toolName = tool.name,
                     success = false,
                     result = StringResultData(""),
-                    error = "No history summaries found in the current workspace"
+                    error = "No history summaries found in the current workspace or chat"
                 )
             }
             val candidates = memoryRepository.findMemoriesByTitle(title)
@@ -454,7 +460,7 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
             }
             val memory = workspaceMatch ?: commonMatch ?: candidates.firstOrNull { candidate ->
                 val folder = MemoryRepository.normalizeFolderPath(candidate.folderPath).orEmpty()
-                !folder.startsWith("工作区/")
+                !folder.startsWith("工作区/") && !folder.startsWith("${SummaryMemorySyncManager.CHAT_SUMMARY_ROOT}/")
             }
             if (memory == null) {
                 return ToolResult(

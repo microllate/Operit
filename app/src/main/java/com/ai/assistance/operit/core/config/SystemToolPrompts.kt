@@ -266,7 +266,7 @@ object SystemToolPrompts {
                 description = "There are two memory libraries: Common Facts (常识库) stores verified device, OS, application and tool facts reusable across projects; the Workspace Library (工作区库) stores this project's facts and summaries. When a needed fact is missing from the conversation, search by subject and attribute. Use scope=common for reusable facts, scope=workspace for project details, or omit scope to search both. Use scope=summary for project continuity, prior progress, and pending tasks.",
                 parametersStructured = listOf(
                     ToolParameterSchema(name = "query", type = "string", description = "string, the search query. You can pass a natural-language question, a space-separated phrase, or use `|` to separate multiple keywords, for example `network error timeout` or `network|error|timeout`. Inside a keyword, `*` acts as a fuzzy wildcard placeholder, for example `error*timeout`; use only `*` to return all memories", required = true),
-                    ToolParameterSchema(name = "scope", type = "string", description = "Optional: common (Common Facts), workspace (current Workspace Library), summary (up to three workspace summaries), or all (the default, both libraries).", required = false),
+                    ToolParameterSchema(name = "scope", type = "string", description = "Optional: common (Common Facts), workspace (current Workspace Library), summary (up to three summaries from the current workspace or, without a workspace, this chat only), or all (the default, both libraries).", required = false),
                     ToolParameterSchema(name = "folder_path", type = "string", description = "optional, string, further restrict results to a folder within the chosen scope", required = false),
                     ToolParameterSchema(name = "start_time", type = "string", description = "optional, local-time string in `YYYY-MM-DD` or `YYYY-MM-DD HH:mm` format. Filters memories by createdAt >= start_time", required = false),
                     ToolParameterSchema(name = "end_time", type = "string", description = "optional, local-time string in `YYYY-MM-DD` or `YYYY-MM-DD HH:mm` format. Filters memories by createdAt <= end_time", required = false),
@@ -306,7 +306,7 @@ object SystemToolPrompts {
                 description = "有两个库。常识库保存跨项目可用的手机、系统、应用和工具事实；工作区库保存当前项目的事实和摘要。当前对话缺少需要的事实时，用对象和属性检索，例如 Operit|数据库。查通用事实用 scope=common，查项目用 scope=workspace，不确定就省略范围同时查两库，承接之前的项目进度或待办时，用 scope=summary 查最后的工作区总结。",
                 parametersStructured = listOf(
                     ToolParameterSchema(name = "query", type = "string", description = "搜索内容；支持自然语言、空格分词、| 分隔关键词、* 模糊匹配（如 error*timeout）；单独 * 返回全部记忆", required = true),
-                    ToolParameterSchema(name = "scope", type = "string", description = "可选。common 查常识库，workspace 查当前工作区库，summary 仅查当前工作区摘要（最多3条），all 或省略则查两库。", required = false),
+                    ToolParameterSchema(name = "scope", type = "string", description = "可选。common 查常识库，workspace 查当前工作区库，summary 查当前工作区摘要，未绑定工作区时只查本对话摘要（最多3条），all 或省略则查两库。", required = false),
                     ToolParameterSchema(name = "folder_path", type = "string", description = "可选，用于进一步限定所选范围内的文件夹", required = false),
                     ToolParameterSchema(name = "start_time", type = "string", description = "创建时间下限，格式 YYYY-MM-DD 或 YYYY-MM-DD HH:mm", required = false),
                     ToolParameterSchema(name = "end_time", type = "string", description = "创建时间上限，格式 YYYY-MM-DD 或 YYYY-MM-DD HH:mm", required = false),

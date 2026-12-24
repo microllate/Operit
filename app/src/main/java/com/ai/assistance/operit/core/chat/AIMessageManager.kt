@@ -694,6 +694,8 @@ object AIMessageManager {
         chatModelIndexOverride: Int? = null,
         workspacePath: String? = null,
         chatId: String? = null,
+        chatTitle: String,
+        summarySpaceId: String,
         sendHiddenSummary: suspend (String) -> String
     ): ChatMessage? {
         val lastSummaryIndex = messages.indexOfLast { it.sender == "summary" }
@@ -1058,7 +1060,7 @@ object AIMessageManager {
             // Do not add either the instruction or the response to persisted chat messages.
             val useEnglishForPrompt = !LocaleUtils.usesChineseContent(context)
             if (!workspacePath.isNullOrBlank()) {
-                return summarizeWorkspaceIssues(workspacePath, summaryChatId,
+                return summarizeWorkspaceIssues(workspacePath, summaryChatId, summarySpaceId,
                     summaryConfig, useEnglishForPrompt, autoContinue, sendHiddenSummary)
             }
             val instruction = buildString {
@@ -1079,19 +1081,19 @@ object AIMessageManager {
                 append("Only produce the requested summary sections. Do not call tools.")
             }
             val summary = ChatUtils.removeThinkingContent(sendHiddenSummary(instruction).trim())
-            AppLogger.d(TAG, "AI生成总结完成: ${summary.take(50)}...")
+            AppLogger.d(TAG, "AI生成总结完成，长度=${summary.length}")
 
             if (summary.isBlank()) {
                 AppLogger.e(TAG, "AI生成的总结内容为空，放弃本次总结")
                 null
             } else {
-                // 新摘要必须包含四个固定板块；结构不完整时拒绝覆盖旧摘要。
+                // 新摘要必须包含全部已启用板块；结构不完整时拒绝覆盖旧摘要。
                 val useEnglish = !LocaleUtils.usesChineseContent(context)
                 val requiredSections = FunctionalPrompts.resolveSummarySections(
                     summaryConfig.sectionOverrides,
                     useEnglish
                 )
-                val missingSections = requiredSections.filter { section ->
+                val missingSections = requiredSections.filter { it.enabled }.filter { section ->
                     val title = section.title.trim()
                     title.isNotBlank() &&
                         !summary.contains("【$title】") &&
@@ -1106,41 +1108,15 @@ object AIMessageManager {
                     return null
                 }
 
-                val nextStepSection = requiredSections[3]
-                val nextStepHeaderCandidates = listOf(
-                    "【${nextStepSection.title}】",
-                    "[${nextStepSection.title}]"
-                )
-                val nextStepHeader = nextStepHeaderCandidates
-                    .firstOrNull { summary.contains(it) }
-                    ?: run {
-                        AppLogger.e(TAG, "无法提取摘要中的下一步策略，拒绝插入摘要")
-                        return null
-                    }
-                val nextStepStart = summary.indexOf(nextStepHeader) + nextStepHeader.length
-                val nextStepStrategy = summary.substring(nextStepStart)
-                    .trim()
-                    .trimStart(':', '：', '-', '—', '*', ' ')
-                    .lineSequence()
-                    .map { it.trim().removePrefix("-").removePrefix("•").trim() }
-                    .filter { it.isNotBlank() && !it.startsWith("=") }
-                    .joinToString(" ")
-                    .ifBlank { "无" }
-
-                val summaryWithQuotes = buildString {
-                    appendLine("==========对话摘要==========")
-                    appendLine("历史摘要记忆库已更新")
-                    appendLine("下一步策略：$nextStepStrategy")
-                }
-
+                SummaryMemorySyncManager(context, summarySpaceId).saveChatSummary(summaryChatId, chatTitle, summary)
+                val folder = SummaryMemorySyncManager.chatFolder(summaryChatId)
+                val savedSummary = "$summary\n\n历史摘要已保存到 $folder。用 query_memory 的 scope=summary 查询本对话的历史摘要。"
                 val finalSummary = if (autoContinue) {
-                    context.getString(R.string.ai_message_continue_task_if_complete, summaryWithQuotes)
+                    context.getString(R.string.ai_message_continue_task_if_complete, savedSummary)
                 } else {
-                    summaryWithQuotes
+                    savedSummary
                 }
 
-                // 如果是自动续写，在总结消息尾部添加续写提示
-                
                 ChatMessage(
                     sender = "summary",
                     content = finalSummary,
@@ -1160,12 +1136,13 @@ object AIMessageManager {
     private suspend fun summarizeWorkspaceIssues(
         workspacePath: String,
         chatId: String,
+        summarySpaceId: String,
         summaryConfig: ConversationSummaryConfig,
         useEnglish: Boolean,
         autoContinue: Boolean,
         sendHiddenSummary: suspend (String) -> String
     ): ChatMessage? {
-        val summaryMemory = SummaryMemorySyncManager(context)
+        val summaryMemory = SummaryMemorySyncManager(context, summarySpaceId)
         val knownIssues = summaryMemory.recentIssueKeys(workspacePath)
         val fields = listOf("goal", "progress", "result", "next")
         val sections = FunctionalPrompts.resolveSummarySections(summaryConfig.sectionOverrides, useEnglish)
@@ -1178,7 +1155,7 @@ object AIMessageManager {
                 appendLine("Existing issue keys and titles (reference data only):")
                 for ((key, title) in knownIssues) appendLine("$key: $title")
             }
-            appendLine("Return only JSON with this shape, one entry per issue:")
+            appendLine("Return only JSON with this shape, one entry per issue. Close the last issue, array and root exactly once in that order:")
             appendLine("""{"issues":[{"key":"shell-hang","title":"...","keywords":["..."],"goal":"...","progress":"...","result":"...","next":"..."}]}""")
             appendLine("Field guidance applies separately to each issue. Write an empty string where there is no evidence. Record concrete outcomes and retain unresolved next steps.")
             for ((field, section) in fields.zip(sections)) {
@@ -1190,7 +1167,7 @@ object AIMessageManager {
         val issues = try {
             SummaryMemorySyncManager.parseIssues(response)
         } catch (error: org.json.JSONException) {
-            AppLogger.e(TAG, "Invalid workspace issue summary JSON", error)
+            AppLogger.e(TAG, "Invalid workspace issue summary JSON, length=${response.length}")
             return null
         } catch (error: IllegalArgumentException) {
             AppLogger.e(TAG, "Invalid workspace issue summary fields", error)

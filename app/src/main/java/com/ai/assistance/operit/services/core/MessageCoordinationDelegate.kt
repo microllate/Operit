@@ -1428,6 +1428,10 @@ class MessageCoordinationDelegate(
         }
     }
 
+    internal suspend fun summaryMemorySpace(chatId: String?, overrideId: String? = null): String =
+        overrideId ?: resolveRoleCardMemoryProfileOverride(resolveRoleCardId(chatId, null))
+            ?: preferencesManager.activeMemorySpaceIdFlow.first()
+
     private suspend fun resolveChatContextSettingsForRequest(
         chatModelConfigIdOverride: String?
     ): ChatContextSettings {
@@ -1842,6 +1846,8 @@ class MessageCoordinationDelegate(
                     chatModelIndexOverride = chatModelIndexOverride,
                     workspacePath = currentChat?.workspace,
                     chatId = originalChatId,
+                    chatTitle = currentChat?.title.orEmpty(),
+                    summarySpaceId = summaryMemorySpace(originalChatId, memorySpaceIdOverride),
                     sendHiddenSummary = { instruction ->
                         sendSummaryThroughChat(
                             chatId = originalChatId,
@@ -2024,6 +2030,8 @@ class MessageCoordinationDelegate(
                     chatModelIndexOverride = effectiveChatModelIndexOverride,
                     workspacePath = currentChat?.workspace,
                     chatId = currentChatId,
+                    chatTitle = currentChat?.title.orEmpty(),
+                    summarySpaceId = summaryMemorySpace(currentChatId, effectiveMemorySpaceIdOverride),
                     sendHiddenSummary = { instruction ->
                         sendSummaryThroughChat(
                             chatId = requireNotNull(currentChatId),

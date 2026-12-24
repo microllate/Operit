@@ -906,6 +906,8 @@ class ChatViewModel(private val context: Context) : ViewModel() {
                     summaryConfig = summaryConfig,
                     workspacePath = currentChat?.workspace,
                     chatId = currentChatId,
+                    chatTitle = currentChat?.title.orEmpty(),
+                    summarySpaceId = messageCoordinationDelegate.summaryMemorySpace(currentChatId),
                     sendHiddenSummary = { instruction ->
                         messageCoordinationDelegate.sendManualSummaryThroughChat(currentChatId, instruction)
                     }
@@ -917,6 +919,7 @@ class ChatViewModel(private val context: Context) : ViewModel() {
                         summaryMessage = summaryMessage,
                         beforeTimestamp = beforeTimestamp,
                         afterTimestamp = afterTimestamp,
+                        chatIdOverride = currentChatId,
                     )
 
                     messageCoordinationDelegate.refreshStableContextWindow(chatId = currentChatId)
