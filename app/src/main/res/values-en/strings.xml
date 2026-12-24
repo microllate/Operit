@@ -3372,6 +3372,9 @@
     <string name="thinking_type_mode">mode</string>
     <string name="thinking_quality">Thinking intensity</string>
     <string name="codex_model_picker">GPT model</string>
+    <string name="model_primary_profile">Primary profile</string>
+    <string name="codex_account_and_limits">Account and limits</string>
+    <string name="codex_tool_options">Tools and request options</string>
     <string name="codex_model_default">Model default</string>
     <string name="codex_other_models">More models and custom input</string>
     <string name="thinking_quality_desc">Only effective in thinking mode. Available values follow the real mapping of the current model and provider.</string>

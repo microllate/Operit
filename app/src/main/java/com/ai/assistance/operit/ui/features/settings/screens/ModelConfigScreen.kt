@@ -2,7 +2,6 @@ package com.ai.assistance.operit.ui.features.settings.screens
 
 import android.annotation.SuppressLint
 import androidx.compose.animation.*
-import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -197,6 +196,7 @@ fun ModelConfigScreen(
     var showRenameConfigDialog by remember { mutableStateOf(false) }
     var showSaveSuccessMessage by remember { mutableStateOf(false) }
     var isDropdownExpanded by remember { mutableStateOf(false) }
+    var showAdvanced by rememberSaveable(selectedConfigId) { mutableStateOf(false) }
     var newConfigName by remember { mutableStateOf("") }
     var renameConfigName by remember { mutableStateOf("") }
     var confirmMessage by remember { mutableStateOf("") }
@@ -379,404 +379,332 @@ fun ModelConfigScreen(
         ) {
 
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border =
-                        BorderStroke(
-                            0.7.dp,
-                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                        ),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-                ) {
-                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                stringResource(R.string.select_model_config),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-
-                            OutlinedButton(
-                                onClick = { showAddConfigDialog = true },
-                                shape = RoundedCornerShape(16.dp),
-                                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.primary),
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                modifier = Modifier.height(28.dp),
-                                colors =
-                                    ButtonDefaults.outlinedButtonColors(
-                                        contentColor = MaterialTheme.colorScheme.primary
-                                    )
-                            ) {
-                                Icon(
-                                    Icons.Default.Add,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Spacer(modifier = Modifier.width(2.dp))
+                Column(Modifier.fillMaxWidth()) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(Modifier.weight(1f)) {
+                            TextButton(onClick = { isDropdownExpanded = true }) {
                                 Text(
-                                    stringResource(R.string.new_action),
-                                    fontSize = 12.sp,
-                                    style = MaterialTheme.typography.labelSmall
+                                    if (selectedConfigId == ModelConfigManager.DEFAULT_CONFIG_ID)
+                                        stringResource(R.string.manage_config)
+                                    else configNameMap[selectedConfigId] ?: stringResource(R.string.manage_config),
+                                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
                                 )
+                                Icon(Icons.Default.KeyboardArrowDown, null)
                             }
-                        }
-
-                        val selectedConfigName =
-                            configNameMap[selectedConfigId]
-                                ?: stringResource(R.string.default_profile)
-
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { isDropdownExpanded = true },
-                            shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                            tonalElevation = 0.5.dp,
-                        ) {
-                            Row(
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 12.dp, horizontal = 16.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                            DropdownMenu(
+                                expanded = isDropdownExpanded,
+                                onDismissRequest = { isDropdownExpanded = false },
+                                modifier = Modifier.width(280.dp),
+                                properties = PopupProperties(focusable = true)
                             ) {
-                                Text(
-                                    text = selectedConfigName,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
+                                configList.forEach { configId ->
+                                    val configName =
+                                        if (configId == ModelConfigManager.DEFAULT_CONFIG_ID) stringResource(R.string.model_primary_profile)
+                                        else configNameMap[configId] ?: stringResource(R.string.unnamed_profile)
+                                    val isSelected = configId == selectedConfigId
 
-                                @OptIn(ExperimentalAnimationApi::class)
-                                AnimatedContent(
-                                    targetState = isDropdownExpanded,
-                                    transitionSpec = {
-                                        fadeIn() + scaleIn() with fadeOut() + scaleOut()
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = configName,
+                                                fontWeight =
+                                                    if (isSelected) FontWeight.SemiBold
+                                                    else FontWeight.Normal,
+                                                color =
+                                                    if (isSelected)
+                                                        MaterialTheme.colorScheme.primary
+                                                    else MaterialTheme.colorScheme.onSurface
+                                            )
+                                        },
+                                        leadingIcon =
+                                            if (isSelected) {
+                                                {
+                                                    Icon(
+                                                        Icons.Default.Check,
+                                                        contentDescription = stringResource(R.string.selected_desc),
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                }
+                                            } else null,
+                                        onClick = {
+                                            selectedConfigId = configId
+                                            isDropdownExpanded = false
+                                        },
+                                        colors =
+                                            MenuDefaults.itemColors(
+                                                textColor =
+                                                    if (isSelected)
+                                                        MaterialTheme.colorScheme.primary
+                                                    else MaterialTheme.colorScheme.onSurface
+                                            ),
+                                        modifier = Modifier.padding(horizontal = 4.dp)
+                                    )
+
+                                    if (configId != configList.last()) {
+                                        HorizontalDivider(
+                                            modifier = Modifier.padding(horizontal = 8.dp),
+                                            thickness = 0.5.dp
+                                        )
                                     }
-                                ) { expanded ->
-                                    Icon(
-                                        if (expanded) Icons.Default.KeyboardArrowUp
-                                        else Icons.Default.KeyboardArrowDown,
-                                        contentDescription = stringResource(R.string.select_config),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
                                 }
-                            }
-                        }
-
-                        FlowRow(
-                            modifier = Modifier.padding(top = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            if (selectedConfigId != "default") {
-                                TextButton(
+                                HorizontalDivider()
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.new_model_config)) },
+                                    leadingIcon = { Icon(Icons.Default.Add, null) },
                                     onClick = {
-                                        renameConfigName = selectedConfig.value?.name ?: ""
-                                        showRenameConfigDialog = true
-                                    },
-                                    contentPadding = PaddingValues(horizontal = 12.dp),
-                                    modifier = Modifier.height(36.dp)
-                                ) {
-                                    Icon(
-                                        Icons.Default.Edit,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(stringResource(R.string.rename_action), fontSize = 14.sp)
-                                }
+                                        isDropdownExpanded = false
+                                        showAddConfigDialog = true
+                                    }
+                                )
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                                    if (selectedConfigId != "default") {
+                                        TextButton(
+                                            onClick = {
+                                                isDropdownExpanded = false
+                                                renameConfigName = selectedConfig.value?.name ?: ""
+                                                showRenameConfigDialog = true
+                                            },
+                                            contentPadding = PaddingValues(horizontal = 12.dp),
+                                            modifier = Modifier.height(36.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Default.Edit,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(stringResource(R.string.rename_action), fontSize = 14.sp)
+                                        }
 
-                                TextButton(
-                                    onClick = {
-                                        scope.launch {
-                                            val deletingConfigId = selectedConfigId
-                                            try {
-                                                saveCoordinator.flushAll(showSuccess = false)
-                                                val affectedFunctions = configManager.deleteConfig(deletingConfigId)
-                                                saveCoordinator.discardConfig(deletingConfigId)
-
-                                                affectedFunctions.forEach { functionType ->
+                                        TextButton(
+                                            onClick = {
+                                                scope.launch {
+                                                    isDropdownExpanded = false
+                                                    val deletingConfigId = selectedConfigId
                                                     try {
-                                                        EnhancedAIService.refreshServiceForFunction(
-                                                            context.applicationContext,
-                                                            functionType,
-                                                        )
+                                                        saveCoordinator.flushAll(showSuccess = false)
+                                                        val affectedFunctions = configManager.deleteConfig(deletingConfigId)
+                                                        saveCoordinator.discardConfig(deletingConfigId)
+
+                                                        affectedFunctions.forEach { functionType ->
+                                                            try {
+                                                                EnhancedAIService.refreshServiceForFunction(
+                                                                    context.applicationContext,
+                                                                    functionType,
+                                                                )
+                                                            } catch (e: Exception) {
+                                                                AppLogger.e(
+                                                                    "ModelConfigScreen",
+                                                                    "刷新删除配置影响的服务失败: $functionType",
+                                                                    e,
+                                                                )
+                                                            }
+                                                        }
+
+                                                        selectedConfigId = configManager.configListFlow
+                                                            .first()
+                                                            .firstOrNull()
+                                                            ?: ModelConfigManager.DEFAULT_CONFIG_ID
+                                                        showNotification(context.getString(R.string.config_deleted))
                                                     } catch (e: Exception) {
                                                         AppLogger.e(
                                                             "ModelConfigScreen",
-                                                            "刷新删除配置影响的服务失败: $functionType",
+                                                            "删除模型配置失败: $deletingConfigId",
                                                             e,
                                                         )
+                                                        showNotification(context.getString(R.string.save_failed))
                                                     }
                                                 }
-
-                                                selectedConfigId = configManager.configListFlow
-                                                    .first()
-                                                    .firstOrNull()
-                                                    ?: ModelConfigManager.DEFAULT_CONFIG_ID
-                                                showNotification(context.getString(R.string.config_deleted))
-                                            } catch (e: Exception) {
-                                                AppLogger.e(
-                                                    "ModelConfigScreen",
-                                                    "删除模型配置失败: $deletingConfigId",
-                                                    e,
-                                                )
-                                                showNotification(context.getString(R.string.save_failed))
-                                            }
+                                            },
+                                            contentPadding = PaddingValues(horizontal = 12.dp),
+                                            colors =
+                                                ButtonDefaults.textButtonColors(
+                                                    contentColor = MaterialTheme.colorScheme.error
+                                                ),
+                                            modifier = Modifier.height(36.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Default.Delete,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(stringResource(R.string.delete_action), fontSize = 14.sp)
                                         }
-                                    },
-                                    contentPadding = PaddingValues(horizontal = 12.dp),
-                                    colors =
-                                        ButtonDefaults.textButtonColors(
-                                            contentColor = MaterialTheme.colorScheme.error
-                                        ),
-                                    modifier = Modifier.height(36.dp)
-                                ) {
-                                    Icon(
-                                        Icons.Default.Delete,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(stringResource(R.string.delete_action), fontSize = 14.sp)
+                                    }
                                 }
                             }
+                        }
+                        TextButton(
+                            onClick = {
+                                if (isTestingConnection) {
+                                    activeConnectionTestService?.cancelStreaming()
+                                    connectionTestJob?.cancel()
+                                    return@TextButton
+                                }
 
-                            TextButton(
-                                onClick = {
-                                    if (isTestingConnection) {
-                                        activeConnectionTestService?.cancelStreaming()
-                                        connectionTestJob?.cancel()
-                                        return@TextButton
-                                    }
-
-                                    connectionTestJob = scope.launch {
+                                connectionTestJob = scope.launch {
+                                    try {
+                                        isTestingConnection = true
+                                        val results = mutableListOf<ConnectionTestItem>()
                                         try {
-                                            isTestingConnection = true
-                                            val results = mutableListOf<ConnectionTestItem>()
-                                            try {
-                                                saveCoordinator.flushAll(showSuccess = false)
+                                            saveCoordinator.flushAll(showSuccess = false)
 
-                                                val latestConfig =
-                                                    configManager.getModelConfig(selectedConfigId)
+                                            val latestConfig =
+                                                configManager.getModelConfig(selectedConfigId)
 
-                                                latestConfig?.let { config ->
-                                                    val report =
-                                                        ModelConfigConnectionTester.run(
-                                                            context = context,
-                                                            modelConfigManager = configManager,
-                                                            config = config,
-                                                            onActiveServiceChanged = {
-                                                                activeConnectionTestService = it
-                                                            }
-                                                        )
+                                            latestConfig?.let { config ->
+                                                val report =
+                                                    ModelConfigConnectionTester.run(
+                                                        context = context,
+                                                        modelConfigManager = configManager,
+                                                        config = config,
+                                                        onActiveServiceChanged = {
+                                                            activeConnectionTestService = it
+                                                        }
+                                                    )
 
-                                                    report.items.forEach { item ->
-                                                        results.add(
-                                                            ConnectionTestItem(
-                                                                labelResId = item.type.toLabelResId(),
-                                                                type = item.type,
-                                                                outcome = item.outcome,
-                                                                error = item.error
-                                                            )
-                                                        )
-                                                    }
-                                                } ?: run {
+                                                report.items.forEach { item ->
                                                     results.add(
                                                         ConnectionTestItem(
-                                                            labelResId = R.string.test_item_chat,
-                                                            type = ModelConnectionTestType.CHAT,
-                                                            outcome = ModelConnectionTestOutcome.FAILED,
-                                                            error = context.getString(
-                                                                R.string.no_config_selected
-                                                            )
+                                                            labelResId = item.type.toLabelResId(),
+                                                            type = item.type,
+                                                            outcome = item.outcome,
+                                                            error = item.error
                                                         )
                                                     )
                                                 }
-                                            } catch (e: CancellationException) {
-                                                throw e
-                                            } catch (e: Exception) {
+                                            } ?: run {
                                                 results.add(
                                                     ConnectionTestItem(
                                                         labelResId = R.string.test_item_chat,
                                                         type = ModelConnectionTestType.CHAT,
                                                         outcome = ModelConnectionTestOutcome.FAILED,
-                                                        error = e.message
+                                                        error = context.getString(
+                                                            R.string.no_config_selected
+                                                        )
                                                     )
                                                 )
                                             }
-                                            testResults = results
-                                        } finally {
-                                            activeConnectionTestService = null
-                                            isTestingConnection = false
-                                            connectionTestJob = null
-                                        }
-                                    }
-                                },
-                                modifier = Modifier.height(36.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp)
-                            ) {
-                                if (isTestingConnection) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(16.dp),
-                                        strokeWidth = 2.dp
-                                    )
-                                } else {
-                                    Icon(
-                                        Icons.Default.Dns,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    stringResource(
-                                        if (isTestingConnection) R.string.cancel
-                                        else R.string.test_connection_desc
-                                    ),
-                                    fontSize = 14.sp
-                                )
-                            }
-                        }
-
-                        AnimatedVisibility(
-                            visible = testResults != null,
-                            enter = fadeIn() + expandVertically(),
-                            exit = fadeOut() + shrinkVertically()
-                        ) {
-                            testResults?.let { results ->
-                                Card(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(top = 12.dp),
-                                    colors = CardDefaults.cardColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-                                    ),
-                                    shape = RoundedCornerShape(8.dp)
-                                ) {
-                                    Column(modifier = Modifier.padding(12.dp)) {
-                                        results.forEachIndexed { index, item ->
-                                            val statusText = item.statusText(context)
-                                            val contentColor =
-                                                when (item.outcome) {
-                                                    ModelConnectionTestOutcome.PASSED ->
-                                                        MaterialTheme.colorScheme.primary
-                                                    ModelConnectionTestOutcome.UNVERIFIED ->
-                                                        MaterialTheme.colorScheme.tertiary
-                                                    ModelConnectionTestOutcome.FAILED ->
-                                                        MaterialTheme.colorScheme.error
-                                                }
-                                            val icon =
-                                                when (item.outcome) {
-                                                    ModelConnectionTestOutcome.PASSED ->
-                                                        Icons.Default.CheckCircle
-                                                    ModelConnectionTestOutcome.UNVERIFIED ->
-                                                        Icons.Default.Info
-                                                    ModelConnectionTestOutcome.FAILED ->
-                                                        Icons.Default.Warning
-                                                }
-
-                                            Column(modifier = Modifier.fillMaxWidth()) {
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    modifier = Modifier.fillMaxWidth()
-                                                ) {
-                                                    Icon(
-                                                        imageVector = icon,
-                                                        contentDescription = null,
-                                                        tint = contentColor,
-                                                        modifier = Modifier.size(18.dp)
-                                                    )
-                                                    Spacer(modifier = Modifier.width(8.dp))
-                                                    Text(
-                                                        text = stringResource(item.labelResId),
-                                                        style = MaterialTheme.typography.bodyMedium,
-                                                        fontWeight = FontWeight.Medium,
-                                                        modifier = Modifier.weight(1f)
-                                                    )
-                                                }
-                                                Spacer(modifier = Modifier.height(4.dp))
-                                                ExpandableStatusText(
-                                                    text = statusText,
-                                                    color = contentColor,
-                                                    style = MaterialTheme.typography.bodySmall
+                                        } catch (e: CancellationException) {
+                                            throw e
+                                        } catch (e: Exception) {
+                                            results.add(
+                                                ConnectionTestItem(
+                                                    labelResId = R.string.test_item_chat,
+                                                    type = ModelConnectionTestType.CHAT,
+                                                    outcome = ModelConnectionTestOutcome.FAILED,
+                                                    error = e.message
                                                 )
-                                            }
-
-                                            if (index != results.lastIndex) {
-                                                Spacer(modifier = Modifier.height(8.dp))
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    DropdownMenu(
-                        expanded = isDropdownExpanded,
-                        onDismissRequest = { isDropdownExpanded = false },
-                        modifier = Modifier.width(280.dp),
-                        properties = PopupProperties(focusable = true)
-                    ) {
-                        configList.forEach { configId ->
-                            val configName =
-                                configNameMap[configId] ?: stringResource(R.string.unnamed_profile)
-                            val isSelected = configId == selectedConfigId
-
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = configName,
-                                        fontWeight =
-                                            if (isSelected) FontWeight.SemiBold
-                                            else FontWeight.Normal,
-                                        color =
-                                            if (isSelected)
-                                                MaterialTheme.colorScheme.primary
-                                            else MaterialTheme.colorScheme.onSurface
-                                    )
-                                },
-                                leadingIcon =
-                                    if (isSelected) {
-                                        {
-                                            Icon(
-                                                Icons.Default.Check,
-                                                contentDescription = stringResource(R.string.selected_desc),
-                                                modifier = Modifier.size(16.dp)
                                             )
                                         }
-                                    } else null,
-                                onClick = {
-                                    selectedConfigId = configId
-                                    isDropdownExpanded = false
-                                },
-                                colors =
-                                    MenuDefaults.itemColors(
-                                        textColor =
-                                            if (isSelected)
-                                                MaterialTheme.colorScheme.primary
-                                            else MaterialTheme.colorScheme.onSurface
-                                    ),
-                                modifier = Modifier.padding(horizontal = 4.dp)
-                            )
-
-                            if (configId != configList.last()) {
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(horizontal = 8.dp),
-                                    thickness = 0.5.dp
+                                        testResults = results
+                                    } finally {
+                                        activeConnectionTestService = null
+                                        isTestingConnection = false
+                                        connectionTestJob = null
+                                    }
+                                }
+                            },
+                            modifier = Modifier.height(36.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp)
+                        ) {
+                            if (isTestingConnection) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp
                                 )
+                            } else {
+                                Icon(
+                                    Icons.Default.Dns,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                stringResource(
+                                    if (isTestingConnection) R.string.cancel
+                                    else R.string.test_connection_desc
+                                ),
+                                fontSize = 14.sp
+                            )
+                        }
+                    }
+                    AnimatedVisibility(
+                        visible = testResults != null,
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically()
+                    ) {
+                        testResults?.let { results ->
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 12.dp),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                                ),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp)) {
+                                    results.forEachIndexed { index, item ->
+                                        val statusText = item.statusText(context)
+                                        val contentColor =
+                                            when (item.outcome) {
+                                                ModelConnectionTestOutcome.PASSED ->
+                                                    MaterialTheme.colorScheme.primary
+                                                ModelConnectionTestOutcome.UNVERIFIED ->
+                                                    MaterialTheme.colorScheme.tertiary
+                                                ModelConnectionTestOutcome.FAILED ->
+                                                    MaterialTheme.colorScheme.error
+                                            }
+                                        val icon =
+                                            when (item.outcome) {
+                                                ModelConnectionTestOutcome.PASSED ->
+                                                    Icons.Default.CheckCircle
+                                                ModelConnectionTestOutcome.UNVERIFIED ->
+                                                    Icons.Default.Info
+                                                ModelConnectionTestOutcome.FAILED ->
+                                                    Icons.Default.Warning
+                                            }
+
+                                        Column(modifier = Modifier.fillMaxWidth()) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Icon(
+                                                    imageVector = icon,
+                                                    contentDescription = null,
+                                                    tint = contentColor,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Text(
+                                                    text = stringResource(item.labelResId),
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = FontWeight.Medium,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                            }
+                                            Spacer(modifier = Modifier.height(4.dp))
+                                            ExpandableStatusText(
+                                                text = statusText,
+                                                color = contentColor,
+                                                style = MaterialTheme.typography.bodySmall
+                                            )
+                                        }
+
+                                        if (index != results.lastIndex) {
+                                            Spacer(modifier = Modifier.height(8.dp))
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -811,31 +739,43 @@ fun ModelConfigScreen(
                     )
                 }
 
-                item {
-                    ModelParametersSection(
-                        config = config,
-                        configManager = configManager,
-                        showNotification = { message -> showNotification(message) }
-                    )
+                val codex = config.apiProviderType == ApiProviderType.OPENAI_CODEX
+                if (codex) item {
+                    TextButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { showAdvanced = !showAdvanced }
+                    ) {
+                        Text(stringResource(R.string.advanced_settings))
+                        Icon(if (showAdvanced) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null)
+                    }
                 }
+                if (!codex || showAdvanced) {
+                    item {
+                        ModelParametersSection(
+                            config = config,
+                            configManager = configManager,
+                            showNotification = { message -> showNotification(message) }
+                        )
+                    }
 
-                item {
-                    CustomHeadersSettingsSection(
-                        config = config,
-                        configManager = configManager,
-                        saveCoordinator = saveCoordinator,
-                        showNotification = { message -> showNotification(message) }
-                    )
-                }
+                    item {
+                        CustomHeadersSettingsSection(
+                            config = config,
+                            configManager = configManager,
+                            saveCoordinator = saveCoordinator,
+                            showNotification = { message -> showNotification(message) }
+                        )
+                    }
 
-                item {
-                    AdvancedSettingsSection(
-                        config = config,
-                        configManager = configManager,
-                        saveCoordinator = saveCoordinator,
-                        keyAvailabilityTester = keyAvailabilityTester,
-                        showNotification = { message -> showNotification(message) }
-                    )
+                    item {
+                        AdvancedSettingsSection(
+                            config = config,
+                            configManager = configManager,
+                            saveCoordinator = saveCoordinator,
+                            keyAvailabilityTester = keyAvailabilityTester,
+                            showNotification = { message -> showNotification(message) }
+                        )
+                    }
                 }
             }
 

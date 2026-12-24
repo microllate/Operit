@@ -16,10 +16,10 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Api
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Info
@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -133,6 +134,8 @@ fun ModelApiSettingsSection(
     val codexAuthManager = remember { CodexAuthManager.getInstance(context) }
     val codexAuthState by codexAuthManager.authState.collectAsState()
     val persistedCodexUsage by codexAuthManager.usageSnapshotFlow.collectAsState(initial = null)
+    var accountExpanded by rememberSaveable(config.id) { mutableStateOf(false) }
+    var toolsExpanded by rememberSaveable(config.id) { mutableStateOf(false) }
     var showCodexLoginDialog by remember(config.id) { mutableStateOf(false) }
     var codexUsageLoading by remember(config.id) { mutableStateOf(false) }
     var codexUsageError by remember(config.id) { mutableStateOf(false) }
@@ -188,8 +191,8 @@ fun ModelApiSettingsSection(
         codexUsageError = false
     }
 
-    LaunchedEffect(codexUsage) {
-        while (isActive && codexUsage != null) {
+    LaunchedEffect(codexUsage, accountExpanded) {
+        while (isActive && accountExpanded && codexUsage != null) {
             codexUsageNow = System.currentTimeMillis() / 1000L
             delay(60_000L)
         }
@@ -452,18 +455,11 @@ fun ModelApiSettingsSection(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            SettingsSectionHeader(
-                    icon = Icons.Default.Api,
-                    title = stringResource(R.string.api_settings)
-            )
-
             var showApiProviderDialog by remember { mutableStateOf(false) }
-
             SettingsSelectorRow(
-                    title = stringResource(R.string.api_provider),
-                    subtitle = stringResource(R.string.select_api_provider),
-                    value = getProviderDisplayName(selectedProviderTypeId, context),
-                    onClick = { showApiProviderDialog = true }
+                title = stringResource(R.string.api_provider),
+                value = getProviderDisplayName(selectedProviderTypeId, context),
+                onClick = { showApiProviderDialog = true }
             )
 
             if (showApiProviderDialog) {
@@ -485,36 +481,7 @@ fun ModelApiSettingsSection(
                 SettingsInfoBanner(text = stringResource(warningType.messageResource()))
             }
 
-            if (isCodexProvider) {
-                CodexAuthSettingsBlock(
-                     authState = codexAuthState,
-                     usage = codexUsage,
-                     usageLoading = codexUsageLoading,
-                     usageError = codexUsageError,
-                     usageNowEpochSeconds = codexUsageNow,
-                     onLogin = { showCodexLoginDialog = true },
-                     onRefreshUsage = ::refreshCodexUsage,
-                     onLogout = {
-                         scope.launch {
-                             codexAuthManager.logout()
-                             codexUsageError = false
-                             EnhancedAIService.refreshAllServices(configManager.appContext)
-                             showNotification(context.getString(R.string.codex_logout_success))
-                         }
-                    },
-                )
-                SettingsTextField(
-                    title = stringResource(R.string.api_endpoint),
-                    subtitle = stringResource(R.string.codex_endpoint_fixed),
-                    value = apiEndpointInput,
-                    onValueChange = {},
-                    enabled = false,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Uri,
-                        imeAction = ImeAction.Next,
-                    ),
-                )
-            } else {
+            if (!isCodexProvider) {
                 SettingsTextField(
                         title = stringResource(R.string.api_endpoint),
                         subtitle = stringResource(R.string.api_endpoint_placeholder),
@@ -764,68 +731,105 @@ fun ModelApiSettingsSection(
                 )
             }
 
-             if (isCodexProvider) {
-                 SettingsSwitchRow(
-                     title = stringResource(R.string.codex_direct_media_processing),
-                     subtitle = stringResource(R.string.codex_direct_media_processing_desc),
-                     checked = enableDirectImageProcessingInput,
-                     onCheckedChange = { enableDirectImageProcessingInput = it }
-                 )
-                 SettingsSwitchRow(
-                     title = stringResource(R.string.enable_codex_web_search),
-                     subtitle = stringResource(R.string.enable_codex_web_search_desc),
-                     checked = enableCodexWebSearchInput,
-                     onCheckedChange = { enableCodexWebSearchInput = it }
-                 )
-             } else {
-                 SettingsSwitchRow(
-                     title = stringResource(R.string.enable_direct_image_processing),
-                     subtitle = stringResource(R.string.enable_direct_image_processing_desc),
-                     checked = enableDirectImageProcessingInput,
-                     onCheckedChange = { enableDirectImageProcessingInput = it }
-                 )
-
-                 SettingsSwitchRow(
-                     title = stringResource(R.string.enable_direct_audio_processing),
-                     subtitle = stringResource(R.string.enable_direct_audio_processing_desc),
-                     checked = enableDirectAudioProcessingInput,
-                     onCheckedChange = { enableDirectAudioProcessingInput = it }
-                 )
-                 SettingsSwitchRow(
-                     title = stringResource(R.string.enable_direct_video_processing),
-                     subtitle = stringResource(R.string.enable_direct_video_processing_desc),
-                     checked = enableDirectVideoProcessingInput,
-                     onCheckedChange = { enableDirectVideoProcessingInput = it }
-                 )
-             }
-            
-            // Google Search Grounding 开关 (仅Gemini支持)
-            if (selectedApiProvider == ApiProviderType.GOOGLE) {
-                SettingsSwitchRow(
-                        title = stringResource(R.string.enable_google_search),
-                        subtitle = stringResource(R.string.enable_google_search_desc),
-                            checked = enableGoogleSearchInput,
-                            onCheckedChange = { enableGoogleSearchInput = it }
+            if (isCodexProvider) {
+                if (codexAuthState != null) {
+                    SettingsSelectorRow(
+                        title = stringResource(R.string.codex_account_and_limits),
+                        value = formatCodexPlanType(codexUsage?.planType),
+                        expanded = accountExpanded,
+                        onClick = { accountExpanded = !accountExpanded }
                     )
-            }
-
-            SettingsSwitchRow(
-                title = "抓取下一次请求 JSON（一次性）",
-                subtitle = "开启后保存下一次 Codex 请求到 Download/Operit/post_summary_request.json；保存成功后自动关闭。文件可能包含完整对话内容。",
-                checked = captureNextRequest,
-                onCheckedChange = {
-                    FirstRequestCapture.setArmed(context, it)
-                    captureNextRequest = FirstRequestCapture.isArmed(context)
                 }
-            )
+                if (codexAuthState == null || accountExpanded) {
+                    CodexAuthSettingsBlock(
+                         authState = codexAuthState,
+                         usage = codexUsage,
+                         usageLoading = codexUsageLoading,
+                         usageError = codexUsageError,
+                         usageNowEpochSeconds = codexUsageNow,
+                         onLogin = { showCodexLoginDialog = true },
+                         onRefreshUsage = ::refreshCodexUsage,
+                         onLogout = {
+                             scope.launch {
+                                 codexAuthManager.logout()
+                                 codexUsageError = false
+                                 EnhancedAIService.refreshAllServices(configManager.appContext)
+                                 showNotification(context.getString(R.string.codex_logout_success))
+                             }
+                        },
+                    )
+                }
+                SettingsSelectorRow(
+                    title = stringResource(R.string.codex_tool_options),
+                    value = stringResource(if (toolsExpanded) R.string.model_config_collapse else R.string.model_config_expand),
+                    expanded = toolsExpanded,
+                    onClick = { toolsExpanded = !toolsExpanded }
+                )
+            }
+            if (!isCodexProvider || toolsExpanded) {
+                if (isCodexProvider) {
+                     SettingsSwitchRow(
+                         title = stringResource(R.string.codex_direct_media_processing),
+                         subtitle = stringResource(R.string.codex_direct_media_processing_desc),
+                         checked = enableDirectImageProcessingInput,
+                         onCheckedChange = { enableDirectImageProcessingInput = it }
+                     )
+                     SettingsSwitchRow(
+                         title = stringResource(R.string.enable_codex_web_search),
+                         subtitle = stringResource(R.string.enable_codex_web_search_desc),
+                         checked = enableCodexWebSearchInput,
+                         onCheckedChange = { enableCodexWebSearchInput = it }
+                     )
+                 } else {
+                     SettingsSwitchRow(
+                         title = stringResource(R.string.enable_direct_image_processing),
+                         subtitle = stringResource(R.string.enable_direct_image_processing_desc),
+                         checked = enableDirectImageProcessingInput,
+                         onCheckedChange = { enableDirectImageProcessingInput = it }
+                     )
 
-            // Tool Call 开关
-            SettingsSwitchRow(
-                title = stringResource(R.string.enable_tool_call),
-                subtitle = stringResource(R.string.enable_tool_call_desc),
-                checked = enableToolCallInput,
-                onCheckedChange = { enableToolCallInput = it }
-            )
+                     SettingsSwitchRow(
+                         title = stringResource(R.string.enable_direct_audio_processing),
+                         subtitle = stringResource(R.string.enable_direct_audio_processing_desc),
+                         checked = enableDirectAudioProcessingInput,
+                         onCheckedChange = { enableDirectAudioProcessingInput = it }
+                     )
+                     SettingsSwitchRow(
+                         title = stringResource(R.string.enable_direct_video_processing),
+                         subtitle = stringResource(R.string.enable_direct_video_processing_desc),
+                         checked = enableDirectVideoProcessingInput,
+                         onCheckedChange = { enableDirectVideoProcessingInput = it }
+                     )
+                 }
+
+                // Google Search Grounding 开关 (仅Gemini支持)
+                if (selectedApiProvider == ApiProviderType.GOOGLE) {
+                    SettingsSwitchRow(
+                            title = stringResource(R.string.enable_google_search),
+                            subtitle = stringResource(R.string.enable_google_search_desc),
+                                checked = enableGoogleSearchInput,
+                                onCheckedChange = { enableGoogleSearchInput = it }
+                        )
+                }
+
+                SettingsSwitchRow(
+                    title = "抓取下一次请求 JSON（一次性）",
+                    subtitle = "开启后保存下一次 Codex 请求到 Download/Operit/post_summary_request.json；保存成功后自动关闭。文件可能包含完整对话内容。",
+                    checked = captureNextRequest,
+                    onCheckedChange = {
+                        FirstRequestCapture.setArmed(context, it)
+                        captureNextRequest = FirstRequestCapture.isArmed(context)
+                    }
+                )
+
+                // Tool Call 开关
+                SettingsSwitchRow(
+                    title = stringResource(R.string.enable_tool_call),
+                    subtitle = stringResource(R.string.enable_tool_call_desc),
+                    checked = enableToolCallInput,
+                    onCheckedChange = { enableToolCallInput = it }
+                )
+            }
 
         }
     }
@@ -1132,11 +1136,6 @@ private fun CodexAuthSettingsBlock(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(
-            text = stringResource(R.string.codex_auth_title),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-        )
         if (authState == null) {
             Text(
                 text = stringResource(R.string.codex_auth_not_logged_in),
@@ -1527,8 +1526,8 @@ internal fun SettingsTextField(
 @Composable
 private fun SettingsSelectorRow(
         title: String,
-        subtitle: String,
         value: String,
+        expanded: Boolean = false,
         onClick: () -> Unit
 ) {
     Surface(
@@ -1539,23 +1538,15 @@ private fun SettingsSelectorRow(
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
     ) {
         Row(
-                modifier = Modifier.padding(16.dp),
+                modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                        text = title,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            Text(
+                text = title,
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.labelLarge
+            )
             Spacer(modifier = Modifier.width(12.dp))
             Text(
                     text = value,
@@ -1568,7 +1559,7 @@ private fun SettingsSelectorRow(
                     overflow = TextOverflow.Ellipsis
             )
             Icon(
-                    imageVector = Icons.Default.KeyboardArrowDown,
+                    imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary
             )
