@@ -100,7 +100,7 @@ object SystemToolPromptsInternal {
                         ),
                         ToolPrompt(
                             name = "execute_hidden_terminal_command",
-                            description = "Execute a command in a hidden non-PTY terminal executor. Commands using the same executor_key reuse the same hidden login context and are not shown in the visible terminal UI. If RUNNING after 20s in chat, use wait_hidden_terminal.",
+                            description = "Execute a command in a hidden non-PTY terminal executor. Commands using the same executor_key reuse the same hidden login context and are not shown in the visible terminal UI. Batch independent absolute-path reads (ls, cat, head, tail, wc, stat) using distinct executor_key values read1/read2. If RUNNING after 20s in chat, use wait_hidden_terminal.",
                             parametersStructured =
                                 listOf(
                                     ToolParameterSchema(
@@ -3061,7 +3061,7 @@ object SystemToolPromptsInternal {
                         ),
                         ToolPrompt(
                             name = "execute_hidden_terminal_command",
-                            description = "在隐藏的非 PTY 终端执行器中执行命令。使用相同 executor_key 的命令会复用同一个后台登录上下文，且不会显示在可见终端 UI 中。 聊天中等待20秒后若返回 RUNNING，使用 wait_hidden_terminal 查询。",
+                            description = "在隐藏的非 PTY 终端执行器中执行命令。使用相同 executor_key 的命令会复用同一个后台登录上下文，且不会显示在可见终端 UI 中。独立的绝对路径简单读取（ls、cat、head、tail、wc、stat）同轮使用不同 executor_key（read1、read2）可并行。聊天中等待20秒后若返回 RUNNING，使用 wait_hidden_terminal 查询。",
                             parametersStructured =
                                 listOf(
                                     ToolParameterSchema(

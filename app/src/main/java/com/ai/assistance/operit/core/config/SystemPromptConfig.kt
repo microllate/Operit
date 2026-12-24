@@ -14,8 +14,8 @@ import com.ai.assistance.operit.util.LocaleUtils
 
 object SystemPromptConfig {
 
-    private const val READ_GUIDANCE_EN = "Send all independent queries together in one reply. Up to four reads run concurrently. Use available directory, filename, text search and line range tools instead of serial shell probes. Submit independent terminal queries in one reply as separate calls. Wait for prerequisites before dependent calls or writes."
-    private const val READ_GUIDANCE_CN = "已知参数的独立查询一次发齐，最多四路并行。列目录、找文件、搜内容、分段读取优先用可用的专用工具。必须用终端时，独立查询同轮发出多个调用，终端按顺序执行。依赖结果或涉及写入时分轮操作。"
+    private const val READ_GUIDANCE_EN = "Send all independent queries together in one reply. Up to four reads run concurrently. Use available directory, filename, text search and line range tools instead of serial shell probes. Batch searches with known file ranges in the same turn. Use grep_code with context_lines to avoid a second read. For edits send a focused patch, not a whole-file rewrite. Wait for prerequisites before dependent calls or writes."
+    private const val READ_GUIDANCE_CN = "已知参数的独立查询一次发齐，最多四路并行。列目录、找文件、搜内容、分段读取优先用可用的专用工具。已知文件范围与搜索同轮提交，grep_code 带 context_lines，避免重复读取。修改已有文件只提交必要差异，避免整篇重写。依赖结果或涉及写入时分轮操作。"
 
     private const val TOOL_USAGE_GUIDELINES_EN = """
 When calling a tool, the user will see your response, and then will automatically send the tool results back to you in a follow-up message.

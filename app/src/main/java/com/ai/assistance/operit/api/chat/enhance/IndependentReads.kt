@@ -24,3 +24,14 @@ internal suspend fun <T> runIndependentReads(items: List<T>, execute: suspend (T
         }.awaitAll()
     }
 }
+
+// Scheduling only. Never rewrite the command, change its login context or skip tool approval.
+// Literal absolute paths exclude expansions, redirection, pipelines and additional commands.
+private val terminalRead = Regex(
+    """(?:/usr/bin/|/bin/)?(?:ls(?: -[alh]+)?|cat|wc(?: -[clw]+)?|(?:head|tail)(?: -n [0-9]+)?|stat)(?: /[\p{L}\p{N}._/+@-]*)+"""
+)
+
+internal fun terminalReadKey(command: String, executorKey: String?): String? {
+    if (!terminalRead.matches(command.trim())) return null
+    return executorKey?.trim().orEmpty().ifBlank { "default" }
+}

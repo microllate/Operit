@@ -56,7 +56,7 @@ object SystemToolPrompts {
             ),
             ToolPrompt(
                 name = "execute_hidden_terminal_command",
-                description = "For Linux commands and scripts. Terminal calls run serially. Batch independent list_files, find_files, grep_code or read_file_part calls together. Use wait_hidden_terminal for RUNNING or has_more_output=true.",
+                description = "For Linux commands and scripts. Batch independent queries in one turn. Simple absolute-path reads (ls, cat, head, tail, wc, stat) can overlap on distinct executor_key values read1/read2. Same shell, scripts and writes run serially. Batch independent list_files, find_files, grep_code or read_file_part calls together. Use wait_hidden_terminal for RUNNING or has_more_output=true.",
                 parametersStructured = listOf(
                     ToolParameterSchema(name = "command", type = "string", description = "Command to execute", required = true),
                     ToolParameterSchema(name = "executor_key", type = "string", description = "Optional terminal context key", required = false, default = "default"),
@@ -100,7 +100,7 @@ object SystemToolPrompts {
             ),
             ToolPrompt(
                 name = "execute_hidden_terminal_command",
-                description = "执行 Linux 命令和脚本。终端串行执行。独立查询同轮调用 list_files、find_files、grep_code 或 read_file_part。返回 RUNNING 或 has_more_output=true 时用 wait_hidden_terminal 领取。",
+                description = "执行 Linux 命令和脚本。绝对路径简单只读命令（ls、cat、head、tail、wc、stat）同轮用不同 executor_key（read1、read2）可并行。同一终端、脚本和写入串行。独立查询同轮调用 list_files、find_files、grep_code 或 read_file_part。返回 RUNNING 或 has_more_output=true 时用 wait_hidden_terminal 领取。",
                 parametersStructured = listOf(
                     ToolParameterSchema(name = "command", type = "string", description = "执行命令", required = true),
                     ToolParameterSchema(name = "executor_key", type = "string", description = "Optional terminal context key", required = false, default = "default"),

@@ -977,7 +977,7 @@ class EnhancedAIService private constructor(private val context: Context) {
     ): Unit = withContext(Dispatchers.IO) {
         val service = multiServiceManager.createCodexPreconnectService(configId, modelIndex)
             ?: return@withContext
-        val socket = CodexWebSocketTransport()
+        val socket = CodexWebSocketTransport(chatId)
         foregroundCodexSocket.getAndSet(socket)?.retire()
         try {
             try {
@@ -1070,7 +1070,9 @@ class EnhancedAIService private constructor(private val context: Context) {
                     executionId = nextExecutionContextId.incrementAndGet(),
                     codexRequestSession = CodexRequestSession(
                         chatId = conversationId,
-                        webSocket = foregroundCodexSocket.get().takeIf { !conversationId.isNullOrBlank() },
+                        webSocket = conversationId?.takeIf { it.isNotBlank() }?.let {
+                            foregroundCodexSocket.get()?.acquireTurn(it)
+                        },
                         onToolPreview = { names ->
                             if (conversationId != null) {
                                 _inputProcessingState.update { state ->
@@ -1448,6 +1450,7 @@ class EnhancedAIService private constructor(private val context: Context) {
                         )
                     }
                 } finally {
+                    execContext.codexRequestSession.webSocket?.releaseTurn()
                     unregisterExecutionContext(execContext)
                     withContext(NonCancellable) {
                         releaseModelExecutionSnapshot(execContext)

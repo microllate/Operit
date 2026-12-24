@@ -12,6 +12,16 @@ import org.junit.Test
 
 class IndependentReadsTest {
     @Test
+    fun onlySimpleLiteralTerminalReadsShareABatch() {
+        assertEquals("default", terminalReadKey("ls -la /工作区", null))
+        assertEquals("read1", terminalReadKey("head -n 20 /tmp/a.txt", " read1 "))
+        for (command in listOf("cat ./a", "cat /a > /b", "ls /a; rm /b", "cat /a | wc",
+            "cat /a\ntouch /b", "cat /a$(id)", "tail -f /a", "python /a.py", "su -c id")) {
+            assertTrue(command, terminalReadKey(command, "read1") == null)
+        }
+    }
+
+    @Test
     fun aFreeWorkerStartsTheFifthReadWhileThreeAreStillBusy() = runBlocking {
         withTimeout(5000L) {
             val started = Channel<Int>(Channel.UNLIMITED)

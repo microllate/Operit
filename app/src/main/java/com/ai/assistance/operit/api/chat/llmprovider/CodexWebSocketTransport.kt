@@ -18,15 +18,37 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** Holds one foreground chat's socket and the last response on that socket. */
-internal class CodexWebSocketTransport {
+internal class CodexWebSocketTransport(private val ownerChatId: String) {
     private val mutex = Mutex()
     @Volatile private var connection: Connection? = null
     @Volatile private var retired = false
     @Volatile private var ready = false
 
+    private var detached = false
+    private var activeTurns = 0
+
+    // A foreground change can occur between a tool call and its result.
+    @Synchronized
+    fun acquireTurn(chatId: String): CodexWebSocketTransport? {
+        if (detached || chatId != ownerChatId) return null
+        activeTurns++
+        return this
+    }
+
+    @Synchronized
+    fun releaseTurn() {
+        check(activeTurns > 0)
+        activeTurns--
+        if (detached && activeTurns == 0) retire()
+    }
+
+    @Synchronized
     fun retire() {
-        retired = true
-        closeIdleConnection()
+        detached = true
+        if (activeTurns == 0) {
+            retired = true
+            closeIdleConnection()
+        }
     }
 
     private fun closeIdleConnection() {
@@ -70,7 +92,6 @@ internal class CodexWebSocketTransport {
         if (!ready || retired) return false
         try {
             return mutex.withLock {
-                // A turn that has left the foreground uses the normal HTTP entry point.
                 if (retired) return@withLock false
                 try {
                     val payload = websocketPayload(request)
@@ -157,6 +178,7 @@ internal class CodexWebSocketTransport {
         val seenPhases = mutableSetOf<String>()
         var completedResponse: JSONObject? = null
         val streamedOutput = sortedMapOf<Int, JSONObject>()
+        val reasoningDone = mutableMapOf<Int, JSONObject>()
         consume {
             if (terminal) {
                 null
@@ -191,6 +213,9 @@ internal class CodexWebSocketTransport {
                             (type == "response.output_item.done" || index !in streamedOutput)
                         ) {
                             streamedOutput[index] = item
+                            if (type == "response.output_item.done" && item.optString("type") == "reasoning") {
+                                reasoningDone[index] = item
+                            }
                         }
                     }
                     "response.function_call_arguments.done" -> {
@@ -227,11 +252,11 @@ internal class CodexWebSocketTransport {
                 responseId = responseId,
                 options = options,
                 inputItems = inputItems,
-                outputItems = if (completedOutput.size >= streamedOutput.size) {
+                outputItems = (if (completedOutput.size >= streamedOutput.size) {
                     completedOutput
                 } else {
                     streamedOutput.values.toList()
-                },
+                }).mapIndexed { index, item -> replayBaseline(item, reasoningDone[index]) },
                 pendingCallIds = (completedOutput + streamedOutput.values)
                     .filter { it.optString("type") == "function_call" }
                     .map { it.optString("call_id") }
@@ -239,6 +264,25 @@ internal class CodexWebSocketTransport {
             )
         } else {
             null
+        }
+    }
+
+    // The adapter persists output_item.done, not the later response.completed snapshot.
+    // Match only the projection actually stored by the adapter, bound to the same server item.
+    internal fun replayBaseline(item: JSONObject, done: JSONObject?): JSONObject {
+        if (done == null || item.opt("type") != "reasoning" || done.opt("type") != "reasoning" ||
+            item.optString("id", "").isBlank() || item.opt("id") != done.opt("id")
+        ) return item
+        for (snapshot in listOf(item, done)) {
+            if (!snapshot.isNull("status") && snapshot.opt("status") != "completed") return item
+        }
+        val encrypted = done.opt("encrypted_content") as? String ?: return item
+        if (encrypted.isBlank()) return item
+        return JSONObject().apply {
+            put("type", "reasoning")
+            put("id", done.getString("id"))
+            put("encrypted_content", encrypted)
+            put("summary", done.optJSONArray("summary") ?: JSONArray())
         }
     }
 
@@ -259,7 +303,14 @@ internal class CodexWebSocketTransport {
             if (!matchesOutputItem(item, replayed)) {
                 val expected = item.optString("type")
                 val actual = replayed.optString("type")
-                return mismatch("output changed at item $index ($expected -> $actual)")
+                val detail = if (expected == "reasoning" && actual == expected) {
+                    when {
+                        item.opt("id") != replayed.opt("id") -> " id"
+                        item.opt("encrypted_content") != replayed.opt("encrypted_content") -> " encrypted_content"
+                        else -> " summary or shape"
+                    }
+                } else ""
+                return mismatch("output changed at item $index ($expected -> $actual)$detail")
             }
         }
 

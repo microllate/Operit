@@ -643,13 +643,24 @@ object ToolExecutionManager {
             orderedResults.complete(item.index, result)
         }
         val batch = mutableListOf<IndexedValue<ToolInvocation>>()
+        val terminalKeys = mutableSetOf<String>()
         suspend fun flushReads() {
             if (batch.size > 1) AppLogger.d(TAG, "Parallel read batch size=" + batch.size)
             runIndependentReads(batch) { runOne(it) }
             batch.clear()
+            terminalKeys.clear()
         }
         for (item in injectedInvocations) {
-            if (item.value.tool.name in independentReads) {
+            val tool = item.value.tool
+            val terminalKey = if (tool.name == "execute_hidden_terminal_command") {
+                terminalReadKey(getParameterValue(tool, "command").orEmpty(), getParameterValue(tool, "executor_key"))
+            } else null
+            if (terminalKey != null) {
+                // The same shell has one input stream and one pending-task slot.
+                if (terminalKey in terminalKeys) flushReads()
+                terminalKeys.add(terminalKey)
+                batch.add(item)
+            } else if (tool.name in independentReads) {
                 // Duplicate waits consume a cursor, so keep their page order deterministic.
                 val wait = item.value.tool
                 val cursor = when (wait.name) {
