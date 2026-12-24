@@ -1,7 +1,6 @@
 package com.ai.assistance.operit.core.chat
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
 class SummaryPersistenceTest {
@@ -16,9 +15,4 @@ class SummaryPersistenceTest {
         }
     }
 
-    @Test fun summaryFoldersAreStableAndChatSpecific() {
-        val first = SummaryMemorySyncManager.chatFolder("chat-1")
-        assertEquals(first, SummaryMemorySyncManager.chatFolder("chat-1"))
-        assertNotEquals(first, SummaryMemorySyncManager.chatFolder("chat-2"))
-    }
 }

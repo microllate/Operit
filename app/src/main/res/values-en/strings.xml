@@ -3405,6 +3405,7 @@
     <string name="chat_no_messages_to_summarize">No messages to summarize</string>
     <string name="chat_ai_service_not_initialized">AI service is not initialized</string>
     <string name="chat_summary_inserted">Summary inserted</string>
+    <string name="chat_summary_workspace_required">Assign a workspace to this chat before summarizing.</string>
     <string name="chat_summary_generation_failed">Failed to generate summary</string>
     <string name="chat_insert_summary_failed">Failed to insert summary: %1$s</string>
     <string name="chat_invalid_message_index">Invalid message index</string>

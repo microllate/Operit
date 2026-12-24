@@ -692,12 +692,12 @@ object AIMessageManager {
         summaryConfig: ConversationSummaryConfig = ConversationSummaryConfig(),
         chatModelConfigIdOverride: String? = null,
         chatModelIndexOverride: Int? = null,
-        workspacePath: String? = null,
+        workspacePath: String,
         chatId: String? = null,
-        chatTitle: String,
         summarySpaceId: String,
         sendHiddenSummary: suspend (String) -> String
     ): ChatMessage? {
+        require(workspacePath.isNotBlank())
         val lastSummaryIndex = messages.indexOfLast { it.sender == "summary" }
 
         // Summarize only newly added conversation turns to avoid mixing old history into new content.
@@ -1059,71 +1059,8 @@ object AIMessageManager {
             // Hidden USER turn goes through the same CHAT sending pipeline as normal messages.
             // Do not add either the instruction or the response to persisted chat messages.
             val useEnglishForPrompt = !LocaleUtils.usesChineseContent(context)
-            if (!workspacePath.isNullOrBlank()) {
-                return summarizeWorkspaceIssues(workspacePath, summaryChatId, summarySpaceId,
-                    summaryConfig, useEnglishForPrompt, autoContinue, sendHiddenSummary)
-            }
-            val instruction = buildString {
-                appendLine(if (useEnglishForPrompt) {
-                    "This message is for context summarization. Do not use any tools. Reply according to the following rules."
-                } else {
-                    "此消息是上下文总结，不允许使用工具，按以下规则进行回复。"
-                })
-                appendLine()
-                appendLine(FunctionalPrompts.buildSummarySystemPrompt(
-                    previousSummary = null,
-                    useEnglish = useEnglishForPrompt,
-                    summaryConfig = summaryConfig
-                ))
-                appendLine()
-                appendLine(FunctionalPrompts.summaryUserMessage(useEnglishForPrompt))
-                appendLine()
-                append("Only produce the requested summary sections. Do not call tools.")
-            }
-            val summary = ChatUtils.removeThinkingContent(sendHiddenSummary(instruction).trim())
-            AppLogger.d(TAG, "AI生成总结完成，长度=${summary.length}")
-
-            if (summary.isBlank()) {
-                AppLogger.e(TAG, "AI生成的总结内容为空，放弃本次总结")
-                null
-            } else {
-                // 新摘要必须包含全部已启用板块；结构不完整时拒绝覆盖旧摘要。
-                val useEnglish = !LocaleUtils.usesChineseContent(context)
-                val requiredSections = FunctionalPrompts.resolveSummarySections(
-                    summaryConfig.sectionOverrides,
-                    useEnglish
-                )
-                val missingSections = requiredSections.filter { it.enabled }.filter { section ->
-                    val title = section.title.trim()
-                    title.isNotBlank() &&
-                        !summary.contains("【$title】") &&
-                        !summary.contains("[$title]")
-                }
-                if (missingSections.isNotEmpty()) {
-                    AppLogger.e(
-                        TAG,
-                        "AI生成的摘要缺少必要板块，拒绝覆盖历史摘要: " +
-                            missingSections.joinToString { it.title }
-                    )
-                    return null
-                }
-
-                SummaryMemorySyncManager(context, summarySpaceId).saveChatSummary(summaryChatId, chatTitle, summary)
-                val folder = SummaryMemorySyncManager.chatFolder(summaryChatId)
-                val savedSummary = "$summary\n\n历史摘要已保存到 $folder。用 query_memory 的 scope=summary 查询本对话的历史摘要。"
-                val finalSummary = if (autoContinue) {
-                    context.getString(R.string.ai_message_continue_task_if_complete, savedSummary)
-                } else {
-                    savedSummary
-                }
-
-                ChatMessage(
-                    sender = "summary",
-                    content = finalSummary,
-                    timestamp = ChatMessageTimestampAllocator.next(),
-                    roleName = "system" // 总结消息的角色名
-                )
-            }
+            summarizeWorkspaceIssues(workspacePath, summaryChatId, summarySpaceId,
+                summaryConfig, useEnglishForPrompt, autoContinue, sendHiddenSummary)
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) {
                 throw e

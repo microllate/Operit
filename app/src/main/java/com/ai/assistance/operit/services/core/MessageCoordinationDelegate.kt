@@ -1788,6 +1788,15 @@ class MessageCoordinationDelegate(
         cancelSummaryInternal(chatId)
     }
 
+    internal fun summaryWorkspaceOrNotify(chatId: String?): String? {
+        val path = chatHistoryDelegate.chatHistories.value.firstOrNull { it.id == chatId }?.workspace
+        if (path.isNullOrBlank()) {
+            uiStateDelegate.showToast(context.getString(R.string.chat_summary_workspace_required))
+            return null
+        }
+        return path
+    }
+
     private fun launchAsyncSummaryForSend(
         snapshotMessages: List<ChatMessage>,
         beforeTimestamp: Long?,
@@ -1801,6 +1810,8 @@ class MessageCoordinationDelegate(
         if (snapshotMessages.isEmpty() || originalChatId == null) {
             return
         }
+
+        val summaryWorkspace = summaryWorkspaceOrNotify(originalChatId) ?: return
 
         // 标记：有一次发送触发的异步总结正在进行
         _isSendTriggeredSummarizing.value = true
@@ -1844,15 +1855,14 @@ class MessageCoordinationDelegate(
                     summaryConfig = summaryConfig,
                     chatModelConfigIdOverride = chatModelConfigIdOverride,
                     chatModelIndexOverride = chatModelIndexOverride,
-                    workspacePath = currentChat?.workspace,
+                    workspacePath = summaryWorkspace,
                     chatId = originalChatId,
-                    chatTitle = currentChat?.title.orEmpty(),
                     summarySpaceId = summaryMemorySpace(originalChatId, memorySpaceIdOverride),
                     sendHiddenSummary = { instruction ->
                         sendSummaryThroughChat(
                             chatId = originalChatId,
                             instruction = instruction,
-                            workspacePath = currentChat?.workspace,
+                            workspacePath = summaryWorkspace,
                             chatModelConfigIdOverride = chatModelConfigIdOverride,
                             chatModelIndexOverride = chatModelIndexOverride
                         )
@@ -1974,8 +1984,9 @@ class MessageCoordinationDelegate(
             AppLogger.d(TAG, "已在总结中，忽略本次请求")
             return false
         }
-        _isSummarizing.value = true
         val currentChatId = chatIdOverride ?: chatHistoryDelegate.currentChatId.value
+        val summaryWorkspace = summaryWorkspaceOrNotify(currentChatId) ?: return false
+        _isSummarizing.value = true
         _summarizingChatId.value = currentChatId
         if (currentChatId != null) {
             messageProcessingDelegate.setSuppressIdleCompletedStateForChat(currentChatId, true)
@@ -2002,8 +2013,6 @@ class MessageCoordinationDelegate(
                 return false
             }
 
-            val currentChat =
-                currentChatId?.let { id -> chatHistoryDelegate.chatHistories.value.firstOrNull { it.id == id } }
             val currentMessages =
                 currentChatId?.let { chatHistoryDelegate.getRuntimeChatHistory(it) }.orEmpty()
             if (currentMessages.isEmpty()) {
@@ -2028,15 +2037,14 @@ class MessageCoordinationDelegate(
                     summaryConfig,
                     chatModelConfigIdOverride = effectiveChatModelConfigIdOverride,
                     chatModelIndexOverride = effectiveChatModelIndexOverride,
-                    workspacePath = currentChat?.workspace,
+                    workspacePath = summaryWorkspace,
                     chatId = currentChatId,
-                    chatTitle = currentChat?.title.orEmpty(),
                     summarySpaceId = summaryMemorySpace(currentChatId, effectiveMemorySpaceIdOverride),
                     sendHiddenSummary = { instruction ->
                         sendSummaryThroughChat(
                             chatId = requireNotNull(currentChatId),
                             instruction = instruction,
-                            workspacePath = currentChat?.workspace,
+                            workspacePath = summaryWorkspace,
                             chatModelConfigIdOverride = effectiveChatModelConfigIdOverride,
                             chatModelIndexOverride = effectiveChatModelIndexOverride
                         )

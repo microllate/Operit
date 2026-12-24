@@ -856,6 +856,7 @@ class ChatViewModel(private val context: Context) : ViewModel() {
                     uiStateDelegate.showToast(context.getString(R.string.chat_no_active_conversation))
                     return@launch
                 }
+                val summaryWorkspace = messageCoordinationDelegate.summaryWorkspaceOrNotify(currentChatId) ?: return@launch
                 if (message.sender != "user" && message.sender != "ai") {
                     uiStateDelegate.showToast(context.getString(R.string.chat_no_messages_to_summarize))
                     return@launch
@@ -904,9 +905,8 @@ class ChatViewModel(private val context: Context) : ViewModel() {
                     autoContinue = false,
                     isGroupChat = isGroupChat,
                     summaryConfig = summaryConfig,
-                    workspacePath = currentChat?.workspace,
+                    workspacePath = summaryWorkspace,
                     chatId = currentChatId,
-                    chatTitle = currentChat?.title.orEmpty(),
                     summarySpaceId = messageCoordinationDelegate.summaryMemorySpace(currentChatId),
                     sendHiddenSummary = { instruction ->
                         messageCoordinationDelegate.sendManualSummaryThroughChat(currentChatId, instruction)

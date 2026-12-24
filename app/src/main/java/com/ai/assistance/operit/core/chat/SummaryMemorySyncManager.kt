@@ -49,13 +49,6 @@ internal class SummaryMemorySyncManager(private val context: Context, private va
         fun issueTag(key: String): String? =
             key.trim().takeIf(issueKeyPattern::matches)?.let { "问题:$it" }
 
-        const val CHAT_SUMMARY_ROOT = "对话摘要"
-
-        fun chatFolder(chatId: String): String {
-            require(chatId.isNotBlank())
-            return "$CHAT_SUMMARY_ROOT/${digest(chatId).take(16)}"
-        }
-
         // Only edit one trailing delimiter after the final string. Never rewrite quoted content.
         internal fun normalizeIssueTail(json: String): String {
             val end = json.lastIndexOf('"')
@@ -112,20 +105,6 @@ internal class SummaryMemorySyncManager(private val context: Context, private va
                 repository.linkMemories(summary, note, "same_issue")
             }
         }
-    }
-
-    suspend fun saveChatSummary(chatId: String, chatTitle: String, summary: String) {
-        val folder = chatFolder(chatId)
-        val timestamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date())
-        val eventKey = digest("$chatId|$timestamp|$summary").take(16)
-        val repository = MemoryRepository(context, spaceId)
-        checkNotNull(repository.createMemory(
-            title = "对话摘要 ${chatTitle.trim().take(100)} [$timestamp/$eventKey]",
-            content = summary,
-            source = "chat_summary",
-            folderPath = folder,
-            tags = listOf("历史摘要", "聊天:$chatId")
-        )) { "Unable to save chat summary" }
     }
 
     suspend fun recentIssueKeys(workspacePath: String): List<Pair<String, String>> {

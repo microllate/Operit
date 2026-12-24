@@ -3308,6 +3308,7 @@
     <string name="chat_no_messages_to_summarize">没有可总结的消息</string>
     <string name="chat_ai_service_not_initialized">AI服务未初始化</string>
     <string name="chat_summary_inserted">总结已插入</string>
+    <string name="chat_summary_workspace_required">请先为当前对话指定工作区，再进行总结。</string>
     <string name="chat_summary_generation_failed">生成总结失败</string>
     <string name="chat_insert_summary_failed">插入总结失败: %1$s</string>
     <string name="chat_invalid_message_index">无效的消息索引</string>
