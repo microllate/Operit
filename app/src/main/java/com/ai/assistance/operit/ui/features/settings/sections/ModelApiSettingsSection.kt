@@ -732,6 +732,12 @@ fun ModelApiSettingsSection(
             }
 
             if (isCodexProvider) {
+                SettingsSwitchRow(
+                    title = stringResource(R.string.enable_codex_web_search),
+                    subtitle = stringResource(R.string.enable_codex_web_search_desc),
+                    checked = enableCodexWebSearchInput,
+                    onCheckedChange = { enableCodexWebSearchInput = it }
+                )
                 if (codexAuthState != null) {
                     SettingsSelectorRow(
                         title = stringResource(R.string.codex_account_and_limits),
@@ -773,12 +779,6 @@ fun ModelApiSettingsSection(
                          subtitle = stringResource(R.string.codex_direct_media_processing_desc),
                          checked = enableDirectImageProcessingInput,
                          onCheckedChange = { enableDirectImageProcessingInput = it }
-                     )
-                     SettingsSwitchRow(
-                         title = stringResource(R.string.enable_codex_web_search),
-                         subtitle = stringResource(R.string.enable_codex_web_search_desc),
-                         checked = enableCodexWebSearchInput,
-                         onCheckedChange = { enableCodexWebSearchInput = it }
                      )
                  } else {
                      SettingsSwitchRow(
@@ -829,6 +829,9 @@ fun ModelApiSettingsSection(
                     checked = enableToolCallInput,
                     onCheckedChange = { enableToolCallInput = it }
                 )
+            }
+            if (isCodexProvider) {
+                RequestQueueSettings(config, configManager, showNotification, visible = toolsExpanded)
             }
 
         }

@@ -196,7 +196,6 @@ fun ModelConfigScreen(
     var showRenameConfigDialog by remember { mutableStateOf(false) }
     var showSaveSuccessMessage by remember { mutableStateOf(false) }
     var isDropdownExpanded by remember { mutableStateOf(false) }
-    var showAdvanced by rememberSaveable(selectedConfigId) { mutableStateOf(false) }
     var newConfigName by remember { mutableStateOf("") }
     var renameConfigName by remember { mutableStateOf("") }
     var confirmMessage by remember { mutableStateOf("") }
@@ -730,26 +729,16 @@ fun ModelConfigScreen(
                     )
                 }
 
-                if (config.apiProviderType != ApiProviderType.OPENAI_CODEX) item {
-                    ThinkingConfigurationsSection(
-                        config = config,
-                        configManager = configManager,
-                        saveCoordinator = saveCoordinator,
-                        showNotification = { message -> showNotification(message) }
-                    )
-                }
-
-                val codex = config.apiProviderType == ApiProviderType.OPENAI_CODEX
-                if (codex) item {
-                    TextButton(
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = { showAdvanced = !showAdvanced }
-                    ) {
-                        Text(stringResource(R.string.advanced_settings))
-                        Icon(if (showAdvanced) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null)
+                if (config.apiProviderType != ApiProviderType.OPENAI_CODEX) {
+                    item {
+                        ThinkingConfigurationsSection(
+                            config = config,
+                            configManager = configManager,
+                            saveCoordinator = saveCoordinator,
+                            showNotification = { message -> showNotification(message) }
+                        )
                     }
-                }
-                if (!codex || showAdvanced) {
+
                     item {
                         ModelParametersSection(
                             config = config,
