@@ -7,7 +7,28 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CodexReplayTest {
-    private val socket = CodexWebSocketTransport("chat")
+    private val socket = CodexWebSocketTransport("chat", java.io.File("."))
+    private fun matchesOutputItem(first: JSONObject, second: JSONObject) =
+        socket.outputFingerprint(first) == socket.outputFingerprint(second)
+
+    @Test
+    fun restoredContinuationSendsOnlyTheNewMessage() {
+        val before = JSONObject().put("type", "message").put("content", "private-input")
+        val reply = JSONObject().put("type", "message").put("role", "assistant").put("content", "private-output")
+        val next = JSONObject().put("type", "message").put("content", "new")
+        val saved = CodexContinuation("resp_1", "scope", 1,
+            CodexContinuation.fingerprint(listOf(before.toString())),
+            listOf(socket.outputFingerprint(reply)), emptySet())
+        val encoded = saved.encode()
+        assertFalse(encoded.contains("private-"))
+        val restored = CodexContinuation.decode(encoded)
+        assertTrue(restored == saved)
+        val input = JSONArray().put(before).put(reply).put(next)
+        val reopened = CodexWebSocketTransport("chat", java.io.File("."))
+        val delta = reopened.incrementalInput(input, List(input.length()) { input.get(it).toString() }, restored)
+        assertTrue(delta?.length() == 1 && delta.getJSONObject(0) === next)
+    }
+
     private val original = JSONObject(
         """{"id":"rs_1","type":"reasoning","status":"completed","summary":[],"encrypted_content":"opaque"}"""
     )
@@ -30,17 +51,17 @@ class CodexReplayTest {
         val done = JSONObject(original.toString()).put("content", JSONArray())
         val finalItem = JSONObject(original.toString()).put("encrypted_content", "final-snapshot")
         val baseline = socket.replayBaseline(finalItem, done)
-        assertTrue(socket.matchesOutputItem(baseline, replay))
-        assertFalse(socket.matchesOutputItem(baseline, JSONObject(replay.toString()).put("encrypted_content", "other")))
+        assertTrue(matchesOutputItem(baseline, replay))
+        assertFalse(matchesOutputItem(baseline, JSONObject(replay.toString()).put("encrypted_content", "other")))
         assertTrue(socket.replayBaseline(finalItem, done.put("id", "rs_other")) === finalItem)
         assertTrue(socket.replayBaseline(finalItem, null) === finalItem)
     }
 
     @Test
     fun acceptsRebuiltReasoningWithCompletedStatusOmitted() {
-        assertTrue(socket.matchesOutputItem(original, replay))
+        assertTrue(matchesOutputItem(original, replay))
         original.remove("summary")
-        assertTrue(socket.matchesOutputItem(original, replay))
+        assertTrue(matchesOutputItem(original, replay))
     }
 
     @Test
@@ -50,9 +71,9 @@ class CodexReplayTest {
             "summary" to JSONArray().put("changed"), "status" to "in_progress",
             "content" to JSONArray().put("unexpected")
         )) {
-            assertFalse(key, socket.matchesOutputItem(original, JSONObject(replay.toString()).put(key, value)))
+            assertFalse(key, matchesOutputItem(original, JSONObject(replay.toString()).put(key, value)))
         }
         replay.remove("encrypted_content")
-        assertFalse(socket.matchesOutputItem(original, replay))
+        assertFalse(matchesOutputItem(original, replay))
     }
 }

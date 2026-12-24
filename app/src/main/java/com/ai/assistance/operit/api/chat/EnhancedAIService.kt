@@ -970,6 +970,16 @@ class EnhancedAIService private constructor(private val context: Context) {
         )
     }
 
+    // A send may arrive before the UI has started its handshake. Give that turn its own
+    // transport, detached from the UI and released at the end of the whole tool chain.
+    private fun acquireCodexTurn(chatId: String): CodexWebSocketTransport {
+        foregroundCodexSocket.get()?.acquireTurn(chatId)?.let { return it }
+        val socket = CodexWebSocketTransport(chatId, context.noBackupFilesDir)
+        checkNotNull(socket.acquireTurn(chatId))
+        socket.retire()
+        return socket
+    }
+
     internal suspend fun keepCodexConnected(
         chatId: String,
         configId: String?,
@@ -977,7 +987,7 @@ class EnhancedAIService private constructor(private val context: Context) {
     ): Unit = withContext(Dispatchers.IO) {
         val service = multiServiceManager.createCodexPreconnectService(configId, modelIndex)
             ?: return@withContext
-        val socket = CodexWebSocketTransport(chatId)
+        val socket = CodexWebSocketTransport(chatId, context.noBackupFilesDir)
         foregroundCodexSocket.getAndSet(socket)?.retire()
         try {
             try {
@@ -1071,7 +1081,7 @@ class EnhancedAIService private constructor(private val context: Context) {
                     codexRequestSession = CodexRequestSession(
                         chatId = conversationId,
                         webSocket = conversationId?.takeIf { it.isNotBlank() }?.let {
-                            foregroundCodexSocket.get()?.acquireTurn(it)
+                            acquireCodexTurn(it)
                         },
                         onToolPreview = { names ->
                             if (conversationId != null) {
