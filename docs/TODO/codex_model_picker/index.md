@@ -3,6 +3,8 @@ fork: https://github.com/microllate/Operit
 ---
 # Codex 模型和推理强度
 
-在现有模型设置中直接选择 GPT 模型和推理档位。聊天菜单与设置共用档位和保存字段，移除 Codex 的开关和可编辑请求规则。保留 Gemini 设置和原有自定义模型入口。
+设置、聊天和请求使用同一份账号模型目录。登录后从 ChatGPT 的 Codex models 接口获取可见模型、档位、默认值、摘要和加速支持。client_version 对应已核对的 CLI 0.170.0 协议。缓存仅保留能力字段，有效期五分钟，设置页可以手动刷新。退出账号清空目录。刷新使用独立 GET 请求，不上传聊天内容。
 
-模型预设取自 2026-12-24 本机 Codex 列表，包含 Astra、Sol、Terra 和 Luna。预设不代表账号权限。通过更多模型入口可刷新列表或自定义名称。推理强度按模型配置保存。已知支持 ultra 的预设增加第六档，切到 Luna 时 ultra 调整为 max。旧开关和自定义规则不再控制 Codex 请求，空值和 none 转为 low。
+模型默认档使用目录的 default_reasoning_level。目录缺失或不声明推理参数时省略对应字段。旧版不支持的选项按模型默认处理。Fast 仅列出目录标记可用的加速选项。Ultra 显示普通请求的实际档位，不启动多代理。摘要按照 supports_reasoning_summary_parameter 和 default_reasoning_summary 发送。默认值 none 时省略摘要参数。
+
+本地静态检查不代表已在手机登录态下完成目录请求验证。

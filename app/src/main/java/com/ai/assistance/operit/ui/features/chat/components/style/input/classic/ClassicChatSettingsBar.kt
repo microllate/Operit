@@ -49,6 +49,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import android.widget.Toast
 import com.ai.assistance.operit.api.chat.EnhancedAIService
+import com.ai.assistance.operit.api.chat.llmprovider.CodexCatalog
 import com.ai.assistance.operit.api.chat.llmprovider.ThinkingQualityControl
 import com.ai.assistance.operit.api.chat.llmprovider.ThinkingQualityMapping
 import com.ai.assistance.operit.api.chat.llmprovider.ThinkingQualityMappingRegistry
@@ -223,6 +224,7 @@ fun ClassicChatSettingsBar(
             val validIndex = getValidModelIndex(config.modelName, effectiveCurrentConfigMapping.modelIndex)
             getModelByIndex(config.modelName, validIndex).ifEmpty { stringResource(R.string.not_selected) }
         } ?: stringResource(R.string.not_selected)
+    val codexCatalog by CodexCatalog.models.collectAsState()
     var thinkingQualityMapping by remember(
         currentConfig?.id,
         currentConfig?.apiProviderTypeId,
@@ -231,6 +233,7 @@ fun ClassicChatSettingsBar(
         currentModelName,
     ) { mutableStateOf<ThinkingQualityMapping?>(null) }
     LaunchedEffect(
+        codexCatalog,
         currentConfig?.id,
         currentConfig?.apiProviderTypeId,
         currentConfig?.apiEndpoint,
@@ -246,7 +249,7 @@ fun ClassicChatSettingsBar(
     }
     LaunchedEffect(thinkingQualityMapping, thinkingOptionId) {
         val firstOption = thinkingQualityMapping?.options?.firstOrNull()
-        if (firstOption != null && thinkingQualityMapping?.optionFor(thinkingOptionId) == null) {
+        if (thinkingQualityMapping?.directEffort != true && firstOption != null && thinkingQualityMapping?.optionFor(thinkingOptionId) == null) {
             onThinkingOptionIdChange(firstOption.id)
         }
     }
@@ -1210,7 +1213,9 @@ private fun ThinkingSettingsItem(
 
     val thinkingTypeText =
             when {
-                thinkingQualityMapping?.directEffort == true -> thinkingOptionId
+                thinkingQualityMapping?.directEffort == true -> if (thinkingOptionId == "default") {
+                    stringResource(R.string.codex_model_default)
+                } else thinkingOptionId
                 enableThinkingMode -> stringResource(R.string.thinking_type_mode)
                 else -> stringResource(R.string.thinking_type_off)
             }
@@ -1290,6 +1295,7 @@ private fun ThinkingSettingsItem(
                         label = stringResource(R.string.thinking_quality),
                         value = thinkingOptionId,
                         options = thinkingQualityMapping.options.map { it.id },
+                        labels = thinkingQualityMapping.options.associate { it.id to it.displayLabel },
                         onSelect = onThinkingOptionIdChange
                     )
                 } else {

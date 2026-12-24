@@ -116,6 +116,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.api.chat.EnhancedAIService
+import com.ai.assistance.operit.api.chat.llmprovider.CodexCatalog
 import com.ai.assistance.operit.api.chat.llmprovider.ThinkingQualityControl
 import com.ai.assistance.operit.api.chat.llmprovider.ThinkingQualityMapping
 import com.ai.assistance.operit.api.chat.llmprovider.ThinkingQualityMappingRegistry
@@ -1553,6 +1554,7 @@ private fun AgentModelSelectorPopup(
         val validIndex = getValidModelIndex(config.modelName, currentConfigMapping.modelIndex)
         getModelByIndex(config.modelName, validIndex)
     }.orEmpty()
+    val codexCatalog by CodexCatalog.models.collectAsState()
     var thinkingQualityMapping by remember(
         currentConfig?.id,
         currentConfig?.apiProviderTypeId,
@@ -1561,6 +1563,7 @@ private fun AgentModelSelectorPopup(
         currentModelName,
     ) { mutableStateOf<ThinkingQualityMapping?>(null) }
     LaunchedEffect(
+        codexCatalog,
         currentConfig?.id,
         currentConfig?.apiProviderTypeId,
         currentConfig?.apiEndpoint,
@@ -1576,7 +1579,7 @@ private fun AgentModelSelectorPopup(
     }
     LaunchedEffect(thinkingQualityMapping, thinkingOptionId) {
         val firstOption = thinkingQualityMapping?.options?.firstOrNull()
-        if (firstOption != null && thinkingQualityMapping?.optionFor(thinkingOptionId) == null) {
+        if (thinkingQualityMapping?.directEffort != true && firstOption != null && thinkingQualityMapping?.optionFor(thinkingOptionId) == null) {
             onThinkingOptionIdChange(firstOption.id)
         }
     }
@@ -1747,7 +1750,9 @@ private fun AgentThinkingSettingsItem(
 ) {
     val thinkingTypeText =
         when {
-            thinkingQualityMapping?.directEffort == true -> thinkingOptionId
+            thinkingQualityMapping?.directEffort == true -> if (thinkingOptionId == "default") {
+                    stringResource(R.string.codex_model_default)
+                } else thinkingOptionId
             enableThinkingMode -> stringResource(R.string.thinking_type_mode)
             else -> stringResource(R.string.thinking_type_off)
         }
@@ -1812,6 +1817,7 @@ private fun AgentThinkingSettingsItem(
                     label = stringResource(R.string.thinking_quality),
                     value = thinkingOptionId,
                     options = thinkingQualityMapping.options.map { it.id },
+                    labels = thinkingQualityMapping.options.associate { it.id to it.displayLabel },
                     onSelect = onThinkingOptionIdChange
                 )
             } else {

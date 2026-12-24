@@ -158,7 +158,7 @@ object ModelListFetcher {
     ): Result<List<ModelOption>> {
         AppLogger.d(TAG, "开始获取模型列表: 端点=${sanitizeUrlForLog(apiEndpoint, apiKey)}, 提供商=${apiProviderType.name}")
 
-        if (apiProviderType == ApiProviderType.OPENAI_CODEX) return CodexModelListFetcher.getModelsList()
+        if (apiProviderType == ApiProviderType.OPENAI_CODEX) return CodexCatalog.load(com.ai.assistance.operit.data.api.CodexAuthManager.getInstance(context), force = true)
         return withContext(Dispatchers.IO) {
             val maxRetries = 2
             var retryCount = 0

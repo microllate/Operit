@@ -3188,6 +3188,9 @@ open class OpenAIProvider(
             )
 
             val codexSession = if (providerType == ApiProviderType.OPENAI_CODEX) {
+                val auth = com.ai.assistance.operit.data.api.CodexAuthManager.getInstance(context)
+                if (CodexCatalog.models.value.isEmpty()) CodexCatalog.load(auth)
+                else CodexCatalog.refreshIfDue(auth)
                 // Resolve it once so every HTTP attempt belongs to the same model request.
                 currentCoroutineContext()[CodexRequestSession] ?: CodexRequestSession(chatId = null)
             } else {

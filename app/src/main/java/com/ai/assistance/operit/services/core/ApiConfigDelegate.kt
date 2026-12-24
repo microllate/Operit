@@ -4,6 +4,7 @@ import android.content.Context
 import com.ai.assistance.operit.util.AppLogger
 import com.ai.assistance.operit.api.chat.EnhancedAIService
 import com.ai.assistance.operit.data.model.ActivePrompt
+import com.ai.assistance.operit.api.chat.llmprovider.CodexCatalog
 import com.ai.assistance.operit.api.chat.llmprovider.CodexEffort
 import com.ai.assistance.operit.data.model.ApiProviderType
 import com.ai.assistance.operit.data.model.CharacterCardChatModelBindingMode
@@ -226,9 +227,9 @@ class ApiConfigDelegate(
 
     val thinkingOptionId: StateFlow<String> =
             effectiveChatConfig
-                .map { config ->
+                .combine(CodexCatalog.models) { config, models ->
                     if (config.apiProviderType == ApiProviderType.OPENAI_CODEX) {
-                        CodexEffort.selected(config.modelName, config.thinkingOptionId)
+                        CodexEffort.selected(config.modelName, config.thinkingOptionId, models)
                     } else config.thinkingOptionId
                 }
                 .stateIn(

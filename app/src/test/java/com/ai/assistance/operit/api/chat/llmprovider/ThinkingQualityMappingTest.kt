@@ -16,37 +16,19 @@ class ThinkingQualityMappingTest {
         )
 
     @Test
-    fun codexUsesNamedEffortValues() {
-        val mapping = mapping(ApiProviderType.OPENAI_CODEX, "gpt-5.6-luna")
-
-        assertEquals(listOf("low", "medium", "high", "xhigh", "max"), mapping.options.map { it.displayLabel })
-        assertEquals("high", mapping.textValueFor("high"))
-    }
-
-    @Test
-    fun codexUsesSelectedEffortEvenWithLegacyToggleOff() {
+    fun unknownModelOmitsUnsupportedLegacyParameters() {
         val request = org.json.JSONObject("""{"reasoning":{"effort":"none"}}""")
         val mapping = ThinkingConfigurationApplier.apply(
             requestJson = request,
             providerTypeId = ApiProviderType.OPENAI_CODEX.name,
-            modelName = "gpt-6.3-astra",
+            modelName = "unlisted-custom-model",
             apiEndpoint = "",
             thinkingConfigurations = """[{"disable":[{"path":"reasoning.effort","value":"none"}]}]""",
             enableThinking = false,
             optionId = "ultra"
         )
         assertTrue(mapping.directEffort)
-        assertEquals("ultra", request.getJSONObject("reasoning").getString("effort"))
-        assertEquals("auto", request.getJSONObject("reasoning").getString("summary"))
-    }
-
-    @Test
-    fun codexChoicesRespectModelAndKeepValidSelections() {
-        assertEquals("low", CodexEffort.selected("gpt-6.3-astra", "none"))
-        assertEquals("high", CodexEffort.selected("gpt-6-luna", "high"))
-        assertEquals("max", CodexEffort.selected("gpt-6-luna", "ultra"))
-        assertEquals("ultra", CodexEffort.selected("gpt-6.3-astra-fast", "ultra"))
-        assertFalse("ultra" in CodexEffort.levels("gpt-6.3-astra,gpt-6-luna"))
+        assertFalse(request.has("reasoning"))
     }
 
     @Test

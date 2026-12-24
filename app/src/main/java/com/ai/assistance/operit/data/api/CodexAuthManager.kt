@@ -1,5 +1,6 @@
 package com.ai.assistance.operit.data.api
 
+import com.ai.assistance.operit.api.chat.llmprovider.CodexCatalog
 import android.content.Context
 import com.ai.assistance.operit.data.preferences.CodexAuthPreferences
 import com.ai.assistance.operit.data.preferences.CodexAuthState
@@ -14,7 +15,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okhttp3.OkHttpClient
 
-class CodexAuthManager private constructor(context: Context) {
+class CodexAuthManager private constructor(private val context: Context) {
     private val preferences = CodexAuthPreferences.getInstance(context)
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
@@ -28,6 +29,8 @@ class CodexAuthManager private constructor(context: Context) {
 
     val authState: StateFlow<CodexAuthState?> = preferences.authState
     val usageSnapshotFlow: Flow<CodexStoredUsageSnapshot?> = usagePreferences.snapshotFlow
+
+    init { CodexCatalog.bind(context, currentAccountId()) }
 
     suspend fun saveLoginTokens(tokens: CodexOAuthTokenResponse): CodexAuthState {
         val completeTokens = tokens.requireComplete()
@@ -51,6 +54,7 @@ class CodexAuthManager private constructor(context: Context) {
             email = idClaims?.email ?: accessClaims.email,
         )
         preferences.save(state)
+        CodexCatalog.bind(context, state.accountId)
         return state
     }
 
@@ -92,6 +96,7 @@ class CodexAuthManager private constructor(context: Context) {
             email = idClaims?.email ?: accessClaims.email ?: current.email,
         )
         preferences.save(updated)
+        if (current.accountId != updated.accountId) CodexCatalog.bind(context, updated.accountId)
         return updated
     }
 
@@ -105,6 +110,7 @@ class CodexAuthManager private constructor(context: Context) {
             AppLogger.e(TAG, "Failed to revoke Codex OAuth token", error)
         } finally {
             preferences.clear()
+            CodexCatalog.bind(context, null)
         }
     }
 

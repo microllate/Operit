@@ -51,7 +51,7 @@ import com.ai.assistance.operit.api.chat.llmprovider.EndpointCompleter
 import com.ai.assistance.operit.api.chat.EnhancedAIService
 import com.ai.assistance.operit.ui.features.chat.components.style.input.common.CodexChoice
 import com.ai.assistance.operit.api.chat.llmprovider.CodexEffort
-import com.ai.assistance.operit.api.chat.llmprovider.CodexModelListFetcher
+import com.ai.assistance.operit.api.chat.llmprovider.CodexCatalog
 import com.ai.assistance.operit.api.chat.llmprovider.ModelListFetcher
 import com.ai.assistance.operit.data.api.CodexAuthManager
 import com.ai.assistance.operit.data.api.CodexUsageSnapshot
@@ -157,7 +157,7 @@ fun ModelApiSettingsSection(
     var apiKeyInput by remember(config.id) { mutableStateOf(config.apiKey) }
     var modelNameInput by remember(config.id) { mutableStateOf(config.modelName) }
     var codexEffort by remember(config.id, config.thinkingOptionId) {
-        mutableStateOf(CodexEffort.selected(config.modelName, config.thinkingOptionId))
+        mutableStateOf(config.thinkingOptionId.ifBlank { CodexEffort.DEFAULT })
     }
     var editCustomModel by remember(config.id) { mutableStateOf(false) }
     var selectedProviderTypeId by remember(config.id) { mutableStateOf(config.apiProviderTypeId) }
@@ -165,6 +165,21 @@ fun ModelApiSettingsSection(
     var previousProviderTypeId by remember(config.id) { mutableStateOf(config.apiProviderTypeId) }
     val selectedApiProvider = ApiProviderType.fromProviderTypeId(selectedProviderTypeId)
     val isCodexProvider = selectedApiProvider == ApiProviderType.OPENAI_CODEX
+    val catalog by CodexCatalog.models.collectAsState()
+    var refreshingCatalog by remember { mutableStateOf(false) }
+    suspend fun refreshCatalog(force: Boolean) {
+        refreshingCatalog = true
+        try {
+            CodexCatalog.load(codexAuthManager, force).onFailure {
+                showNotification(context.getString(R.string.get_models_list_failed, it.message.orEmpty()))
+            }
+        } finally {
+            refreshingCatalog = false
+        }
+    }
+    LaunchedEffect(isCodexProvider, codexAuthState?.accountId) {
+        if (isCodexProvider && codexAuthState != null) refreshCatalog(false)
+    }
     val codexUsage = persistedCodexUsage
         ?.takeIf { it.accountId == codexAuthState?.accountId }
         ?.usage
@@ -267,7 +282,7 @@ fun ModelApiSettingsSection(
             apiEndpoint = apiEndpointInput,
             apiKey = apiKeyInput,
             modelName = modelNameInput,
-            codexEffort = if (isCodexProvider) CodexEffort.selected(modelNameInput, codexEffort) else null,
+            codexEffort = if (isCodexProvider) codexEffort else null,
             providerTypeId = selectedProviderTypeId,
             provider = requireNotNull(selectedApiProvider),
             enableDirectImageProcessing = enableDirectImageProcessingInput,
@@ -413,7 +428,7 @@ fun ModelApiSettingsSection(
 
     suspend fun fetchAvailableModels(): Result<List<ModelOption>> {
         return when {
-            isCodexProvider -> CodexModelListFetcher.getModelsList()
+            isCodexProvider -> CodexCatalog.load(codexAuthManager, force = true)
             else ->
                 ModelListFetcher.getModelsList(
                     context,
@@ -458,6 +473,7 @@ fun ModelApiSettingsSection(
                             if (provider.id != selectedProviderTypeId) {
                                 selectedProviderTypeId = provider.id
                                 modelNameInput = getDefaultModelName(provider.id)
+                                codexEffort = CodexEffort.DEFAULT
                                 apiKeyInput = ""
                             }
                             showApiProviderDialog = false
@@ -623,24 +639,33 @@ fun ModelApiSettingsSection(
                  )
             }
             if (isCodexProvider) {
-                val choices = (modelNameInput.split(',').map { it.trim() } + CodexEffort.models)
-                    .filter { it.isNotBlank() }.distinct()
-                CodexChoice(
-                    label = stringResource(R.string.codex_model_picker),
-                    value = modelNameInput,
-                    options = choices,
-                    onSelect = { model ->
-                        modelNameInput = model
-                        codexEffort = CodexEffort.selected(model, codexEffort)
-                        editCustomModel = false
-                    },
-                    footer = stringResource(R.string.codex_other_models),
-                    onFooter = { editCustomModel = !editCustomModel }
-                )
+                val choices = CodexEffort.choices(catalog).map { it.id }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) {
+                        CodexChoice(
+                            label = stringResource(R.string.codex_model_picker),
+                            value = modelNameInput,
+                            options = choices,
+                            onSelect = { model ->
+                                modelNameInput = model
+                                codexEffort = CodexEffort.selected(model, codexEffort, catalog)
+                                editCustomModel = false
+                            },
+                            footer = stringResource(R.string.codex_other_models),
+                            onFooter = { editCustomModel = !editCustomModel }
+                        )
+                    }
+                    IconButton(enabled = codexAuthState != null && !refreshingCatalog,
+                        onClick = { scope.launch { refreshCatalog(true) } }) {
+                        if (refreshingCatalog) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        else Icon(Icons.Default.Refresh, stringResource(R.string.get_models_list))
+                    }
+                }
                 CodexChoice(
                     label = stringResource(R.string.thinking_quality),
-                    value = CodexEffort.selected(modelNameInput, codexEffort),
-                    options = CodexEffort.levels(modelNameInput),
+                    value = CodexEffort.selected(modelNameInput, codexEffort, catalog),
+                    options = CodexEffort.levels(modelNameInput, catalog),
+                    labels = CodexEffort.mapping(modelNameInput, catalog).options.associate { it.id to it.displayLabel },
                     onSelect = { codexEffort = it }
                 )
             }

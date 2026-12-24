@@ -304,12 +304,21 @@ internal object ThinkingConfigurationApplier {
         )
         if (mapping.control == ThinkingQualityControl.UNSUPPORTED) return mapping
 
+        if (mapping.directEffort) {
+            // Old custom request parameters must not reintroduce unsupported controls.
+            requestJson.remove("reasoning_effort")
+            requestJson.optJSONObject("reasoning")?.let { reasoning ->
+                reasoning.remove("effort")
+                reasoning.remove("summary")
+                if (reasoning.length() == 0) requestJson.remove("reasoning")
+            }
+        }
         val thinkingEnabled = enableThinking || mapping.reasoningRequired
         val modeActions = if (thinkingEnabled) mapping.enabledActions else mapping.disabledActions
         modeActions.forEach { applyAction(requestJson, it) }
 
         if (thinkingEnabled && mapping.control == ThinkingQualityControl.LEVELS) {
-            val selectedId = if (mapping.directEffort) CodexEffort.selected(modelName, optionId) else optionId
+            val selectedId = if (mapping.directEffort && mapping.optionFor(optionId) == null) CodexEffort.DEFAULT else optionId
             val selected = mapping.optionFor(selectedId)
                 ?: throw IllegalArgumentException("$providerTypeId option is not supported: $optionId")
             selected.actions.forEach { applyAction(requestJson, it) }

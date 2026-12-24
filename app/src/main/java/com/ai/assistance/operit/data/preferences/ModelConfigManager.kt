@@ -8,7 +8,6 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
-import com.ai.assistance.operit.api.chat.llmprovider.CodexEffort
 import com.ai.assistance.operit.data.collects.ModelThinkingConfigDefaults
 import com.ai.assistance.operit.data.model.CustomParameterData
 import com.ai.assistance.operit.data.model.FunctionType
@@ -572,7 +571,7 @@ class ModelConfigManager(
                     apiProviderTypeId = apiProviderTypeId,
                     thinkingConfigurations = nextThinkingRulesForProvider(it, apiProviderTypeId),
                     thinkingOptionId = if (apiProviderType == ApiProviderType.OPENAI_CODEX && codexEffort != null) {
-                        CodexEffort.selected(modelName, codexEffort)
+                        codexEffort
                     } else nextThinkingOptionIdForProvider(it, apiProviderTypeId, modelName, apiEndpoint),
                     enableDirectImageProcessing = enableDirectImageProcessing,
                     enableDirectAudioProcessing = enableDirectAudioProcessing,

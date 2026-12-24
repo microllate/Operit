@@ -10,6 +10,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import com.ai.assistance.operit.R
 
 @Composable
 internal fun CodexChoice(
@@ -17,9 +19,15 @@ internal fun CodexChoice(
     value: String,
     options: List<String>,
     onSelect: (String) -> Unit,
+    labels: Map<String, String> = emptyMap(),
     footer: String? = null,
     onFooter: () -> Unit = {}
 ) {
+    val defaultLabel = stringResource(R.string.codex_model_default)
+    fun display(id: String): String {
+        val label = labels[id] ?: id
+        return if (id == "default") label.replaceFirst("default", defaultLabel) else label
+    }
     var open by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxWidth()) {
         Surface(
@@ -33,7 +41,7 @@ internal fun CodexChoice(
             ) {
                 Text(label, style = MaterialTheme.typography.labelLarge)
                 Spacer(Modifier.width(12.dp))
-                Text(value, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                Text(display(value), Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
                 Icon(Icons.Default.KeyboardArrowDown, contentDescription = null)
             }
@@ -42,7 +50,7 @@ internal fun CodexChoice(
             modifier = Modifier.heightIn(max = 380.dp)) {
             options.forEach { option ->
                 DropdownMenuItem(
-                    text = { Text(option) },
+                    text = { Text(display(option)) },
                     trailingIcon = { if (value == option) Icon(Icons.Default.Check, null) },
                     onClick = { open = false; onSelect(option) }
                 )
