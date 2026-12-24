@@ -81,6 +81,7 @@ import com.ai.assistance.operit.ui.features.chat.components.style.input.common.I
 import com.ai.assistance.operit.ui.features.chat.components.style.input.common.CharacterCardMemoryBindingSwitchConfirmDialog
 import com.ai.assistance.operit.ui.features.chat.components.style.input.common.CharacterCardModelBindingSwitchConfirmDialog
 import com.ai.assistance.operit.ui.features.chat.components.style.input.common.ToolPromptManagerDialog
+import com.ai.assistance.operit.ui.features.chat.components.style.input.common.CodexChoice
 import com.ai.assistance.operit.ui.features.chat.components.style.input.common.ThinkingQualitySlider
 import com.ai.assistance.operit.ui.permissions.PermissionLevel
 import kotlinx.coroutines.flow.first
@@ -1209,6 +1210,7 @@ private fun ThinkingSettingsItem(
 
     val thinkingTypeText =
             when {
+                thinkingQualityMapping?.directEffort == true -> thinkingOptionId
                 enableThinkingMode -> stringResource(R.string.thinking_type_mode)
                 else -> stringResource(R.string.thinking_type_off)
             }
@@ -1283,33 +1285,41 @@ private fun ThinkingSettingsItem(
                                 .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.5f))
                                 .padding(horizontal = 12.dp)
             ) {
-                ThinkingSubSettingItem(
-                    title = stringResource(R.string.thinking_mode),
-                    icon =
-                        if (enableThinkingMode) Icons.Rounded.Psychology
-                        else Icons.Outlined.Psychology,
-                    iconTint =
-                        if (enableThinkingMode) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                    isChecked = enableThinkingMode,
-                    onToggle = onToggleThinkingMode,
-                    onInfoClick = onThinkingModeInfoClick
-                )
+                if (thinkingQualityMapping?.directEffort == true) {
+                    CodexChoice(
+                        label = stringResource(R.string.thinking_quality),
+                        value = thinkingOptionId,
+                        options = thinkingQualityMapping.options.map { it.id },
+                        onSelect = onThinkingOptionIdChange
+                    )
+                } else {
+                    ThinkingSubSettingItem(
+                        title = stringResource(R.string.thinking_mode),
+                        icon =
+                            if (enableThinkingMode) Icons.Rounded.Psychology
+                            else Icons.Outlined.Psychology,
+                        iconTint =
+                            if (enableThinkingMode) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                        isChecked = enableThinkingMode,
+                        onToggle = onToggleThinkingMode,
+                        onInfoClick = onThinkingModeInfoClick
+                    )
 
-                if (enableThinkingMode) {
-                    thinkingQualityMapping
-                        ?.takeIf { it.control == ThinkingQualityControl.LEVELS }
-                        ?.let { mapping ->
-                            ThinkingQualitySlider(
-                                label = stringResource(R.string.thinking_quality),
-                                mapping = mapping,
-                                value = thinkingOptionId,
-                                onValueChange = onThinkingOptionIdChange,
-                                onInfoClick = onThinkingQualityInfoClick,
-                            )
-                        }
+                    if (enableThinkingMode) {
+                        thinkingQualityMapping
+                            ?.takeIf { it.control == ThinkingQualityControl.LEVELS }
+                            ?.let { mapping ->
+                                ThinkingQualitySlider(
+                                    label = stringResource(R.string.thinking_quality),
+                                    mapping = mapping,
+                                    value = thinkingOptionId,
+                                    onValueChange = onThinkingOptionIdChange,
+                                    onInfoClick = onThinkingQualityInfoClick,
+                                )
+                            }
+                    }
                 }
-
                 thinkingSlotToggles.forEach { toggle ->
                     InputMenuToggleSettingItem(
                         toggle = toggle,

@@ -51,6 +51,7 @@ import com.ai.assistance.operit.api.chat.llmprovider.ModelConnectionTestType
 import com.ai.assistance.operit.ui.features.settings.components.ExpandableStatusText
 import com.ai.assistance.operit.api.chat.llmprovider.ThinkingQualityMappingRegistry
 import com.ai.assistance.operit.data.model.FunctionType
+import com.ai.assistance.operit.data.model.ApiProviderType
 import com.ai.assistance.operit.data.model.ModelConfigData
 import com.ai.assistance.operit.data.preferences.FunctionalConfigManager
 import com.ai.assistance.operit.data.preferences.ModelConfigManager
@@ -801,7 +802,7 @@ fun ModelConfigScreen(
                     )
                 }
 
-                item {
+                if (config.apiProviderType != ApiProviderType.OPENAI_CODEX) item {
                     ThinkingConfigurationsSection(
                         config = config,
                         configManager = configManager,

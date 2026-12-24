@@ -9,26 +9,6 @@ object ModelThinkingConfigDefaults {
                 """
                 [
                   {
-                    "id": "openai-responses-reasoning-effort",
-                    "providers": ["OPENAI_CODEX"],
-                    "control": "levels",
-                    "parameterLabel": "reasoning.effort",
-                    "enable": [
-                      {"path": "reasoning.summary", "value": "auto"},
-                      {"path": "include", "value": ["reasoning.encrypted_content"]}
-                    ],
-                    "disable": [
-                      {"path": "reasoning.effort", "value": "none"}
-                    ],
-                    "options": [
-                      {"id": "low", "label": "low", "path": "reasoning.effort", "value": "low"},
-                      {"id": "medium", "label": "medium", "path": "reasoning.effort", "value": "medium"},
-                      {"id": "high", "label": "high", "path": "reasoning.effort", "value": "high"},
-                      {"id": "xhigh", "label": "xhigh", "path": "reasoning.effort", "value": "xhigh"},
-                      {"id": "max", "label": "max", "path": "reasoning.effort", "value": "max"}
-                    ]
-                  },
-                  {
                     "id": "gemini-25-thinking-budget",
                     "providers": ["GOOGLE"],
                     "match": {"modelPrefix": ["gemini-2.5"]},

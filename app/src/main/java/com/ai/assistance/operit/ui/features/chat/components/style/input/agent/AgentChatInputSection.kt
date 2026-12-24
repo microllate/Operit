@@ -153,6 +153,7 @@ import com.ai.assistance.operit.ui.features.chat.components.style.input.common.I
 import com.ai.assistance.operit.ui.features.chat.components.style.input.common.InputMenuTogglePluginRegistry
 import com.ai.assistance.operit.ui.features.chat.components.style.input.common.InputMenuToggleSlots
 import com.ai.assistance.operit.ui.features.chat.components.style.input.common.PendingMessageQueuePanel
+import com.ai.assistance.operit.ui.features.chat.components.style.input.common.CodexChoice
 import com.ai.assistance.operit.ui.features.chat.components.style.input.common.ThinkingQualitySlider
 import com.ai.assistance.operit.ui.features.chat.components.style.input.common.PendingQueueMessageItem
 import com.ai.assistance.operit.ui.features.chat.components.style.input.common.ToolPromptManagerDialog
@@ -1746,6 +1747,7 @@ private fun AgentThinkingSettingsItem(
 ) {
     val thinkingTypeText =
         when {
+            thinkingQualityMapping?.directEffort == true -> thinkingOptionId
             enableThinkingMode -> stringResource(R.string.thinking_type_mode)
             else -> stringResource(R.string.thinking_type_off)
         }
@@ -1805,31 +1807,40 @@ private fun AgentThinkingSettingsItem(
                     .background(popupContainerColor)
                     .padding(horizontal = 12.dp),
         ) {
-            AgentThinkingSubSettingItem(
-                title = stringResource(R.string.thinking_mode),
-                icon = if (enableThinkingMode) Icons.Rounded.Psychology else Icons.Outlined.Psychology,
-                iconTint =
-                    if (enableThinkingMode) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                    },
-                isChecked = enableThinkingMode,
-                onToggle = onToggleThinkingMode,
-                onInfoClick = onThinkingModeInfoClick,
-            )
-            if (enableThinkingMode) {
-                thinkingQualityMapping
-                    ?.takeIf { it.control == ThinkingQualityControl.LEVELS }
-                    ?.let { mapping ->
-                        ThinkingQualitySlider(
-                            label = stringResource(R.string.thinking_quality),
-                            mapping = mapping,
-                            value = thinkingOptionId,
-                            onValueChange = onThinkingOptionIdChange,
-                            onInfoClick = onThinkingQualityInfoClick,
-                        )
-                    }
+            if (thinkingQualityMapping?.directEffort == true) {
+                CodexChoice(
+                    label = stringResource(R.string.thinking_quality),
+                    value = thinkingOptionId,
+                    options = thinkingQualityMapping.options.map { it.id },
+                    onSelect = onThinkingOptionIdChange
+                )
+            } else {
+                AgentThinkingSubSettingItem(
+                    title = stringResource(R.string.thinking_mode),
+                    icon = if (enableThinkingMode) Icons.Rounded.Psychology else Icons.Outlined.Psychology,
+                    iconTint =
+                        if (enableThinkingMode) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                        },
+                    isChecked = enableThinkingMode,
+                    onToggle = onToggleThinkingMode,
+                    onInfoClick = onThinkingModeInfoClick,
+                )
+                if (enableThinkingMode) {
+                    thinkingQualityMapping
+                        ?.takeIf { it.control == ThinkingQualityControl.LEVELS }
+                        ?.let { mapping ->
+                            ThinkingQualitySlider(
+                                label = stringResource(R.string.thinking_quality),
+                                mapping = mapping,
+                                value = thinkingOptionId,
+                                onValueChange = onThinkingOptionIdChange,
+                                onInfoClick = onThinkingQualityInfoClick,
+                            )
+                        }
+                }
             }
             thinkingSlotToggles.forEach { toggle ->
                 AgentInputMenuToggleSettingItem(

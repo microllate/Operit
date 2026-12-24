@@ -57,7 +57,7 @@ open class OpenAIResponsesProvider(
         codexSessionId: String?
     ): RequestBody {
         val requestChatHistory =
-            if (enableThinking) {
+            if (responsesProviderType == ApiProviderType.OPENAI_CODEX || enableThinking) {
                 chatHistory
             } else {
                 ChatUtils.stripOpenAiResponsesReasoningMetaTurns(chatHistory)

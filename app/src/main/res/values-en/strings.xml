@@ -3371,6 +3371,8 @@
     <string name="thinking_type_off">off</string>
     <string name="thinking_type_mode">mode</string>
     <string name="thinking_quality">Thinking intensity</string>
+    <string name="codex_model_picker">GPT model</string>
+    <string name="codex_other_models">More models and custom input</string>
     <string name="thinking_quality_desc">Only effective in thinking mode. Available values follow the real mapping of the current model and provider.</string>
     <string name="model_config">Model Configuration</string>
     <string name="model_config_desc">Select a configured model here, or click Manage Configuration below to create or modify models</string>

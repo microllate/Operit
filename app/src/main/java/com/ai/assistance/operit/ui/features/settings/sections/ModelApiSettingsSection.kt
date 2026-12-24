@@ -49,6 +49,8 @@ import com.ai.assistance.operit.R
 import com.ai.assistance.operit.api.chat.llmprovider.FirstRequestCapture
 import com.ai.assistance.operit.api.chat.llmprovider.EndpointCompleter
 import com.ai.assistance.operit.api.chat.EnhancedAIService
+import com.ai.assistance.operit.ui.features.chat.components.style.input.common.CodexChoice
+import com.ai.assistance.operit.api.chat.llmprovider.CodexEffort
 import com.ai.assistance.operit.api.chat.llmprovider.CodexModelListFetcher
 import com.ai.assistance.operit.api.chat.llmprovider.ModelListFetcher
 import com.ai.assistance.operit.data.api.CodexAuthManager
@@ -154,6 +156,10 @@ fun ModelApiSettingsSection(
     var apiEndpointInput by remember(config.id) { mutableStateOf(config.apiEndpoint) }
     var apiKeyInput by remember(config.id) { mutableStateOf(config.apiKey) }
     var modelNameInput by remember(config.id) { mutableStateOf(config.modelName) }
+    var codexEffort by remember(config.id, config.thinkingOptionId) {
+        mutableStateOf(CodexEffort.selected(config.modelName, config.thinkingOptionId))
+    }
+    var editCustomModel by remember(config.id) { mutableStateOf(false) }
     var selectedProviderTypeId by remember(config.id) { mutableStateOf(config.apiProviderTypeId) }
     var hasInitializedProviderEndpointSync by remember(config.id) { mutableStateOf(false) }
     var previousProviderTypeId by remember(config.id) { mutableStateOf(config.apiProviderTypeId) }
@@ -218,6 +224,7 @@ fun ModelApiSettingsSection(
         val apiEndpoint: String,
         val apiKey: String,
         val modelName: String,
+        val codexEffort: String?,
         val providerTypeId: String,
         val provider: ApiProviderType,
         val enableDirectImageProcessing: Boolean,
@@ -237,6 +244,7 @@ fun ModelApiSettingsSection(
                     apiKey = state.apiKey,
                     apiEndpoint = state.apiEndpoint,
                     modelName = state.modelName,
+                    codexEffort = state.codexEffort,
                     apiProviderType = state.provider,
                     apiProviderTypeId = state.providerTypeId,
                     enableDirectImageProcessing = state.enableDirectImageProcessing,
@@ -259,6 +267,7 @@ fun ModelApiSettingsSection(
             apiEndpoint = apiEndpointInput,
             apiKey = apiKeyInput,
             modelName = modelNameInput,
+            codexEffort = if (isCodexProvider) CodexEffort.selected(modelNameInput, codexEffort) else null,
             providerTypeId = selectedProviderTypeId,
             provider = requireNotNull(selectedApiProvider),
             enableDirectImageProcessing = enableDirectImageProcessingInput,
@@ -613,98 +622,122 @@ fun ModelApiSettingsSection(
                          interactionSource = apiKeyInteractionSource
                  )
             }
-            SettingsTextField(
-                    title = stringResource(R.string.model_name),
-                    subtitle = stringResource(R.string.model_name_placeholder) + stringResource(R.string.model_name_multiple_hint),
-                        value = modelNameInput,
-                        onValueChange = {
-                        if (canEditModelName) {
-                                modelNameInput = it.replace("\n", "").replace("\r", "")
-                            }
-                        },
-                    enabled = canEditModelName,
-                    trailingContent = {
-                IconButton(
-                        onClick = {
-                            AppLogger.d(
-                                    TAG,
-                                    "模型列表按钮被点击 - API端点: $apiEndpointInput, API类型: $selectedProviderTypeId"
-                            )
-                            val gettingModelsText = context.getString(R.string.getting_models_list)
-                            val unknownErrorText = context.getString(R.string.unknown_error)
-                            val getModelsFailedText = context.getString(R.string.get_models_list_failed)
-                            val defaultConfigNoModelsText = context.getString(R.string.default_config_no_models_list)
-                            val fillEndpointKeyText = context.getString(R.string.fill_endpoint_and_key)
-                            val modelsListSuccessText = context.getString(R.string.models_list_success)
-                            
-                            showNotification(gettingModelsText)
+            if (isCodexProvider) {
+                val choices = (modelNameInput.split(',').map { it.trim() } + CodexEffort.models)
+                    .filter { it.isNotBlank() }.distinct()
+                CodexChoice(
+                    label = stringResource(R.string.codex_model_picker),
+                    value = modelNameInput,
+                    options = choices,
+                    onSelect = { model ->
+                        modelNameInput = model
+                        codexEffort = CodexEffort.selected(model, codexEffort)
+                        editCustomModel = false
+                    },
+                    footer = stringResource(R.string.codex_other_models),
+                    onFooter = { editCustomModel = !editCustomModel }
+                )
+                CodexChoice(
+                    label = stringResource(R.string.thinking_quality),
+                    value = CodexEffort.selected(modelNameInput, codexEffort),
+                    options = CodexEffort.levels(modelNameInput),
+                    onSelect = { codexEffort = it }
+                )
+            }
+            if (!isCodexProvider || editCustomModel) {
+                SettingsTextField(
+                        title = stringResource(R.string.model_name),
+                        subtitle = stringResource(R.string.model_name_placeholder) + stringResource(R.string.model_name_multiple_hint),
+                            value = modelNameInput,
+                            onValueChange = {
+                            if (canEditModelName) {
+                                    modelNameInput = it.replace("\n", "").replace("\r", "")
+                                }
+                            },
+                        enabled = canEditModelName,
+                        trailingContent = {
+                    IconButton(
+                            onClick = {
+                                AppLogger.d(
+                                        TAG,
+                                        "模型列表按钮被点击 - API端点: $apiEndpointInput, API类型: $selectedProviderTypeId"
+                                )
+                                val gettingModelsText = context.getString(R.string.getting_models_list)
+                                val unknownErrorText = context.getString(R.string.unknown_error)
+                                val getModelsFailedText = context.getString(R.string.get_models_list_failed)
+                                val defaultConfigNoModelsText = context.getString(R.string.default_config_no_models_list)
+                                val fillEndpointKeyText = context.getString(R.string.fill_endpoint_and_key)
+                                val modelsListSuccessText = context.getString(R.string.models_list_success)
 
-                            scope.launch {
-                                if (canRequestModelList) {
-                                    isLoadingModels = true
-                                    modelLoadError = null
-                                    AppLogger.d(
-                                            TAG,
-                                            "开始获取模型列表: 端点=$apiEndpointInput, API类型=$selectedProviderTypeId"
-                                    )
+                                showNotification(gettingModelsText)
 
-                                    try {
-                                        val result = fetchAvailableModels()
-                                        if (result.isSuccess) {
-                                            val models = result.getOrThrow()
-                                            AppLogger.d(TAG, "模型列表获取成功，共 ${models.size} 个模型")
-                                            modelsList = models
-                                            showModelsDialog = true
-                                            showNotification(modelsListSuccessText.format(models.size))
-                                        } else {
-                                            val errorMsg =
-                                                    result.exceptionOrNull()?.message ?: unknownErrorText
-                                            AppLogger.e(TAG, "模型列表获取失败: $errorMsg")
-                                            modelLoadError = getModelsFailedText.format(errorMsg)
+                                scope.launch {
+                                    if (canRequestModelList) {
+                                        isLoadingModels = true
+                                        modelLoadError = null
+                                        AppLogger.d(
+                                                TAG,
+                                                "开始获取模型列表: 端点=$apiEndpointInput, API类型=$selectedProviderTypeId"
+                                        )
+
+                                        try {
+                                            val result = fetchAvailableModels()
+                                            if (result.isSuccess) {
+                                                val models = result.getOrThrow()
+                                                AppLogger.d(TAG, "模型列表获取成功，共 ${models.size} 个模型")
+                                                modelsList = models
+                                                showModelsDialog = true
+                                                showNotification(modelsListSuccessText.format(models.size))
+                                            } else {
+                                                val errorMsg =
+                                                        result.exceptionOrNull()?.message ?: unknownErrorText
+                                                AppLogger.e(TAG, "模型列表获取失败: $errorMsg")
+                                                modelLoadError = getModelsFailedText.format(errorMsg)
+                                                showNotification(modelLoadError ?: getModelsFailedText.format(""))
+                                            }
+                                        } catch (e: Exception) {
+                                            AppLogger.e(TAG, "获取模型列表发生异常", e)
+                                            modelLoadError = getModelsFailedText.format(e.message ?: "")
                                             showNotification(modelLoadError ?: getModelsFailedText.format(""))
+                                        } finally {
+                                            isLoadingModels = false
+                                            AppLogger.d(TAG, "模型列表获取流程完成")
                                         }
-                                    } catch (e: Exception) {
-                                        AppLogger.e(TAG, "获取模型列表发生异常", e)
-                                        modelLoadError = getModelsFailedText.format(e.message ?: "")
-                                        showNotification(modelLoadError ?: getModelsFailedText.format(""))
-                                    } finally {
-                                        isLoadingModels = false
-                                        AppLogger.d(TAG, "模型列表获取流程完成")
+                                    } else if (isUsingDefaultApiKey && providerRequiresApiKey) {
+                                        AppLogger.d(TAG, "使用默认配置，不获取模型列表")
+                                        showNotification(defaultConfigNoModelsText)
+                                    } else {
+                                        AppLogger.d(TAG, "API端点或密钥为空")
+                                        showNotification(fillEndpointKeyText)
                                     }
-                                } else if (isUsingDefaultApiKey && providerRequiresApiKey) {
-                                    AppLogger.d(TAG, "使用默认配置，不获取模型列表")
-                                    showNotification(defaultConfigNoModelsText)
-                                } else {
-                                    AppLogger.d(TAG, "API端点或密钥为空")
-                                    showNotification(fillEndpointKeyText)
+                                }
+                            },
+                            modifier = Modifier.size(48.dp),
+                            colors =
+                                    IconButtonDefaults.iconButtonColors(
+                                            contentColor = MaterialTheme.colorScheme.primary
+                                    ),
+                                    enabled = canRequestModelList
+                    ) {
+                        if (isLoadingModels) {
+                            CircularProgressIndicator(
+                                    modifier = Modifier.size(24.dp),
+                                    strokeWidth = 2.dp
+                            )
+                        } else {
+                            Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.FormatListBulleted,
+                                    contentDescription = stringResource(R.string.get_models_list),
+                                    tint =
+                                                    if (!canRequestModelList)
+                                                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                                    else MaterialTheme.colorScheme.primary
+                                    )
                                 }
                             }
-                        },
-                        modifier = Modifier.size(48.dp),
-                        colors =
-                                IconButtonDefaults.iconButtonColors(
-                                        contentColor = MaterialTheme.colorScheme.primary
-                                ),
-                                enabled = canRequestModelList
-                ) {
-                    if (isLoadingModels) {
-                        CircularProgressIndicator(
-                                modifier = Modifier.size(24.dp),
-                                strokeWidth = 2.dp
-                        )
-                    } else {
-                        Icon(
-                                imageVector = Icons.AutoMirrored.Filled.FormatListBulleted,
-                                contentDescription = stringResource(R.string.get_models_list),
-                                tint =
-                                                if (!canRequestModelList)
-                                                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                                                else MaterialTheme.colorScheme.primary
-                                )
-                            }
                         }
-                    }
-            )
+                )
+            }
 
              if (isCodexProvider) {
                  SettingsSwitchRow(

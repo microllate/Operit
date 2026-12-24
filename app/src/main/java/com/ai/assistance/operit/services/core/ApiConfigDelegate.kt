@@ -4,6 +4,7 @@ import android.content.Context
 import com.ai.assistance.operit.util.AppLogger
 import com.ai.assistance.operit.api.chat.EnhancedAIService
 import com.ai.assistance.operit.data.model.ActivePrompt
+import com.ai.assistance.operit.api.chat.llmprovider.CodexEffort
 import com.ai.assistance.operit.data.model.ApiProviderType
 import com.ai.assistance.operit.data.model.CharacterCardChatModelBindingMode
 import com.ai.assistance.operit.data.model.FunctionType
@@ -225,7 +226,11 @@ class ApiConfigDelegate(
 
     val thinkingOptionId: StateFlow<String> =
             effectiveChatConfig
-                .map { config -> config.thinkingOptionId }
+                .map { config ->
+                    if (config.apiProviderType == ApiProviderType.OPENAI_CODEX) {
+                        CodexEffort.selected(config.modelName, config.thinkingOptionId)
+                    } else config.thinkingOptionId
+                }
                 .stateIn(
                     configScope,
                     kotlinx.coroutines.flow.SharingStarted.Eagerly,
@@ -426,8 +431,14 @@ class ApiConfigDelegate(
 
         // Collect thinking mode setting
         configScope.launch {
-            effectiveChatConfigId
-                .flatMapLatest { configId -> apiPreferences.thinkingModeFlowForConfig(configId) }
+            effectiveChatConfig
+                .flatMapLatest { config ->
+                    if (config.apiProviderType == ApiProviderType.OPENAI_CODEX) {
+                        kotlinx.coroutines.flow.flowOf(true)
+                    } else {
+                        apiPreferences.thinkingModeFlowForConfig(config.id)
+                    }
+                }
                 .collect { enabled ->
                 _enableThinkingMode.value = enabled
             }
@@ -584,6 +595,7 @@ class ApiConfigDelegate(
 
     /** 切换思考模式 */
     fun toggleThinkingMode() {
+        if (effectiveChatConfig.value.apiProviderType == ApiProviderType.OPENAI_CODEX) return
         configScope.launch {
             val newValue = !_enableThinkingMode.value
             apiPreferences.saveThinkingModeForConfig(effectiveChatConfigId.value, newValue)
