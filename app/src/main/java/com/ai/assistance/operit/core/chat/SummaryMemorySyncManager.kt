@@ -3,6 +3,7 @@ package com.ai.assistance.operit.core.chat
 import android.content.Context
 import com.ai.assistance.operit.data.model.Memory
 import com.ai.assistance.operit.data.repository.MemoryRepository
+import com.ai.assistance.operit.util.ChatUtils
 import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -48,6 +49,12 @@ internal class SummaryMemorySyncManager(private val context: Context, private va
 
         fun issueTag(key: String): String? =
             key.trim().takeIf(issueKeyPattern::matches)?.let { "问题:$it" }
+
+        // Hidden CHAT turns carry replay metadata outside the JSON. Keep the original turn intact.
+        internal fun summaryBody(response: String): String {
+            val body = ChatUtils.stripOpenAiResponsesProtocolMeta(response)
+            return ChatUtils.removeThinkingContent(ChatUtils.stripGeminiThoughtSignatureMeta(body))
+        }
 
         // Only edit one trailing delimiter after the final string. Never rewrite quoted content.
         internal fun normalizeIssueTail(json: String): String {

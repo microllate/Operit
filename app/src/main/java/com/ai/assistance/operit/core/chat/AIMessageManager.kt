@@ -1100,7 +1100,7 @@ object AIMessageManager {
                 else appendLine("$field: leave empty")
             }
         }
-        val response = ChatUtils.removeThinkingContent(sendHiddenSummary(instruction).trim())
+        val response = SummaryMemorySyncManager.summaryBody(sendHiddenSummary(instruction))
         val issues = try {
             SummaryMemorySyncManager.parseIssues(response)
         } catch (error: org.json.JSONException) {
