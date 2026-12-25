@@ -7,40 +7,22 @@ import java.io.File
 import java.io.FileInputStream
 import java.security.KeyStore
 import java.security.Provider
-import java.security.Security
 
 /** 密钥库辅助类 统一处理密钥库加载、验证和Provider管理 */
 class KeyStoreHelper {
     companion object {
         private const val TAG = "KeyStoreHelper"
 
-        // 保存注册的BouncyCastle提供者引用
-        private var bcProvider: Provider? = null
+        // Android TLS needs its own BC provider for BKS trust stores. Scope the
+        // bundled provider to signing operations, including calls from ToolPkg.
+        private val bcProvider: Provider by lazy { BouncyCastleProvider() }
 
-        /**
-         * 注册BouncyCastle提供者
-         * @return 是否成功注册
-         */
         @JvmStatic
-        fun registerBouncyCastleProvider(): Boolean {
-            try {
-                // 先移除再添加，避免重复添加导致的问题
-                Security.removeProvider("BC")
-
-                // 创建新的BouncyCastle提供者实例
-                val provider = BouncyCastleProvider()
-
-                // 添加到安全提供者列表首位确保优先级
-                val position = Security.insertProviderAt(provider, 1)
-
-                // 保存引用
-                bcProvider = provider
-
-                return position > 0
-            } catch (e: Exception) {
-                AppLogger.e(TAG, "注册BouncyCastle提供程序失败: ${e.message}", e)
-                return false
-            }
+        fun registerBouncyCastleProvider(): Boolean = try {
+            bcProvider.getService("KeyStore", "PKCS12") != null
+        } catch (e: Exception) {
+            AppLogger.e(TAG, "初始化签名密钥库提供程序失败", e)
+            false
         }
 
         /**
@@ -51,15 +33,10 @@ class KeyStoreHelper {
         @JvmStatic
         fun getKeyStoreInstance(keyStoreType: String): KeyStore? {
             try {
-                // 对于PKCS12类型，确保BouncyCastle提供者已注册并在第一位
-                if (keyStoreType == "PKCS12") {
-                    registerBouncyCastleProvider()
-
-                    // 尝试直接通过类型获取，因为BC现在是第一位提供者
-                    return KeyStore.getInstance(keyStoreType)
+                return if (keyStoreType.equals("PKCS12", ignoreCase = true)) {
+                    KeyStore.getInstance(keyStoreType, bcProvider)
                 } else {
-                    // 其他类型直接获取
-                    return KeyStore.getInstance(keyStoreType)
+                    KeyStore.getInstance(keyStoreType)
                 }
             } catch (e: Exception) {
                 AppLogger.e(TAG, "获取${keyStoreType}密钥库实例失败: ${e.message}", e)
@@ -77,11 +54,6 @@ class KeyStoreHelper {
         @JvmStatic
         fun validateKeystore(file: File, type: String, password: String): Boolean {
             try {
-                // 对于PKCS12类型，确保提供者已正确注册
-                if (type == "PKCS12") {
-                    registerBouncyCastleProvider()
-                }
-
                 // 获取密钥库实例
                 val keyStore = getKeyStoreInstance(type) ?: return false
 
@@ -157,9 +129,6 @@ class KeyStoreHelper {
          */
         @JvmStatic
         fun getOrCreateKeystore(context: Context): File {
-            // 确保BouncyCastle提供者已注册
-            registerBouncyCastleProvider()
-
             // 先尝试PKCS12格式
             val pkcs12KeyStoreFile = File(context.filesDir, "pkcs12.keystore")
             if (pkcs12KeyStoreFile.exists() && pkcs12KeyStoreFile.length() > 1000) {

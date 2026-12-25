@@ -164,3 +164,7 @@
 -keep class com.ai.assistance.operit.ui.common.displays.JLatexMathCompatMacros { *; }
 -keep class org.scilab.forge.jlatexmath.PredefinedCommands { *; }
 -keep class org.scilab.forge.jlatexmath.PredefMacros { *; }
+
+# BC resolves its service mappings and implementation classes by name for PKCS12/BKS.
+-keep class org.bouncycastle.jce.provider.** { *; }
+-keep class org.bouncycastle.jcajce.provider.** { *; }

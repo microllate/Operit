@@ -29,6 +29,7 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.InputStreamReader
+import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import kotlin.concurrent.thread
@@ -317,44 +318,42 @@ class RootShellExecutor(private val context: Context) : ShellExecutor {
 
     private fun runSuProcess(command: String): ShellExecutor.CommandResult {
         val process = Runtime.getRuntime().exec(buildSuExecCommand(command))
-        val stdout = StringBuilder()
-        val stderr = StringBuilder()
-        val outThread = thread(name = "root-stdout", isDaemon = true) {
-            process.inputStream.bufferedReader().use { reader ->
-                val buffer = CharArray(4096)
-                while (true) {
-                    val count = reader.read(buffer)
-                    if (count < 0) break
-                    stdout.append(buffer, 0, count)
-                }
+        // A closed pipe can interrupt both reads. FutureTask delivers those errors to the
+        // command caller instead of the process-wide Android uncaught exception handler.
+        fun drain(name: String, stream: InputStream): FutureTask<String> {
+            val task = FutureTask<String> {
+                stream.bufferedReader().use { it.readText().trimEnd() }
             }
+            thread(name = name, isDaemon = true) { task.run() }
+            return task
         }
-        val errThread = thread(name = "root-stderr", isDaemon = true) {
-            process.errorStream.bufferedReader().use { reader ->
-                val buffer = CharArray(4096)
-                while (true) {
-                    val count = reader.read(buffer)
-                    if (count < 0) break
-                    stderr.append(buffer, 0, count)
-                }
-            }
-        }
+
         try {
+            val stdout = drain("root-stdout", process.inputStream)
+            val stderr = drain("root-stderr", process.errorStream)
             if (!process.waitFor(120, TimeUnit.SECONDS)) {
                 process.destroyForcibly()
                 process.waitFor(2, TimeUnit.SECONDS)
                 return ShellExecutor.CommandResult(false, "", "Root command timed out after 120 seconds", -1)
             }
-            outThread.join(2000)
-            errThread.join(2000)
+            val exitCode = process.exitValue()
             return ShellExecutor.CommandResult(
-                process.exitValue() == 0,
-                stdout.toString().trimEnd(),
-                stderr.toString().trimEnd(),
-                process.exitValue()
+                exitCode == 0,
+                stdout.get(2, TimeUnit.SECONDS),
+                stderr.get(2, TimeUnit.SECONDS),
+                exitCode
             )
+        } catch (e: TimeoutException) {
+            return ShellExecutor.CommandResult(false, "", "Root output did not close in time", -1)
+        } catch (e: java.util.concurrent.ExecutionException) {
+            val cause = e.cause ?: e
+            AppLogger.w(TAG, "Failed to read Root command output", cause)
+            return ShellExecutor.CommandResult(false, "", "Root output read failed: ${cause.message}", -1)
         } finally {
             if (process.isAlive) process.destroyForcibly()
+            runCatching { process.inputStream.close() }
+            runCatching { process.errorStream.close() }
+            runCatching { process.outputStream.close() }
         }
     }
 

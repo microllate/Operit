@@ -10,7 +10,7 @@ fork: https://github.com/microllate/Operit
 从全新检出目录构建前，初始化 terminal 子模块，从仓库根目录执行以下命令一次。CI 已包含该步骤。
 
 ```sh
-git -C terminal apply ../ci/script/hidden-terminal-startup.patch ../ci/script/terminal-archive.patch
+git -C terminal apply ../ci/script/hidden-terminal-startup.patch ../ci/script/terminal-archive.patch ../ci/script/terminal-provider.patch
 ```
 
 Release 开启 R8 和资源裁剪，保留类名、应用反射入口、动态图标和原生接口。按基线 ZIP 条目估算，移除 Ubuntu、desktop.apk 及重复 AAPT2 后约 124.4 MiB，最终大小看 Android Build 的任务摘要。人工验证覆盖安装后已有终端与隐藏命令、首次离线初始化、登录和聊天续传、工作区总结、插件、语音、OCR、附件及 Flutter 模板。
@@ -22,3 +22,7 @@ execute_shell 仍检查命令非空，移除对整段文本中 format 和 rm -rf
 启用 AGP 8.13 的代码与资源联合裁剪，允许方法内联和删除不可达代码。保留名称以支持脚本调用。按入口保护页面构造器、Gson 数据、数据库、Tasker、JNI、QuickJS、公式宏和现有插件。额度插件还通过返回值反射调用 CodexUsageWindow 及 kotlin.Result。新增插件若通过字符串调用之前未使用的接口，须同步核对保留规则。
 
 Android Build 摘要按 APK 内压缩字节列出 DEX、原生库、assets 和资源。检查报告中的 usage.txt 与 configuration.txt，确认删除项和依赖自带的保留规则。发布前需在 Release 上验证额度、记忆检索、页面跳转、终端、数学公式和插件调用。
+
+## #523 安装后的修正
+
+终端初始化保留 Android 的 BC 提供者，应用签名显式指定私有 PKCS12 提供者。R8 保留按名称加载的提供者实现。复查启动终端后模型目录、额度、聊天 HTTPS、SSH 及 APK 签名。Root exec 的两个输出线程使用 FutureTask 将管道中断交还命令调用方，需复查超时、正常输出和下一次命令。
