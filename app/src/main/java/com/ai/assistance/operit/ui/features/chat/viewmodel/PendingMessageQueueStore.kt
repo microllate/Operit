@@ -10,7 +10,6 @@ internal data class PendingMessageQueueState(
     val messages: List<PendingQueueMessageItem> = emptyList(),
     val isExpanded: Boolean = true,
     val wasBlocked: Boolean = false,
-    val suppressNextAutoDequeue: Boolean = false,
 )
 
 internal class PendingMessageQueueStore {
@@ -30,6 +29,12 @@ internal class PendingMessageQueueStore {
                 )
             }
         }
+    }
+
+    fun prioritize(chatId: String, messageId: Long) = synchronized(lock) {
+        val messages = _states.value[chatId]?.messages ?: return@synchronized
+        val item = messages.firstOrNull { it.id == messageId } ?: return@synchronized
+        updateState(chatId) { it.copy(messages = listOf(item) + messages.filterNot { it.id == messageId }) }
     }
 
     fun remove(chatId: String, messageId: Long): PendingQueueMessageItem? = synchronized(lock) {
@@ -62,9 +67,18 @@ internal class PendingMessageQueueStore {
         }
     }
 
-    fun suppressNextAutoDequeue(chatId: String) {
-        synchronized(lock) {
-            updateState(chatId) { state -> state.copy(suppressNextAutoDequeue = true) }
+    // Claim one entry at a time so edits, deletes and ordinary sends cannot duplicate it.
+    suspend fun deliverBatch(chatId: String, deliver: suspend (PendingQueueMessageItem) -> Boolean) {
+        val snapshot = states.value[chatId]?.messages.orEmpty()
+        for (item in snapshot) {
+            val pending = remove(chatId, item.id) ?: continue
+            var delivered = false
+            try {
+                delivered = deliver(pending)
+                if (!delivered) break
+            } finally {
+                if (!delivered) restore(chatId, pending)
+            }
         }
     }
 
@@ -74,15 +88,8 @@ internal class PendingMessageQueueStore {
             val shouldAutoDequeue =
                 state.wasBlocked &&
                     !isQueueBlocked &&
-                    !state.suppressNextAutoDequeue &&
                     state.messages.isNotEmpty()
-            updateState(chatId) {
-                it.copy(
-                    wasBlocked = isQueueBlocked,
-                    suppressNextAutoDequeue =
-                        if (isQueueBlocked) it.suppressNextAutoDequeue else false,
-                )
-            }
+            updateState(chatId) { it.copy(wasBlocked = isQueueBlocked) }
             shouldAutoDequeue
         }
 

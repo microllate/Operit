@@ -93,6 +93,10 @@ import com.ai.assistance.operit.services.ChatServiceUiBridge
 import com.ai.assistance.operit.services.EmptyChatServiceUiBridge
 import com.ai.assistance.operit.ui.features.chat.util.MessageImageGenerator
 import com.ai.assistance.operit.ui.features.chat.components.CharacterSelectorTarget
+import com.ai.assistance.operit.ui.features.chat.components.style.input.common.ChatInputEvents
+import com.ai.assistance.operit.ui.features.chat.components.style.input.common.ChatInputHookContext
+import com.ai.assistance.operit.ui.features.chat.components.style.input.common.ChatInputHookRegistry
+import com.ai.assistance.operit.ui.features.chat.components.style.input.common.ChatInputSubmitActions
 import com.ai.assistance.operit.ui.features.chat.components.style.input.common.PendingQueueMessageItem
 enum class ChatHistoryDisplayMode {
     BY_CHARACTER_CARD,
@@ -1496,6 +1500,57 @@ class ChatViewModel(private val context: Context) : ViewModel() {
         pendingMessageQueueStore.enqueue(chatId, text, isQueueBlocked)
     }
 
+    fun prioritizePendingMessage(chatId: String, id: Long) {
+        pendingMessageQueueStore.prioritize(chatId, id)
+    }
+
+    fun attachPendingMessages(chatId: String, inputStyle: String): Boolean {
+        val service = EnhancedAIService.getChatInstance(context, chatId)
+        return service.attachPendingUpdates(chatId) { emit ->
+            pendingMessageQueueStore.deliverBatch(chatId) { pending ->
+                submitPendingMessage(chatId, pending, inputStyle, true) { text ->
+                    emit(text)
+                    true
+                }
+            }
+        }
+    }
+
+    internal suspend fun submitPendingMessage(
+        chatId: String,
+        item: PendingQueueMessageItem,
+        inputStyle: String,
+        processing: Boolean,
+        send: suspend (String) -> Boolean,
+    ): Boolean {
+        val hook = ChatInputHookContext(
+            context = context.applicationContext, eventName = ChatInputEvents.SUBMIT_REQUESTED,
+            chatId = chatId, text = item.text, selectionStart = item.text.length,
+            selectionEnd = item.text.length, isProcessing = processing, inputStyle = inputStyle,
+            source = "queue", submitSource = "queue"
+        )
+        val decision = withContext(Dispatchers.Main.immediate) {
+            ChatInputHookRegistry.dispatchSubmitRequested(hook).also { result ->
+                val notice = when (result.action) {
+                    ChatInputSubmitActions.BLOCK, ChatInputSubmitActions.CONSUME -> result.message
+                    else -> result.noticeMessage
+                }
+                if (!notice.isNullOrBlank()) showToast(notice)
+            }
+        }
+        when (decision.action) {
+            ChatInputSubmitActions.BLOCK -> return false
+            ChatInputSubmitActions.CONSUME -> return true
+        }
+        val text = decision.text ?: item.text
+        if (!send(text)) return false
+        ChatInputHookRegistry.dispatchNotification(hook.copy(
+            eventName = ChatInputEvents.SUBMITTED, text = text,
+            selectionStart = text.length, selectionEnd = text.length
+        ))
+        return true
+    }
+
     fun removePendingQueueMessage(chatId: String, messageId: Long): PendingQueueMessageItem? =
         pendingMessageQueueStore.remove(chatId, messageId)
 
@@ -1509,10 +1564,6 @@ class ChatViewModel(private val context: Context) : ViewModel() {
 
     fun consumePendingQueueAutoDequeueSignal(chatId: String, isQueueBlocked: Boolean): Boolean =
         pendingMessageQueueStore.consumeAutoDequeueSignal(chatId, isQueueBlocked)
-
-    fun suppressNextPendingQueueAutoDequeue(chatId: String) {
-        pendingMessageQueueStore.suppressNextAutoDequeue(chatId)
-    }
 
     suspend fun removeLastVisibleUserMessageFromCurrentChat(text: String): Boolean {
         val chatId = currentChatId.value ?: return false

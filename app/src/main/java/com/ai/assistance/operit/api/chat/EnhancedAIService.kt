@@ -1,5 +1,6 @@
 package com.ai.assistance.operit.api.chat
 
+import kotlinx.coroutines.ensureActive
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -429,8 +430,14 @@ class EnhancedAIService private constructor(private val context: Context) {
             get() = lease.modelParameters
     }
 
+    internal fun interface PendingUpdates {
+        suspend fun deliver(emit: suspend (String) -> Unit)
+    }
+
     private data class MessageExecutionContext(
         val executionId: Int,
+        val updateChatId: String?,
+        val pendingUpdates: AtomicReference<PendingUpdates?> = AtomicReference(null),
         val codexRequestSession: CodexRequestSession,
         val streamBuffer: StringBuilder = StringBuilder(),
         val roundManager: ConversationRoundManager = ConversationRoundManager(),
@@ -445,6 +452,18 @@ class EnhancedAIService private constructor(private val context: Context) {
     private val activeExecutionContexts = ConcurrentHashMap<Int, MessageExecutionContext>()
     private val nextExecutionContextId = AtomicInteger(0)
     private val foregroundCodexSocket = AtomicReference<CodexWebSocketTransport?>(null)
+
+    // Bind only to this execution. A completed turn must never claim the next turn's draft.
+    internal fun attachPendingUpdates(
+        chatId: String,
+        deliver: PendingUpdates
+    ): Boolean {
+        val execution = activeExecutionContexts.values.singleOrNull {
+            it.updateChatId == chatId && isExecutionContextActive(it)
+        } ?: return false
+        execution.pendingUpdates.set(deliver)
+        return true
+    }
 
     private fun registerExecutionContext(context: MessageExecutionContext) {
         activeExecutionContexts[context.executionId] = context
@@ -1078,6 +1097,9 @@ class EnhancedAIService private constructor(private val context: Context) {
             val execContext =
                 MessageExecutionContext(
                     executionId = nextExecutionContextId.incrementAndGet(),
+                    updateChatId = conversationId?.takeIf {
+                        !enableGroupOrchestrationHint && promptFunctionType == PromptFunctionType.CHAT
+                    },
                     codexRequestSession = CodexRequestSession(
                         chatId = conversationId,
                         webSocket = conversationId?.takeIf { it.isNotBlank() }?.let {
@@ -2352,7 +2374,6 @@ class EnhancedAIService private constructor(private val context: Context) {
             )
         )
 
-        // After request preparation this execution only appends assistant turns and tool results.
         val newTurns = context.conversationHistory.subList(context.normalizedThrough, context.conversationHistory.size)
         val normalized = conversationService.normalizeConversationHistoryForModel(newTurns)
         normalized.forEachIndexed { index, turn -> newTurns[index] = turn }
@@ -2398,6 +2419,21 @@ class EnhancedAIService private constructor(private val context: Context) {
             modelConfig = modelSnapshot.config
         )
  
+        // Keep every parallel tool result adjacent to its call before adding user input.
+        // The same status block is persisted in the stream and replayed as a USER turn.
+        if (results.isNotEmpty() && isExecutionContextActive(context)) {
+            context.pendingUpdates.getAndSet(null)?.deliver { text ->
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                if (!isExecutionContextActive(context)) throw kotlinx.coroutines.CancellationException()
+                val update = ConversationMarkupManager.userUpdate(text)
+                collector.emit("\n" + update + "\n")
+                currentChatHistory.add(PromptTurn(kind = PromptTurnKind.USER, content = update))
+                context.normalizedThrough = currentChatHistory.size
+                AppLogger.d(TAG, "Applied user update after tool batch, execution=" + context.executionId)
+            }
+        }
+
+        if (!isExecutionContextActive(context)) return
         val currentTokens = estimatePreparedRequestWindow(
             serviceForFunction = serviceForFunction,
             preparedHistory = currentChatHistory,
