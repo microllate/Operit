@@ -57,6 +57,18 @@ class CodexReplayTest {
     }
 
     @Test
+    fun dedicatedToolsPrecedeShellTerminalAndPackages() {
+        val names = listOf("list_files", "read_file_part", "grep_code", "apply_file",
+            "execute_shell", "execute_hidden_terminal_command", "wait_hidden_terminal", "use_package")
+        val tools = JSONArray()
+        names.reversed().forEach { tools.put(JSONObject().put("type", "function").put("name", it)) }
+        val request = JSONObject().put("tools", tools)
+        CodexReplayTools.normalize(request)
+        val ordered = request.getJSONArray("tools")
+        assertTrue(names == names.indices.map { ordered.getJSONObject(it).getString("name") })
+    }
+
+    @Test
     fun toolPrefixAndTypedHistoryAreStableAfterReopening() {
         val read = JSONObject("""{"type":"function","name":"read","parameters":{"properties":{"line":{"type":"integer"},"flag":{"type":"boolean"},"path":{"type":"string"}}}}""")
         val list = JSONObject("""{"type":"function","name":"list"}""")

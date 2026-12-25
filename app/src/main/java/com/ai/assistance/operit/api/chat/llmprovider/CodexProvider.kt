@@ -242,10 +242,23 @@ internal object CodexModelVariant {
 // A new socket sends the whole history. Keep the tool prefix deterministic and restore
 // scalar types lost when native tool arguments were saved as XML text.
 internal object CodexReplayTools {
+    private fun priority(name: String): Int = when (name) {
+        "list_files", "file_exists", "read_file_part", "read_file" -> 0
+        "find_files", "grep_code", "grep_context" -> 1
+        "execute_shell" -> 3
+        "execute_hidden_terminal_command", "wait_hidden_terminal" -> 4
+        "use_package", "package_proxy", "package_wait" -> 5
+        else -> 2
+    }
+
     fun normalize(request: JSONObject) {
         val tools = request.optJSONArray("tools") ?: return
         val ordered = List(tools.length()) { tools.getJSONObject(it) }
-            .sortedWith(compareBy<JSONObject>({ it.optString("type") }, { it.optString("name") }))
+            .sortedWith(compareBy<JSONObject>(
+                { it.optString("type") },
+                { priority(it.optString("name")) },
+                { it.optString("name") }
+            ))
         request.put("tools", JSONArray(ordered))
         val schemas = ordered.filter { it.optString("type") == "function" }
             .associate { it.optString("name") to it.optJSONObject("parameters")?.optJSONObject("properties") }
