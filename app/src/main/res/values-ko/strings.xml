@@ -352,8 +352,8 @@
     <string name="how_to_import">모델을 만들고 가져오는 방법은 무엇입니까?</string>
     <string name="how_to_import_tap_to_expand">모델을 만들고 가져오는 방법은 무엇입니까? (확대하려면 탭하세요)</string>
     <string name="how_to_import_tap_to_collapse">모델을 만들고 가져오는 방법은 무엇입니까? (접으려면 탭하세요)</string>
-    <string name="avatar_config_supported_formats">지원됨: DragonBones(.json + _tex.json + _tex.png), WebP(.webp), MP4(.mp4), MMD(.pmx/.pmd + 선택적 .vmd), glTF(.glb/.gltf), FBX(.fbx).</string>
-    <string name="avatar_config_import_methods">직접 파일 가져오기는 .glb/.gltf/.mp4/.fbx를 지원합니다. 외부 텍스처/리소스가 포함된 DragonBones, WebP, MP4, MMD, 다중 파일 glTF 또는 FBX 패키지의 경우 .zip을 사용하세요.</string>
+    <string name="avatar_config_supported_formats">지원됨: WebP (.webp) / MP4 (.mp4)</string>
+    <string name="avatar_config_import_methods">MP4 파일을 직접 가져오거나 WebP 또는 MP4 파일이 포함된 ZIP을 가져오세요.</string>
     <string name="avatar_mood_trigger_mapping_title">Mood 트리거 매핑</string>
     <string name="avatar_mood_trigger_mapping_desc">데스크톱 펫과 음성 아바타가 반환한 &lt;mood&gt; 값은 먼저 여기의 trigger와 매칭됩니다. 애니메이션이 바인딩된 사용자 지정 타입만 프롬프트에 추가됩니다.</string>
     <string name="avatar_no_model_actions">이 아바타에 대한 모델 작업을 찾을 수 없습니다.</string>
@@ -416,7 +416,7 @@
     <string name="avatar_import_methods_desc">- 직접 파일 선택기: .glb / .gltf / .mp4 / .fbx\n- ZIP 가져오기: DragonBones, WebP, MP4, MMD, 다중 파일 glTF 또는 외부 텍스처/리소스가 포함된 FBX 패키지</string>
     <string name="import_structure_guide_tap_to_expand">구조 가져오기 가이드(확장하려면 탭하세요)</string>
     <string name="import_structure_guide_tap_to_collapse">구조 가져오기 가이드(접으려면 탭하세요)</string>
-    <string name="import_structure_guide_content">이 내용은 앱 내부 저장소가 아니라 가져오기 패키지의 구조입니다(ZIP 안의 파일 또는 선택한 파일 기준).\n\nDragonBones(.zip)\n  my_dragonbones.zip\n    any_folder_name/\n      hero_ske.json\n      hero_tex.json\n      hero_tex.png\n  요구 사항: ske/tex json/png 파일은 같은 파일명 접두사를 사용해야 합니다.\n\nWebP(.zip)\n  my_webp.zip\n    any_folder_name/\n      idle.webp\n      talking.webp\n      happy.webp\n  요구 사항: .webp 파일을 하나 이상 포함해야 합니다.\n\nMP4\n  방식 A(직접 파일):\n    avatar.mp4\n  방식 B(.zip):\n    my_mp4.zip\n      any_folder_name/\n        idle.mp4\n        talking.mp4\n        happy.mp4\n  요구 사항: .mp4 파일을 하나 이상 포함해야 합니다.\n\nMMD(.zip)\n  my_mmd.zip\n    any_folder_name/\n      character.pmx(또는 .pmd)\n      motions/idle.vmd(선택 사항)\n      textures/...\n  요구 사항: PMX/PMD가 참조하는 상대 경로를 변경하지 않아야 합니다.\n\nglTF\n  방식 A(직접 파일):\n    avatar.glb\n  방식 B(여러 파일로 된 glTF는 .zip 사용):\n    my_gltf.zip\n      any_folder_name/\n        avatar.gltf\n        avatar.bin\n        textures/...\n  요구 사항: .gltf가 참조하는 상대 경로를 변경하지 않아야 합니다.\n\nFBX\n  방식 A(직접 파일, 자체 포함 리소스만):\n    avatar.fbx\n  방식 B(외부 텍스처/리소스는 .zip 사용):\n    my_fbx.zip\n      any_folder_name/\n        avatar.fbx\n        textures/...\n  요구 사항: .fbx 직접 업로드는 내장 리소스만 지원합니다. 모델이 외부 텍스처나 다른 리소스를 참조하는 경우 상대 경로를 유지한 채 모두 ZIP으로 묶어 주세요.</string>
+    <string name="import_structure_guide_content">MP4: avatar.mp4\n\nWebP ZIP: my_webp.zip\n    idle.webp\n    talking.webp\n\nMP4 ZIP: my_mp4.zip\n    idle.mp4\n    talking.mp4</string>
     <string name="enter">들어가기</string>
     <string name="about_avatar_formats">이 앱은 DragonBones를 포함한 다양한 아바타 형식을 지원합니다. 모델 생성 및 가져오기에 대한 지침은 다음과 같습니다.</string>
     <string name="dragon_bones_config">DragonBones 구성</string>

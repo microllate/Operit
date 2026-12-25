@@ -19,12 +19,6 @@ dependencyResolutionManagement {
 
 rootProject.name = "Operit"
 include(":app")
-include(":dragonbones")
-project(":dragonbones").projectDir = file("avator/dragonbones")
 include(":terminal")
-include(":mmd")
-project(":mmd").projectDir = file("avator/mmd")
-include(":fbx")
-project(":fbx").projectDir = file("avator/fbx")
 include(":showerclient")
 include(":quickjs")

@@ -383,8 +383,8 @@
     <string name="how_to_import">如何制作和导入模型?</string>
     <string name="how_to_import_tap_to_expand">如何制作和导入模型?（点击展开）</string>
     <string name="how_to_import_tap_to_collapse">如何制作和导入模型?（点击收起）</string>
-    <string name="avatar_config_supported_formats">支持：DragonBones（.json + _tex.json + _tex.png）、WebP（.webp）、MP4（.mp4）、MMD（.pmx/.pmd + 可选 .vmd）、glTF（.glb/.gltf）、FBX（.fbx）。</string>
-    <string name="avatar_config_import_methods">直接文件导入支持 .glb/.gltf/.mp4/.fbx；DragonBones、WebP、MP4、MMD、多文件 glTF，或带外置贴图/资源的 FBX 请导入 .zip。</string>
+    <string name="avatar_config_supported_formats">支持：WebP (.webp) / MP4 (.mp4)</string>
+    <string name="avatar_config_import_methods">直接导入 MP4，或将 WebP、MP4 文件打包为 ZIP 导入。</string>
     <string name="avatar_mood_trigger_mapping_title">Mood 触发映射</string>
     <string name="avatar_mood_trigger_mapping_desc">桌宠和语音头像返回的 &lt;mood&gt; 会优先匹配这里的 trigger。只有绑定了动画的自定义类型才会拼接进提示词。</string>
     <string name="avatar_no_model_actions">当前虚拟形象没有可用动作</string>
@@ -447,7 +447,7 @@
     <string name="avatar_import_methods_desc">- 直接选文件：.glb / .gltf / .mp4 / .fbx\n- ZIP 导入：DragonBones、WebP、MP4、MMD、多文件 glTF，或带外置贴图/资源的 FBX 包</string>
     <string name="import_structure_guide_tap_to_expand">导入结构指南（点击展开）</string>
     <string name="import_structure_guide_tap_to_collapse">导入结构指南（点击收起）</string>
-    <string name="import_structure_guide_content">这是“导入包”的目录结构（ZIP 或选中文件内部），不是应用内部存储。\n\nDragonBones（.zip）\n  my_dragonbones.zip\n    any_folder_name/\n      hero_ske.json\n      hero_tex.json\n      hero_tex.png\n  要求：ske/tex json/png 文件名前缀一致。\n\nWebP（.zip）\n  my_webp.zip\n    any_folder_name/\n      idle.webp\n      talking.webp\n      happy.webp\n  要求：至少包含一个 .webp 文件。\n\nMP4\n  方式 A（直接文件）:\n    avatar.mp4\n  方式 B（.zip）:\n    my_mp4.zip\n      any_folder_name/\n        idle.mp4\n        talking.mp4\n        happy.mp4\n  要求：至少包含一个 .mp4 文件。\n\nMMD（.zip）\n  my_mmd.zip\n    any_folder_name/\n      character.pmx（或 .pmd）\n      motions/idle.vmd（可选）\n      textures/...\n  要求：保持 PMX/PMD 引用的相对路径不变。\n\nglTF\n  方式 A（直接文件）:\n    avatar.glb\n  方式 B（多文件 glTF 使用 .zip）:\n    my_gltf.zip\n      any_folder_name/\n        avatar.gltf\n        avatar.bin\n        textures/...\n  要求：保持 .gltf 引用的相对路径不变。\n\nFBX\n  方式 A（直接文件，仅限自包含资源）:\n    avatar.fbx\n  方式 B（外置贴图/资源请使用 .zip）:\n    my_fbx.zip\n      any_folder_name/\n        avatar.fbx\n        textures/...\n  要求：直接上传 .fbx 仅支持内嵌资源；若模型引用外置贴图或其他资源，请保持相对路径并放进 ZIP。</string>
+    <string name="import_structure_guide_content">MP4: avatar.mp4\n\nWebP ZIP: my_webp.zip\n    idle.webp\n    talking.webp\n\nMP4 ZIP: my_mp4.zip\n    idle.mp4\n    talking.mp4</string>
     <string name="enter">进入</string>
     <string name="about_avatar_formats">本应用支持多种虚拟形象格式，包括DragonBones。以下是制作和导入模型的说明。</string>
     <string name="dragon_bones_config">DragonBones配置</string>

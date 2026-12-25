@@ -379,6 +379,10 @@ val syncMainAssets by tasks.registering(Sync::class) {
 
     from("src/main/assets") {
         exclude("models/**")
+        // 精简预装表情，保留各分类的小图，不限制用户导入。
+        eachFile {
+            if (path.startsWith("emoji/") && size > 32L * 1024) exclude()
+        }
         exclude("desktop.apk", "desktop_version.txt")
         exclude("templates/flutter/android/tools/aapt2/aapt2-arm64-v8a")
     }
@@ -453,8 +457,9 @@ android {
         val releaseSigningConfig = signingConfigs.findByName("release")
 
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
+            val useR8 = providers.gradleProperty("operitDisableR8").orNull != "true"
+            isMinifyEnabled = useR8
+            isShrinkResources = useR8
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
@@ -615,17 +620,10 @@ kotlin {
 
 dependencies {
     implementation("com.github.jelmerk:hnswlib-core:1.2.1")
-    implementation(project(":dragonbones"))
     implementation(project(":terminal"))
-    implementation(project(":mmd"))
-    implementation(project(":fbx"))
     implementation(project(":showerclient"))
     implementation(project(":quickjs"))
 
-    // glTF runtime rendering (Filament)
-    implementation("com.google.android.filament:filament-android:1.69.2")
-    implementation("com.google.android.filament:gltfio-android:1.69.2")
-    implementation("com.google.android.filament:filament-utils-android:1.69.2")
     implementation(libs.androidx.ui.graphics.android)
     // The only vendored artifact is the custom FFmpegKit AAR.
     implementation(files("libs/ffmpeg-kit-local.aar"))
@@ -734,11 +732,7 @@ dependencies {
     // 向量搜索库 - 轻量级实现，适合Android
     implementation(libs.hnswlib.core)
     implementation(libs.hnswlib.utils)
-    
-    // 用于向量嵌入的TF Lite (如果需要自定义嵌入)
-    implementation(libs.tensorflow.lite)
-    implementation(libs.mediapipe.tasks.text)
-    
+
     // ONNX Runtime for Android - 支持更强大的多语言Embedding模型
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.17.1")
 

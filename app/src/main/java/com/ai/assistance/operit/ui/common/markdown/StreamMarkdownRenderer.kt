@@ -36,6 +36,15 @@ import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.requireLayoutCoordinates
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.relocation.BringIntoViewModifierNode
+import androidx.compose.ui.relocation.bringIntoView
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -1046,10 +1055,39 @@ private fun AnimatedNode(
     }
 }
 
+private data object KeepSelectionInPlace : ModifierNodeElement<SelectionPositionNode>() {
+    override fun create() = SelectionPositionNode()
+    override fun update(node: SelectionPositionNode) = Unit
+}
+
+private class SelectionPositionNode : Modifier.Node(), BringIntoViewModifierNode {
+    override suspend fun bringIntoView(
+        childCoordinates: LayoutCoordinates,
+        boundsProvider: () -> Rect?
+    ) {
+        // Long-press focuses the whole selection container, not the word under the finger.
+        if (!isAttached || !childCoordinates.isAttached) return
+        if (childCoordinates === requireLayoutCoordinates()) return
+
+        // Preserve relocation for independently focused descendants, e.g. links.
+        bringIntoView relocate@{
+            if (!isAttached || !childCoordinates.isAttached) return@relocate null
+            val bounds = boundsProvider() ?: return@relocate null
+            val origin = requireLayoutCoordinates().localPositionOf(childCoordinates, Offset.Zero)
+            bounds.translate(origin)
+        }
+    }
+}
+
 @Composable
 internal fun ChatBodySelection(content: @Composable () -> Unit) {
     if (LocalChatTextSelection.current) {
-        SelectionContainer { content() }
+        val modifier = if (LocalInputModeManager.current.inputMode == InputMode.Touch) {
+            KeepSelectionInPlace
+        } else {
+            Modifier
+        }
+        SelectionContainer(modifier = modifier) { content() }
     } else {
         content()
     }

@@ -138,18 +138,12 @@
     native <methods>;
 }
 -keep class com.ai.assistance.operit.terminal.Pty* { *; }
--keep class com.ai.assistance.fbx.** { *; }
--keep class com.ai.assistance.mmd.** { *; }
 -keepclassmembers class org.scilab.forge.jlatexmath.TeXParser { int pos; }
 -keepclassmembers class ru.noties.jlatexmath.JLatexMathDrawable$* { <fields>; }
 -keep class com.k2fsa.** { *; }
--keep class com.dragonbones.** { *; }
 -keep class ai.onnxruntime.** { *; }
 -keep class com.arthenica.ffmpegkit.** { *; }
 -keep class io.objectbox.** { *; }
--keep class com.google.mediapipe.** { *; }
--keep class org.tensorflow.lite.** { *; }
--keep class com.google.android.filament.** { *; }
 -keep class androidx.compose.material.icons.filled.** { *; }
 -keepclassmembers class * {
     @android.webkit.JavascriptInterface <methods>;

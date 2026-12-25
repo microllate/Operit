@@ -215,6 +215,7 @@ jobs:
       - name: Run Gradle build
         env:
           DISPATCH_GRADLE_TASK: ${{ inputs.gradle_task }}
+          ORG_GRADLE_PROJECT_operitDisableR8: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[no-r8]') }}
           EVENT_NAME: ${{ github.event_name }}
         shell: bash
         run: |

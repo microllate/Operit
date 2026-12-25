@@ -343,8 +343,8 @@
     <string name="how_to_import">Como fazer e importar modelos?</string>
     <string name="how_to_import_tap_to_expand">Como fazer e importar modelos? (Clique para expandir)</string>
     <string name="how_to_import_tap_to_collapse">Como fazer e importar modelos? (Clique para recolher)</string>
-    <string name="avatar_config_supported_formats">Suporte: DragonBones (.json + _tex.json + _tex.png), WebP (.webp), MP4 (.mp4), MMD (.pmx/.pmd + .vmd opcional), glTF (.glb/.gltf), FBX (.fbx).</string>
-    <string name="avatar_config_import_methods">A importação direta de arquivos suporta .glb/.gltf/.mp4/.fbx; DragonBones, WebP, MP4, MMD, glTF de vários arquivos ou FBX com texturas/recursos externos, importe .zip.</string>
+    <string name="avatar_config_supported_formats">Suporte: WebP (.webp) / MP4 (.mp4)</string>
+    <string name="avatar_config_import_methods">Importe MP4 diretamente ou use um ZIP com arquivos WebP ou MP4.</string>
     <string name="avatar_mood_trigger_mapping_title">Mapeamento de gatilhos de humor</string>
     <string name="avatar_mood_trigger_mapping_desc">&lt;mood&gt; retornado por animais de estimação de mesa e avatares de voz corresponderá primeiro ao gatilho aqui. Somente tipos personalizados vinculados a animações serão divididos em palavras de prompt.</string>
     <string name="avatar_no_model_actions">Não há ações disponíveis para o avatar atual</string>
@@ -407,7 +407,7 @@
     <string name="avatar_import_methods_desc">- Seleção direta de arquivo: .glb / .gltf / .mp4 / .fbx\n - Importação ZIP: DragonBones, WebP, MP4, MMD, glTF de vários arquivos ou pacote FBX com texturas/recursos externos</string>
     <string name="import_structure_guide_tap_to_expand">Guia de estrutura de importação (clique para expandir)</string>
     <string name="import_structure_guide_tap_to_collapse">Guia de estrutura de importação (clique para recolher)</string>
-    <string name="import_structure_guide_content">Esta é a estrutura de diretórios do “pacote de importação” (dentro do ZIP ou arquivo selecionado), não o armazenamento interno do aplicativo. \n\nDragonBones (.zip)\n my_dragonbones.zip\n any_folder_name/\n hero_ske.json\n hero_tex.json\n hero_tex.png\n Requisito: o prefixo do nome do arquivo ske/tex json/png é consistente. \n\nWebP (.zip)\n my_webp.zip\n any_folder_name/\n idle.webp\n talk.webp\n happy.webp\n Requisito: Contém pelo menos um arquivo .webp. \n\nMP4\n Caminho A (arquivo direto):\n avatar.mp4\n Caminho B (.zip):\n my_mp4.zip\n any_folder_name/\n idle.mp4\n talk.mp4\n happy.mp4\n Requisito: Contém pelo menos um arquivo .mp4. \n\nMMD (.zip)\n my_mmd.zip\n any_folder_name/\n character.pmx (ou .pmd)\n motions/idle.vmd (opcional)\n texturas/...\n Requisito: Mantenha os caminhos relativos das referências PMX/PMD inalterados. \n\nglTF\n Caminho A (arquivo direto):\n avatar.glb\n Caminho B (glTF de vários arquivos usando .zip):\n my_gltf.zip\n any_folder_name/\n avatar.gltf\n avatar.bin\n texturas/...\n Requisito: Mantenha o caminho relativo da referência .gltf inalterado. \n\nFBX\n Método A (arquivo direto, somente recursos independentes):\n avatar.fbx\n Método B (texturas/recursos externos, use .zip):\n my_fbx.zip\n any_folder_name/\n avatar.fbx\n texturas/...\n Requisito: Carregar diretamente .fbx Somente recursos incorporados são suportados; se o modelo fizer referência a texturas externas ou outros recursos, mantenha o caminho relativo e coloque-o em ZIP.</string>
+    <string name="import_structure_guide_content">MP4: avatar.mp4\n\nWebP ZIP: my_webp.zip\n    idle.webp\n    talking.webp\n\nMP4 ZIP: my_mp4.zip\n    idle.mp4\n    talking.mp4</string>
     <string name="enter">Digitar</string>
     <string name="about_avatar_formats">Este aplicativo suporta vários formatos de avatar, incluindo DragonBones. Abaixo estão as instruções para fazer e importar modelos.</string>
     <string name="dragon_bones_config">Configuração do DragonBones</string>
