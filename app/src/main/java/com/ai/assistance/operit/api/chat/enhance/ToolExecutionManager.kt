@@ -1,6 +1,7 @@
 package com.ai.assistance.operit.api.chat.enhance
 
 import android.content.Context
+import com.ai.assistance.operit.data.repository.ChatHistoryManager
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.util.AppLogger
 import com.ai.assistance.operit.core.tools.AIToolHandler
@@ -16,8 +17,6 @@ import com.ai.assistance.operit.util.stream.StreamCollector
 import com.ai.assistance.operit.data.preferences.CharacterCardToolAccessResolver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asContextElement
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import com.ai.assistance.operit.data.model.AITool
 import com.ai.assistance.operit.data.model.ToolParameter
@@ -44,7 +43,11 @@ object ToolExecutionManager {
     private val toolRuntimeContextThreadLocal = ThreadLocal<ToolRuntimeContext?>()
 
     data class ToolRuntimeContext(
+        val chatId: String? = null,
+        val allowPackageWait: Boolean = false,
+        val allowTerminalWait: Boolean = false,
         val callerCardId: String? = null,
+        val workspacePath: String? = null,
         val toolExposureMode: ToolExposureMode = ToolExposureMode.FULL
     )
 
@@ -532,9 +535,21 @@ object ToolExecutionManager {
                 AppLogger.e(TAG, "角色卡工具权限解析失败: callerCardId=$callerCardId", error)
             }.getOrNull()
         }
+        val chatWorkspacePath = callerChatId?.let {
+            ChatHistoryManager.getInstance(context).getChatWorkspacePath(it)
+        }
+        val globalVisibility = if (callerCardId.isNullOrBlank() && !callerChatId.isNullOrBlank()) {
+            com.ai.assistance.operit.data.preferences.ApiPreferences.getInstance(context).toolPromptVisibilityFlow.first()
+        } else null
+        fun waitAllowed(name: String): Boolean = toolExposureMode == ToolExposureMode.FULL &&
+            (roleCardToolAccess?.isBuiltinToolAllowed(name) ?: (globalVisibility != null && globalVisibility[name] != false))
         val toolRuntimeContext =
             ToolRuntimeContext(
+                allowPackageWait = waitAllowed("package_wait"),
+                allowTerminalWait = waitAllowed("wait_hidden_terminal"),
+                chatId = callerChatId,
                 callerCardId = callerCardId,
+                workspacePath = chatWorkspacePath,
                 toolExposureMode = toolExposureMode
             )
 
@@ -617,47 +632,53 @@ object ToolExecutionManager {
                 }
             }
 
-        // 4. 按并行/串行对工具进行分组
-        val parallelizableToolNames = setOf(
+        // A mutation separates read batches so later reads observe earlier writes.
+        val independentReads = setOf(
             "list_files", "read_file", "read_file_part", "read_file_full", "file_exists",
-            "find_files", "file_info", "grep_code", "calculate", "ffmpeg_info",
-            "visit_web", "download_file"
+            "find_files", "file_info", "grep_code", "grep_context", "calculate", "ffmpeg_info",
+            "query_memory", "get_memory_by_title", "device_info", "visit_web", "wait_hidden_terminal", "package_wait"
         )
-        val (parallelInvocations, serialInvocations) = injectedInvocations.partition {
-            parallelizableToolNames.contains(
-                it.value.tool.name
-            )
+        suspend fun runOne(item: IndexedValue<ToolInvocation>) {
+            val result = executeTool(item.value, toolHandler, packageManager, toolRuntimeContext)
+            orderedResults.complete(item.index, result)
         }
-
-        // 5. 执行工具并收集聚合结果
-        // 启动并行工具
-        val parallelJobs = parallelInvocations.map { (index, invocation) ->
-            async {
-                val result =
-                    executeTool(
-                        invocation = invocation,
-                        toolHandler = toolHandler,
-                        packageManager = packageManager,
-                        runtimeContext = toolRuntimeContext
-                    )
-                orderedResults.complete(index, result)
+        val batch = mutableListOf<IndexedValue<ToolInvocation>>()
+        val terminalKeys = mutableSetOf<String>()
+        suspend fun flushReads() {
+            if (batch.size > 1) AppLogger.d(TAG, "Parallel read batch size=" + batch.size)
+            runIndependentReads(batch) { runOne(it) }
+            batch.clear()
+            terminalKeys.clear()
+        }
+        for (item in injectedInvocations) {
+            val tool = item.value.tool
+            val terminalKey = if (tool.name == "execute_hidden_terminal_command") {
+                terminalReadKey(getParameterValue(tool, "command").orEmpty(), getParameterValue(tool, "executor_key"))
+            } else null
+            if (terminalKey != null) {
+                // The same shell has one input stream and one pending-task slot.
+                if (terminalKey in terminalKeys) flushReads()
+                terminalKeys.add(terminalKey)
+                batch.add(item)
+            } else if (tool.name in independentReads) {
+                // Duplicate waits consume a cursor, so keep their page order deterministic.
+                val wait = item.value.tool
+                val cursor = when (wait.name) {
+                    "package_wait" -> "execution_id"
+                    "wait_hidden_terminal" -> "task_id"
+                    else -> null
+                }
+                if (cursor != null && batch.any {
+                        it.value.tool.name == wait.name &&
+                            getParameterValue(it.value.tool, cursor) == getParameterValue(wait, cursor)
+                    }) flushReads()
+                batch.add(item)
+            } else {
+                flushReads()
+                runOne(item)
             }
         }
-
-        // 顺序执行串行工具
-        for ((index, invocation) in serialInvocations) {
-            val result =
-                executeTool(
-                    invocation = invocation,
-                    toolHandler = toolHandler,
-                    packageManager = packageManager,
-                    runtimeContext = toolRuntimeContext
-                )
-            orderedResults.complete(index, result)
-        }
-
-        // 等待所有并行任务完成
-        parallelJobs.awaitAll()
+        flushReads()
 
         return@coroutineScope orderedResults.finish()
     }
@@ -694,10 +715,20 @@ object ToolExecutionManager {
 
                 toolHandler.notifyToolExecutionStarted(invocation.tool)
 
-                val finalResult = aggregateToolResults(
+                suspend fun invokeApproved() = aggregateToolResults(
                     displayToolName,
                     executeToolSafely(invocation, executor, toolHandler)
                 )
+                val finalResult = if (runtimeContext.allowPackageWait && !runtimeContext.chatId.isNullOrBlank() &&
+                    displayToolName.contains(':') &&
+                    isJsPackageTool(displayToolName, packageManager.getAvailablePackages().keys)
+                ) {
+                    PackageExecutions.start(
+                        runtimeContext, displayToolName, toolRuntimeContextThreadLocal.asContextElement(runtimeContext)
+                    ) { invokeApproved() }
+                } else {
+                    invokeApproved()
+                }
                 toolHandler.notifyToolExecutionResult(invocation.tool, finalResult)
                 return@withContext finalResult
             } finally {

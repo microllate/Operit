@@ -7,9 +7,11 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Assistant
@@ -30,7 +32,10 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.data.model.ChatMessage
+import com.ai.assistance.operit.ui.common.markdown.FullScreenImageDialog
+import com.ai.assistance.operit.ui.common.markdown.MarkdownPreviewImage
 import com.ai.assistance.operit.ui.common.markdown.StreamMarkdownRenderer
+import com.ai.assistance.operit.ui.common.markdown.extractMarkdownImageAlt
 import com.ai.assistance.operit.ui.common.markdown.StreamMarkdownRendererState
 import com.ai.assistance.operit.ui.features.chat.components.ChatMessageHeightMemory
 import com.ai.assistance.operit.ui.features.chat.components.rememberRevisableTextStream
@@ -221,6 +226,7 @@ fun BubbleAiMessageComposable(
             null
         }
     }
+    var showImagePreview by remember(imageUrl) { mutableStateOf(false) }
     val shouldUseExpandedBubbleLayout =
         rendererState.renderNodes.any { node -> node.type in ExpandedBubbleLayoutNodeTypes }
     val sizeTrackingModifier =
@@ -354,7 +360,8 @@ fun BubbleAiMessageComposable(
                         modifier = Modifier
                             .widthIn(max = maxBubbleWidth)
                             .heightIn(max = 80.dp)
-                            .clip(RoundedCornerShape(16.dp)),
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable(enabled = enableDialogs) { showImagePreview = true },
                         contentScale = ContentScale.Fit,
                     )
                 } else {
@@ -424,43 +431,14 @@ fun BubbleAiMessageComposable(
                             renderContent()
                         }
                     } else {
-                        Surface(
-                            modifier =
-                                bubbleModifier
-                                    .waterGlass(
-                                        enabled = waterGlassEnabled,
-                                        shape = bubbleShape,
-                                        containerColor = backgroundColor,
-                                        shadowElevation = 10.dp,
-                                        borderWidth = 0.7.dp,
-                                        overlayAlphaBoost = 0.08f,
-                                    )
-                                    .liquidGlass(
-                                        enabled = liquidGlassEnabled,
-                                        shape = bubbleShape,
-                                        containerColor = backgroundColor,
-                                        shadowElevation = 10.dp,
-                                        borderWidth = 0.28.dp,
-                                        blurRadius = 28.dp,
-                                        overlayAlphaBoost = 0.10f,
-                                        enableLens = false,
-                                    ),
+                        AiBubbleSurface(
+                            modifier = bubbleModifier,
                             shape = bubbleShape,
-                            color =
-                                if (liquidGlassEnabled || waterGlassEnabled) {
-                                    Color.Transparent
-                                } else {
-                                    backgroundColor
-                                },
-                            tonalElevation =
-                                if (liquidGlassEnabled || waterGlassEnabled) {
-                                    0.dp
-                                } else {
-                                    2.dp
-                                },
-                        ) {
-                            renderContent()
-                        }
+                            backgroundColor = backgroundColor,
+                            waterGlassEnabled = waterGlassEnabled,
+                            liquidGlassEnabled = liquidGlassEnabled,
+                            content = renderContent,
+                        )
                     }
                 }
             }
@@ -558,7 +536,8 @@ fun BubbleAiMessageComposable(
                         modifier = Modifier
                             .widthIn(max = maxBubbleWidth)
                             .heightIn(max = 80.dp)
-                            .clip(RoundedCornerShape(16.dp)),
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable(enabled = enableDialogs) { showImagePreview = true },
                         contentScale = ContentScale.Fit
                     )
                 } else {
@@ -633,43 +612,14 @@ fun BubbleAiMessageComposable(
                             renderContent()
                         }
                     } else {
-                        Surface(
-                            modifier =
-                                bubbleModifier
-                                    .waterGlass(
-                                        enabled = waterGlassEnabled,
-                                        shape = bubbleShape,
-                                        containerColor = backgroundColor,
-                                        shadowElevation = 10.dp,
-                                        borderWidth = 0.7.dp,
-                                        overlayAlphaBoost = 0.08f,
-                                    )
-                                    .liquidGlass(
-                                        enabled = liquidGlassEnabled,
-                                        shape = bubbleShape,
-                                        containerColor = backgroundColor,
-                                        shadowElevation = 10.dp,
-                                        borderWidth = 0.28.dp,
-                                        blurRadius = 28.dp,
-                                        overlayAlphaBoost = 0.10f,
-                                        enableLens = false,
-                                    ),
+                        AiBubbleSurface(
+                            modifier = bubbleModifier,
                             shape = bubbleShape,
-                            color =
-                                if (liquidGlassEnabled || waterGlassEnabled) {
-                                    Color.Transparent
-                                } else {
-                                    backgroundColor
-                                },
-                            tonalElevation =
-                                if (liquidGlassEnabled || waterGlassEnabled) {
-                                    0.dp
-                                } else {
-                                    2.dp
-                                }
-                        ) {
-                            renderContent()
-                        }
+                            backgroundColor = backgroundColor,
+                            waterGlassEnabled = waterGlassEnabled,
+                            liquidGlassEnabled = liquidGlassEnabled,
+                            content = renderContent,
+                        )
                     }
                 }
             }
@@ -680,6 +630,14 @@ fun BubbleAiMessageComposable(
     }
 
     // 链接预览弹窗
+    if (enableDialogs && showImagePreview && imageUrl != null) {
+        FullScreenImageDialog(
+            images = listOf(MarkdownPreviewImage(imageUrl, extractMarkdownImageAlt(message.content))),
+            initialPage = 0,
+            onDismiss = { showImagePreview = false }
+        )
+    }
+
     if (showLinkDialog && linkToPreview.isNotEmpty() && enableDialogs) {
         LinkPreviewDialog(
             url = linkToPreview,
@@ -688,5 +646,46 @@ fun BubbleAiMessageComposable(
                 linkToPreview = ""
             }
         )
+    }
+}
+
+@Composable
+private fun AiBubbleSurface(
+    modifier: Modifier,
+    shape: CornerBasedShape,
+    backgroundColor: Color,
+    waterGlassEnabled: Boolean,
+    liquidGlassEnabled: Boolean,
+    content: @Composable () -> Unit,
+) {
+    val glassEnabled = waterGlassEnabled || liquidGlassEnabled
+    Box(modifier = modifier) {
+        // Clip only the decoration so the rounded outline cannot affect body hit testing.
+        Surface(
+            modifier = Modifier
+                .matchParentSize()
+                .waterGlass(
+                    enabled = waterGlassEnabled,
+                    shape = shape,
+                    containerColor = backgroundColor,
+                    shadowElevation = 10.dp,
+                    borderWidth = 0.7.dp,
+                    overlayAlphaBoost = 0.08f,
+                )
+                .liquidGlass(
+                    enabled = liquidGlassEnabled,
+                    shape = shape,
+                    containerColor = backgroundColor,
+                    shadowElevation = 10.dp,
+                    borderWidth = 0.28.dp,
+                    blurRadius = 28.dp,
+                    overlayAlphaBoost = 0.10f,
+                    enableLens = false,
+                ),
+            shape = shape,
+            color = if (glassEnabled) Color.Transparent else backgroundColor,
+            tonalElevation = if (glassEnabled) 0.dp else 2.dp,
+        ) {}
+        content()
     }
 }

@@ -19,17 +19,6 @@ exports.MODEL_SITE_CATALOG = [
         requiresLogin: true,
     },
     {
-        id: "deepseek",
-        name: "DeepSeek Chat",
-        provider: "DeepSeek",
-        shortName: "D",
-        url: "https://chat.deepseek.com/",
-        category: "domestic",
-        description: "DeepSeek 官方聊天入口，适合推理、代码和通用问答。",
-        tags: ["推理", "代码", "中文"],
-        requiresLogin: true,
-    },
-    {
         id: "glm",
         name: "智谱清言",
         provider: "智谱 AI",

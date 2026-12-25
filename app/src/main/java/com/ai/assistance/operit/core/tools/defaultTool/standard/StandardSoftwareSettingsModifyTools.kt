@@ -48,6 +48,7 @@ import com.ai.assistance.operit.core.tools.javascript.JsEngine
 import com.ai.assistance.operit.core.tools.javascript.JsExecutionTraceRecorder
 import com.ai.assistance.operit.core.tools.packTool.PackageManager
 import com.ai.assistance.operit.data.model.AITool
+import com.ai.assistance.operit.data.collects.ApiProviderConfigs
 import com.ai.assistance.operit.data.model.ApiProviderType
 import com.ai.assistance.operit.data.model.CharacterCard
 import com.ai.assistance.operit.data.model.CharacterCardChatModelBindingMode
@@ -1011,6 +1012,9 @@ class StandardSoftwareSettingsModifyTools(private val context: Context) {
             val name =
                 getParameterValue(tool, "name")?.trim().takeUnless { it.isNullOrBlank() }
                     ?: "New Model Config"
+            getParameterValue(tool, "api_provider_type")?.let { raw ->
+                require(parseApiProviderType(raw) != null) { "Unsupported api_provider_type: $raw" }
+            }
             val configId = modelConfigManager.createConfig(name)
             val created = modelConfigManager.getModelConfigFlow(configId).first()
 
@@ -2125,7 +2129,7 @@ class StandardSoftwareSettingsModifyTools(private val context: Context) {
     }
 
     private fun parseApiProviderType(value: String): ApiProviderType? {
-        return ApiProviderType.values().firstOrNull { it.name.equals(value.trim(), ignoreCase = true) }
+        return ApiProviderType.chatProviders.firstOrNull { it.name.equals(value.trim(), ignoreCase = true) }
     }
 
     private fun applyModelConfigUpdates(
@@ -2174,21 +2178,30 @@ class StandardSoftwareSettingsModifyTools(private val context: Context) {
             applyString("name") { config, value -> config.copy(name = value) }
         }
 
+        getParameterValue(tool, "api_provider_type")?.let { raw ->
+            val provider = requireNotNull(parseApiProviderType(raw)) { "Unsupported api_provider_type: $raw" }
+            if (provider != current.apiProviderType) {
+                val defaults = ApiProviderConfigs.get(provider)
+                updated = updated.copy(
+                    apiProviderType = provider,
+                    apiProviderTypeId = provider.name,
+                    apiEndpoint = defaults.defaultApiEndpoint,
+                    modelName = defaults.defaultModelName,
+                    apiKey = "",
+                    apiKeyPool = emptyList(),
+                    useMultipleApiKeys = false,
+                    customHeaders = "{}",
+                    thinkingConfigurations = ModelConfigManager.thinkingRulesForProvider(provider.name),
+                    thinkingOptionId = ModelConfigManager.firstThinkingOptionIdForModel(
+                        provider.name, defaults.defaultModelName
+                    )
+                )
+            }
+            changedFields.add("api_provider_type")
+        }
         applyString("api_key") { config, value -> config.copy(apiKey = value) }
         applyString("api_endpoint") { config, value -> config.copy(apiEndpoint = value) }
         applyString("model_name") { config, value -> config.copy(modelName = value) }
-        getParameterValue(tool, "api_provider_type")?.let { raw ->
-            val providerTypeId = raw.trim()
-            if (providerTypeId.isEmpty()) {
-                throw IllegalArgumentException("Invalid api_provider_type: $raw")
-            }
-            val provider = parseApiProviderType(providerTypeId) ?: ApiProviderType.OTHER
-            updated = updated.copy(
-                apiProviderType = provider,
-                apiProviderTypeId = providerTypeId
-            )
-            changedFields.add("api_provider_type")
-        }
 
         applyBoolean("max_tokens_enabled") { config, value -> config.copy(maxTokensEnabled = value) }
         applyInt("max_tokens") { config, value -> config.copy(maxTokens = value.coerceAtLeast(1)) }
@@ -2251,21 +2264,6 @@ class StandardSoftwareSettingsModifyTools(private val context: Context) {
             config.copy(customHeaders = json)
         }
 
-        applyInt("mnn_forward_type") { config, value -> config.copy(mnnForwardType = value) }
-        applyInt("mnn_thread_count") { config, value -> config.copy(mnnThreadCount = value.coerceAtLeast(1)) }
-        applyInt("llama_thread_count") { config, value -> config.copy(llamaThreadCount = value.coerceAtLeast(1)) }
-        applyInt("llama_context_size") { config, value -> config.copy(llamaContextSize = value.coerceAtLeast(1)) }
-        applyInt("llama_batch_size") { config, value -> config.copy(llamaBatchSize = value.coerceAtLeast(1)) }
-        applyInt("llama_ubatch_size") { config, value -> config.copy(llamaUBatchSize = value.coerceAtLeast(1)) }
-        applyInt("llama_gpu_layers") { config, value -> config.copy(llamaGpuLayers = value.coerceAtLeast(0)) }
-        applyBoolean("llama_use_mmap") { config, value -> config.copy(llamaUseMmap = value) }
-        applyBoolean("llama_flash_attention") { config, value ->
-            config.copy(llamaFlashAttention = value)
-        }
-        applyBoolean("llama_kv_unified") { config, value -> config.copy(llamaKvUnified = value) }
-        applyBoolean("llama_offload_kqv") { config, value ->
-            config.copy(llamaOffloadKqv = value)
-        }
         applyInt("request_limit_per_minute") { config, value ->
             config.copy(requestLimitPerMinute = value.coerceAtLeast(0))
         }
@@ -2283,14 +2281,7 @@ class StandardSoftwareSettingsModifyTools(private val context: Context) {
             config.copy(enableDirectVideoProcessing = value)
         }
         applyBoolean("enable_google_search") { config, value -> config.copy(enableGoogleSearch = value) }
-        applyBoolean("enable_claude_1h_prompt_cache") { config, value ->
-            config.copy(enableClaude1hPromptCache = value)
-        }
         applyBoolean("enable_tool_call") { config, value -> config.copy(enableToolCall = value) }
-
-        if (updated.llamaGpuLayers <= 0 && updated.llamaOffloadKqv) {
-            updated = updated.copy(llamaOffloadKqv = false)
-        }
 
         return updated to changedFields.distinct()
     }
@@ -2331,22 +2322,10 @@ class StandardSoftwareSettingsModifyTools(private val context: Context) {
             enableSummary = config.enableSummary,
             enableSummaryByMessageCount = config.enableSummaryByMessageCount,
             summaryMessageCountThreshold = config.summaryMessageCountThreshold,
-            mnnForwardType = config.mnnForwardType,
-            mnnThreadCount = config.mnnThreadCount,
-            llamaThreadCount = config.llamaThreadCount,
-            llamaContextSize = config.llamaContextSize,
-            llamaBatchSize = config.llamaBatchSize,
-            llamaUBatchSize = config.llamaUBatchSize,
-            llamaGpuLayers = config.llamaGpuLayers,
-            llamaUseMmap = config.llamaUseMmap,
-            llamaFlashAttention = config.llamaFlashAttention,
-            llamaKvUnified = config.llamaKvUnified,
-            llamaOffloadKqv = config.llamaOffloadKqv,
             enableDirectImageProcessing = config.enableDirectImageProcessing,
             enableDirectAudioProcessing = config.enableDirectAudioProcessing,
             enableDirectVideoProcessing = config.enableDirectVideoProcessing,
             enableGoogleSearch = config.enableGoogleSearch,
-            enableClaude1hPromptCache = config.enableClaude1hPromptCache,
             enableToolCall = config.enableToolCall,
             requestLimitPerMinute = config.requestLimitPerMinute,
             maxConcurrentRequests = config.maxConcurrentRequests,

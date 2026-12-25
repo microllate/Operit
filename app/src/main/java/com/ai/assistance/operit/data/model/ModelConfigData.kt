@@ -22,7 +22,6 @@ enum class ApiProviderType {
         BAICHUAN, // 百川大模型
         MOONSHOT, // 月之暗面大模型
         MIMO, // Xiaomi MiMo
-        DEEPSEEK, // Deepseek大模型
         MISTRAL, // Mistral AI (Codestral等)
         SILICONFLOW, // 硅基流动
         IFLOW, // iFlow
@@ -45,6 +44,9 @@ enum class ApiProviderType {
         OTHER; // 其他提供商（自定义端点）
 
         companion object {
+                // Other enum values identify historical usage and speech protocols only.
+                val chatProviders = listOf(OPENAI_CODEX, GOOGLE)
+
                 fun fromProviderTypeId(providerTypeId: String): ApiProviderType? {
                         val normalized = providerTypeId.trim()
                         if (normalized.isEmpty()) {
@@ -100,7 +102,9 @@ data class ModelConfigData(
         val apiKey: String = "",
         val apiEndpoint: String = "",
         val modelName: String = "",
-        val apiProviderType: ApiProviderType = ApiProviderType.DEEPSEEK,
+        @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+        @kotlinx.serialization.EncodeDefault
+        val apiProviderType: ApiProviderType = ApiProviderType.OPENAI_CODEX,
         val apiProviderTypeId: String = apiProviderType.name,
 
         // 多API Key支持
@@ -158,22 +162,6 @@ data class ModelConfigData(
         val enableSummaryDialogueReview: Boolean = true,
         val summaryDialogueReviewTitle: String = "",
 
-        // MNN特定配置
-        // 注意：MNN模型路径会根据modelName自动构建，不需要单独存储
-        val mnnForwardType: Int = 0, // 前向计算类型 (CPU/GPU等)
-        val mnnThreadCount: Int = 4, // 推理线程数
-
-        // llama.cpp 特定配置
-        val llamaThreadCount: Int = 4, // 推理线程数
-        val llamaContextSize: Int = 2048, // n_ctx
-        val llamaBatchSize: Int = 512, // n_batch
-        val llamaUBatchSize: Int = 512, // n_ubatch
-        val llamaGpuLayers: Int = 0, // n_gpu_layers
-        val llamaUseMmap: Boolean = false, // Android上默认关闭，减少mmap导致的兼容性问题
-        val llamaFlashAttention: Boolean = false, // Android上默认关闭，更接近PocketPal安全值
-        val llamaKvUnified: Boolean = true, // 单并发聊天默认开启统一KV缓存
-        val llamaOffloadKqv: Boolean = false, // 仅在启用GPU层时有意义
-
         // 图片处理配置
         val enableDirectImageProcessing: Boolean = false, // 是否启用直接图片处理
 
@@ -184,14 +172,8 @@ data class ModelConfigData(
         // Gemini特定配置
         val enableGoogleSearch: Boolean = false, // 是否启用Google Search Grounding (仅Gemini支持)
 
-        // DeepSeek特定配置
-        val enableDeepSeekWebSearch: Boolean = false, // 是否启用DeepSeek Responses服务端搜索
-
         // Codex特定配置
         val enableCodexWebSearch: Boolean = false, // 是否启用Codex认证登录下的服务端网络搜索
-
-        // Claude特定配置
-        val enableClaude1hPromptCache: Boolean = false, // 是否启用1小时提示缓存TTL (仅Claude支持)
 
         // Tool Call配置
         val enableToolCall: Boolean = ModelConfigDefaults.DEFAULT_ENABLE_TOOL_CALL, // 是否启用Tool Call接口调用工具（使用模型原生工具调用而非XML格式）
@@ -208,12 +190,43 @@ data class ModelConfigSummary(
         val name: String,
         val modelName: String = "",
         val apiEndpoint: String = "",
-        val apiProviderType: ApiProviderType = ApiProviderType.DEEPSEEK,
+        val apiProviderType: ApiProviderType = ApiProviderType.OPENAI_CODEX,
         val apiProviderTypeId: String = apiProviderType.name,
         val thinkingConfigurations: String = "[]",
         val thinkingOptionId: String = "",
         val modelIndex: Int = 0 // 当modelName包含多个模型（逗号分隔）时，选择第几个模型（从0开始）
 )
+
+/**
+ * Returns a conservative, known context-window estimate (in K tokens) for common public model IDs.
+ * Returns null when the model ID is not recognized; callers must not treat an unknown model as a
+ * confirmed capacity. Provider-side metadata should take precedence when available.
+ */
+fun resolveKnownModelContextLengthK(modelName: String): Float? {
+    val ids = modelName.split(",").map { it.trim().lowercase() }.filter { it.isNotBlank() }
+    if (ids.isEmpty()) return null
+
+    fun resolveOne(id: String): Float? = when {
+        id.contains("gpt-5.6") -> 1050f
+        id.contains("gpt-4.1") -> 1024f
+        id.contains("gpt-4o") || id.contains("gpt-4-turbo") -> 128f
+        id.matches(Regex(".*\\b(o1|o3|o4)(-.*)?")) || id.contains("o3-mini") || id.contains("o4-mini") -> 200f
+        id.contains("claude") -> 200f
+        id.contains("gemini-1.5") || id.contains("gemini-2") || id.contains("gemini-3") -> 1024f
+        id.contains("kimi") || id.contains("moonshot") -> 256f
+        id.contains("qwen") -> when {
+            id.contains("qwen2.5") || id.contains("qwen3") -> 128f
+            else -> null
+        }
+        id.contains("mistral-large") || id.contains("codestral") -> 128f
+        else -> null
+    }
+
+    val resolved = ids.map { resolveOne(it) }
+    // If configured with fallback models, use the smallest known capacity to avoid overestimating.
+    if (resolved.any { it == null }) return null
+    return resolved.filterNotNull().minOrNull()
+}
 
 /** 从逗号分隔的模型名称字符串中根据索引获取具体模型 */
 fun getModelByIndex(modelName: String, index: Int): String {

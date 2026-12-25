@@ -4,6 +4,15 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.collectLatest
+import androidx.compose.foundation.content.ReceiveContentListener
+import androidx.compose.foundation.content.TransferableContent
+import androidx.compose.foundation.content.contentReceiver
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -107,6 +116,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.api.chat.EnhancedAIService
+import com.ai.assistance.operit.api.chat.llmprovider.CodexCatalog
 import com.ai.assistance.operit.api.chat.llmprovider.ThinkingQualityControl
 import com.ai.assistance.operit.api.chat.llmprovider.ThinkingQualityMapping
 import com.ai.assistance.operit.api.chat.llmprovider.ThinkingQualityMappingRegistry
@@ -144,6 +154,7 @@ import com.ai.assistance.operit.ui.features.chat.components.style.input.common.I
 import com.ai.assistance.operit.ui.features.chat.components.style.input.common.InputMenuTogglePluginRegistry
 import com.ai.assistance.operit.ui.features.chat.components.style.input.common.InputMenuToggleSlots
 import com.ai.assistance.operit.ui.features.chat.components.style.input.common.PendingMessageQueuePanel
+import com.ai.assistance.operit.ui.features.chat.components.style.input.common.CodexChoice
 import com.ai.assistance.operit.ui.features.chat.components.style.input.common.ThinkingQualitySlider
 import com.ai.assistance.operit.ui.features.chat.components.style.input.common.PendingQueueMessageItem
 import com.ai.assistance.operit.ui.features.chat.components.style.input.common.ToolPromptManagerDialog
@@ -160,6 +171,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 fun AgentChatInputSection(
     actualViewModel: ChatViewModel,
     userMessage: TextFieldValue,
@@ -242,6 +254,47 @@ fun AgentChatInputSection(
     var showCharacterCardMemoryBindingSwitchConfirm by remember { mutableStateOf(false) }
     var pendingCharacterCardMemorySelection by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
+    val richInputState = remember {
+        TextFieldState(initialText = userMessage.text, initialSelection = userMessage.selection)
+    }
+    // Keep the legacy message state (used by @ mentions) and the state-based
+    // text field in sync, including the cursor/selection.
+    LaunchedEffect(userMessage.text, userMessage.selection) {
+        if (richInputState.text.toString() != userMessage.text) {
+            richInputState.edit {
+                replace(0, length, userMessage.text)
+                selection = userMessage.selection
+            }
+        } else if (richInputState.selection != userMessage.selection) {
+            richInputState.edit { selection = userMessage.selection }
+        }
+    }
+    LaunchedEffect(richInputState, onUserMessageChange) {
+        snapshotFlow {
+            TextFieldValue(richInputState.text.toString(), richInputState.selection)
+        }.collectLatest { value ->
+            onUserMessageChange(value)
+        }
+    }
+
+    val imagePasteReceiver = remember(onAttachmentRequest) {
+        object : ReceiveContentListener {
+            override fun onReceive(transferableContent: TransferableContent): TransferableContent? {
+                val clip = transferableContent.clipEntry.clipData
+                val imageUris = (0 until clip.itemCount).mapNotNull { index ->
+                    clip.getItemAt(index).uri?.takeIf { uri ->
+                        uri.scheme == "content" &&
+                            (clip.description.hasMimeType("image/*") ||
+                                context.contentResolver.getType(uri)?.startsWith("image/") == true)
+                    }
+                }
+                if (imageUris.isEmpty()) return transferableContent
+                imageUris.forEach { onAttachmentRequest(it.toString()) }
+                return null
+            }
+        }
+    }
+
     val scope = rememberCoroutineScope()
     val characterCardManager = remember(context) { CharacterCardManager.getInstance(context) }
     val activePromptManager = remember(context) { ActivePromptManager.getInstance(context) }
@@ -828,9 +881,7 @@ fun AgentChatInputSection(
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                 ) {
                     OutlinedTextField(
-                        value = userMessage,
-                        onValueChange = onUserMessageChange,
-                        visualTransformation = mentionVisualTransformation,
+                        state = richInputState,
                         placeholder = {
                             Text(
                                 if (isWorkspaceOpen) {
@@ -841,21 +892,14 @@ fun AgentChatInputSection(
                                 style = inputTextStyle,
                             )
                         },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).onPreviewKeyEvent(onEnterToSendKeyEvent),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).contentReceiver(imagePasteReceiver).onPreviewKeyEvent(onEnterToSendKeyEvent),
                         textStyle = inputTextStyle,
-                        maxLines = 6,
-                        minLines = 1,
-                        singleLine = false,
+                        lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 1, maxHeightInLines = 6),
                         keyboardOptions =
                             KeyboardOptions(
                                 imeAction = if (enableEnterToSend) ImeAction.Send else ImeAction.Default
                             ),
-                        keyboardActions =
-                            if (enableEnterToSend) {
-                                KeyboardActions(onSend = { handleEnterSendAction() })
-                            } else {
-                                KeyboardActions()
-                            },
+                        onKeyboardAction = { if (enableEnterToSend) handleEnterSendAction() },
                         colors =
                             OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = Color.Transparent,
@@ -1128,9 +1172,7 @@ fun AgentChatInputSection(
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                     ) {
                         OutlinedTextField(
-                            value = userMessage,
-                            onValueChange = onUserMessageChange,
-                            visualTransformation = mentionVisualTransformation,
+                            state = richInputState,
                             placeholder = {
                                 Text(
                                     if (isWorkspaceOpen) {
@@ -1141,21 +1183,14 @@ fun AgentChatInputSection(
                                     style = inputTextStyle,
                                 )
                             },
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).onPreviewKeyEvent(onEnterToSendKeyEvent),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).contentReceiver(imagePasteReceiver).onPreviewKeyEvent(onEnterToSendKeyEvent),
                             textStyle = inputTextStyle,
-                            maxLines = 6,
-                            minLines = 1,
-                            singleLine = false,
+                            lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 1, maxHeightInLines = 6),
                             keyboardOptions =
                                 KeyboardOptions(
                                     imeAction = if (enableEnterToSend) ImeAction.Send else ImeAction.Default
                                 ),
-                            keyboardActions =
-                                if (enableEnterToSend) {
-                                    KeyboardActions(onSend = { handleEnterSendAction() })
-                                } else {
-                                    KeyboardActions()
-                                },
+                            onKeyboardAction = { if (enableEnterToSend) handleEnterSendAction() },
                             colors =
                                 OutlinedTextFieldDefaults.colors(
                                     focusedBorderColor = Color.Transparent,
@@ -1519,6 +1554,7 @@ private fun AgentModelSelectorPopup(
         val validIndex = getValidModelIndex(config.modelName, currentConfigMapping.modelIndex)
         getModelByIndex(config.modelName, validIndex)
     }.orEmpty()
+    val codexCatalog by CodexCatalog.models.collectAsState()
     var thinkingQualityMapping by remember(
         currentConfig?.id,
         currentConfig?.apiProviderTypeId,
@@ -1527,6 +1563,7 @@ private fun AgentModelSelectorPopup(
         currentModelName,
     ) { mutableStateOf<ThinkingQualityMapping?>(null) }
     LaunchedEffect(
+        codexCatalog,
         currentConfig?.id,
         currentConfig?.apiProviderTypeId,
         currentConfig?.apiEndpoint,
@@ -1542,7 +1579,7 @@ private fun AgentModelSelectorPopup(
     }
     LaunchedEffect(thinkingQualityMapping, thinkingOptionId) {
         val firstOption = thinkingQualityMapping?.options?.firstOrNull()
-        if (firstOption != null && thinkingQualityMapping?.optionFor(thinkingOptionId) == null) {
+        if (thinkingQualityMapping?.directEffort != true && firstOption != null && thinkingQualityMapping?.optionFor(thinkingOptionId) == null) {
             onThinkingOptionIdChange(firstOption.id)
         }
     }
@@ -1713,6 +1750,9 @@ private fun AgentThinkingSettingsItem(
 ) {
     val thinkingTypeText =
         when {
+            thinkingQualityMapping?.directEffort == true -> if (thinkingOptionId == "default") {
+                    stringResource(R.string.codex_model_default)
+                } else thinkingOptionId
             enableThinkingMode -> stringResource(R.string.thinking_type_mode)
             else -> stringResource(R.string.thinking_type_off)
         }
@@ -1772,31 +1812,41 @@ private fun AgentThinkingSettingsItem(
                     .background(popupContainerColor)
                     .padding(horizontal = 12.dp),
         ) {
-            AgentThinkingSubSettingItem(
-                title = stringResource(R.string.thinking_mode),
-                icon = if (enableThinkingMode) Icons.Rounded.Psychology else Icons.Outlined.Psychology,
-                iconTint =
-                    if (enableThinkingMode) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                    },
-                isChecked = enableThinkingMode,
-                onToggle = onToggleThinkingMode,
-                onInfoClick = onThinkingModeInfoClick,
-            )
-            if (enableThinkingMode) {
-                thinkingQualityMapping
-                    ?.takeIf { it.control == ThinkingQualityControl.LEVELS }
-                    ?.let { mapping ->
-                        ThinkingQualitySlider(
-                            label = stringResource(R.string.thinking_quality),
-                            mapping = mapping,
-                            value = thinkingOptionId,
-                            onValueChange = onThinkingOptionIdChange,
-                            onInfoClick = onThinkingQualityInfoClick,
-                        )
-                    }
+            if (thinkingQualityMapping?.directEffort == true) {
+                CodexChoice(
+                    label = stringResource(R.string.thinking_quality),
+                    value = thinkingOptionId,
+                    options = thinkingQualityMapping.options.map { it.id },
+                    labels = thinkingQualityMapping.options.associate { it.id to it.displayLabel },
+                    onSelect = onThinkingOptionIdChange
+                )
+            } else {
+                AgentThinkingSubSettingItem(
+                    title = stringResource(R.string.thinking_mode),
+                    icon = if (enableThinkingMode) Icons.Rounded.Psychology else Icons.Outlined.Psychology,
+                    iconTint =
+                        if (enableThinkingMode) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                        },
+                    isChecked = enableThinkingMode,
+                    onToggle = onToggleThinkingMode,
+                    onInfoClick = onThinkingModeInfoClick,
+                )
+                if (enableThinkingMode) {
+                    thinkingQualityMapping
+                        ?.takeIf { it.control == ThinkingQualityControl.LEVELS }
+                        ?.let { mapping ->
+                            ThinkingQualitySlider(
+                                label = stringResource(R.string.thinking_quality),
+                                mapping = mapping,
+                                value = thinkingOptionId,
+                                onValueChange = onThinkingOptionIdChange,
+                                onInfoClick = onThinkingQualityInfoClick,
+                            )
+                        }
+                }
             }
             thinkingSlotToggles.forEach { toggle ->
                 AgentInputMenuToggleSettingItem(

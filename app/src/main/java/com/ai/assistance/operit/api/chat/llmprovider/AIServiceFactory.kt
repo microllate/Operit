@@ -1,11 +1,9 @@
 package com.ai.assistance.operit.api.chat.llmprovider
 
 import android.content.Context
-import com.ai.assistance.llama.LlamaSession
 import com.ai.assistance.operit.data.model.ApiProviderType
 import com.ai.assistance.operit.data.model.ModelConfigData
 import com.ai.assistance.operit.data.preferences.ModelConfigManager
-import com.ai.assistance.operit.plugins.toolpkg.ToolPkgAiProviderRegistry
 import com.ai.assistance.operit.util.AppLogger
 import java.io.IOException
 import java.net.InetAddress
@@ -237,23 +235,6 @@ object AIServiceFactory {
         }
     }
 
-    private fun buildAndroidLlamaSessionConfig(config: ModelConfigData): LlamaSession.Config {
-        val safeThreadCount =
-            config.llamaThreadCount.coerceAtLeast(1)
-                .coerceAtMost(Runtime.getRuntime().availableProcessors().coerceAtLeast(1))
-        return LlamaSession.Config(
-            nThreads = safeThreadCount,
-            nCtx = config.llamaContextSize.coerceAtLeast(1),
-            nBatch = 512,
-            nUBatch = 512,
-            nGpuLayers = config.llamaGpuLayers.coerceAtLeast(0),
-            useMmap = false,
-            flashAttention = false,
-            kvUnified = true,
-            offloadKqv = false
-        )
-    }
-
     /**
      * 创建AI服务实例（统一统计记录边界）。
      *
@@ -263,7 +244,7 @@ object AIServiceFactory {
      *
      * @param config 模型配置数据
      * @param modelConfigManager 模型配置管理器，用于多API Key模式
-     * @param context Android上下文，用于MNN等需要访问本地资源的提供商
+     * @param context Android上下文，用于读取登录状态
      * @return 对应的AIService实现
      */
     fun createService(
@@ -284,13 +265,6 @@ object AIServiceFactory {
         context: Context
     ): AIService {
         val providerTypeId = config.apiProviderTypeId.trim()
-        ToolPkgAiProviderRegistry.get(providerTypeId)?.let { provider ->
-            return ToolPkgJsAiProviderService(
-                config = config,
-                provider = provider
-            )
-        }
-
         val httpClient = SharedHttpClient.instance
         val customHeaders = parseCustomHeaders(config.customHeaders)
         val providerType =
@@ -308,81 +282,10 @@ object AIServiceFactory {
 
         // 图片处理支持标志
         val supportsVision = config.enableDirectImageProcessing
-        // 音频/视频输入支持标志（OpenAI兼容的多模态content数组）
-        val supportsAudio = config.enableDirectAudioProcessing
-        val supportsVideo = config.enableDirectVideoProcessing
         // Tool Call支持标志
         val enableToolCall = config.enableToolCall
 
         return when (providerType) {
-            // OpenAI格式，支持原生和兼容OpenAI API的服务
-            // xAI uses the OpenAI-compatible Chat Completions protocol.
-            ApiProviderType.XAI ->
-                XaiProvider(
-                    apiEndpoint = config.apiEndpoint,
-                    apiKeyProvider = apiKeyProvider,
-                    modelName = config.modelName,
-                    client = httpClient,
-                    customHeaders = customHeaders,
-                    supportsVision = supportsVision,
-                    supportsAudio = supportsAudio,
-                    supportsVideo = supportsVideo,
-                    enableToolCall = enableToolCall,
-                    thinkingConfigurations = config.thinkingConfigurations,
-                    thinkingOptionId = config.thinkingOptionId,
-                )
-
-            ApiProviderType.OPENAI ->
-                OpenAIProvider(
-                    apiEndpoint = config.apiEndpoint,
-                    apiKeyProvider = apiKeyProvider,
-                    modelName = config.modelName,
-                    client = httpClient,
-                    customHeaders = customHeaders,
-                    providerType = providerType,
-                    supportsVision = supportsVision,
-                    supportsAudio = supportsAudio,
-                    supportsVideo = supportsVideo,
-                    enableToolCall = enableToolCall,
-                    thinkingConfigurations = config.thinkingConfigurations,
-                    thinkingOptionId = config.thinkingOptionId,
-                    includeUsageInStream = true,
-                )
-
-            ApiProviderType.OPENAI_GENERIC,
-            ApiProviderType.OPENAI_LOCAL ->
-                OpenAIProvider(
-                    apiEndpoint = config.apiEndpoint,
-                    apiKeyProvider = apiKeyProvider,
-                    modelName = config.modelName,
-                    client = httpClient,
-                    customHeaders = customHeaders,
-                    providerType = providerType,
-                    supportsVision = supportsVision,
-                    supportsAudio = supportsAudio,
-                    supportsVideo = supportsVideo,
-                    enableToolCall = enableToolCall,
-                    thinkingConfigurations = config.thinkingConfigurations,
-                    thinkingOptionId = config.thinkingOptionId,
-                )
-
-            ApiProviderType.OPENAI_RESPONSES,
-            ApiProviderType.OPENAI_RESPONSES_GENERIC ->
-                OpenAIResponsesProvider(
-                    responsesApiEndpoint = config.apiEndpoint,
-                    apiKeyProvider = apiKeyProvider,
-                    modelName = config.modelName,
-                    client = httpClient,
-                    customHeaders = customHeaders,
-                    responsesProviderType = providerType,
-                    supportsVision = supportsVision,
-                    supportsAudio = supportsAudio,
-                    supportsVideo = supportsVideo,
-                    enableToolCall = enableToolCall,
-                    thinkingConfigurations = config.thinkingConfigurations,
-                    thinkingOptionId = config.thinkingOptionId,
-                )
-
             ApiProviderType.OPENAI_CODEX ->
                 CodexProvider(
                     authManager = com.ai.assistance.operit.data.api.CodexAuthManager.getInstance(context),
@@ -399,25 +302,7 @@ object AIServiceFactory {
                     thinkingOptionId = config.thinkingOptionId,
                 )
 
-            // Claude格式，支持Anthropic Claude系列
-            ApiProviderType.ANTHROPIC,
-            ApiProviderType.ANTHROPIC_GENERIC ->
-                ClaudeProvider(
-                    config.apiEndpoint,
-                    apiKeyProvider,
-                    config.modelName,
-                    httpClient,
-                    customHeaders,
-                    providerType,
-                    enableToolCall,
-                    config.enableClaude1hPromptCache,
-                    config.thinkingConfigurations,
-                    config.thinkingOptionId
-                )
-
-            // Gemini格式，支持Google Gemini系列及通用Gemini端点
-            ApiProviderType.GOOGLE,
-            ApiProviderType.GEMINI_GENERIC ->
+            ApiProviderType.GOOGLE ->
                 GeminiProvider(
                     config.apiEndpoint,
                     apiKeyProvider,
@@ -430,267 +315,7 @@ object AIServiceFactory {
                     config.thinkingConfigurations,
                     config.thinkingOptionId
                 )
-
-            // LM Studio使用OpenAI兼容格式
-            ApiProviderType.LMSTUDIO ->
-                OpenAIProvider(
-                    apiEndpoint = config.apiEndpoint,
-                    apiKeyProvider = apiKeyProvider,
-                    modelName = config.modelName,
-                    client = httpClient,
-                    customHeaders = customHeaders,
-                    providerType = providerType,
-                    supportsVision = supportsVision,
-                    supportsAudio = supportsAudio,
-                    supportsVideo = supportsVideo,
-                    enableToolCall = enableToolCall,
-                    thinkingConfigurations = config.thinkingConfigurations,
-                    thinkingOptionId = config.thinkingOptionId,
-                )
-
-            // Ollama使用OpenAI兼容格式
-            ApiProviderType.OLLAMA ->
-                OllamaProvider(
-                    apiEndpoint = config.apiEndpoint,
-                    apiKeyProvider = apiKeyProvider,
-                    modelName = config.modelName,
-                    client = httpClient,
-                    customHeaders = customHeaders,
-                    providerType = providerType,
-                    supportsVision = supportsVision,
-                    supportsAudio = supportsAudio,
-                    supportsVideo = supportsVideo,
-                    enableToolCall = enableToolCall,
-                    thinkingConfigurations = config.thinkingConfigurations,
-                    thinkingOptionId = config.thinkingOptionId,
-                )
-
-            // MNN本地推理引擎
-            ApiProviderType.MNN ->
-                MNNProvider(
-                    context = context,
-                    modelName = config.modelName,
-                    forwardType = config.mnnForwardType,
-                    threadCount = config.mnnThreadCount,
-                    providerType = providerType,
-                    enableToolCall = enableToolCall,
-                    supportsVision = supportsVision,
-                    supportsAudio = supportsAudio,
-                    supportsVideo = supportsVideo
-                )
-
-            // llama.cpp 本地推理引擎
-            ApiProviderType.LLAMA_CPP ->
-                LlamaProvider(
-                    context = context,
-                    modelName = config.modelName,
-                    sessionConfig = buildAndroidLlamaSessionConfig(config),
-                    providerType = providerType,
-                    enableToolCall = enableToolCall
-                )
-
-            // 阿里云（通义千问）使用QwenProvider
-            ApiProviderType.ALIYUN ->
-                QwenAIProvider(
-                    apiEndpoint = config.apiEndpoint,
-                    apiKeyProvider = apiKeyProvider,
-                    modelName = config.modelName,
-                    client = httpClient,
-                    customHeaders = customHeaders,
-                    qwenProviderType = providerType,
-                    supportsVision = supportsVision,
-                    supportsAudio = supportsAudio,
-                    supportsVideo = supportsVideo,
-                    enableToolCall = enableToolCall,
-                    thinkingConfigurations = config.thinkingConfigurations,
-                    thinkingOptionId = config.thinkingOptionId,
-                )
-
-            // 其他中文服务商，当前使用OpenAI Provider (大多数兼容OpenAI格式)
-            ApiProviderType.BAIDU,
-            ApiProviderType.XUNFEI,
-            ApiProviderType.ZHIPU,
-            ApiProviderType.BAICHUAN,
-            ApiProviderType.IFLOW,
-            ApiProviderType.INFINIAI,
-            ApiProviderType.ALIPAY_BAILING,
-            ApiProviderType.PPINFRA,
-            ApiProviderType.NOVITA,
-            ApiProviderType.MINIMAX,
-            ApiProviderType.OTHER ->
-                OpenAIProvider(
-                    apiEndpoint = config.apiEndpoint,
-                    apiKeyProvider = apiKeyProvider,
-                    modelName = config.modelName,
-                    client = httpClient,
-                    customHeaders = customHeaders,
-                    providerType = providerType,
-                    supportsVision = supportsVision,
-                    supportsAudio = supportsAudio,
-                    supportsVideo = supportsVideo,
-                    enableToolCall = enableToolCall,
-                    thinkingConfigurations = config.thinkingConfigurations,
-                    thinkingOptionId = config.thinkingOptionId,
-                )
-
-            ApiProviderType.MOONSHOT ->
-                KimiProvider(
-                    apiEndpoint = config.apiEndpoint,
-                    apiKeyProvider = apiKeyProvider,
-                    modelName = config.modelName,
-                    client = httpClient,
-                    customHeaders = customHeaders,
-                    providerType = providerType,
-                    supportsVision = supportsVision,
-                    supportsAudio = supportsAudio,
-                    supportsVideo = supportsVideo,
-                    enableToolCall = enableToolCall,
-                    thinkingConfigurations = config.thinkingConfigurations,
-                    thinkingOptionId = config.thinkingOptionId,
-                )
-            ApiProviderType.MIMO ->
-                MimoProvider(
-                    apiEndpoint = config.apiEndpoint,
-                    apiKeyProvider = apiKeyProvider,
-                    modelName = config.modelName,
-                    client = httpClient,
-                    customHeaders = customHeaders,
-                    providerType = providerType,
-                    supportsVision = supportsVision,
-                    supportsAudio = supportsAudio,
-                    supportsVideo = supportsVideo,
-                    enableToolCall = enableToolCall,
-                    thinkingConfigurations = config.thinkingConfigurations,
-                    thinkingOptionId = config.thinkingOptionId,
-                )
-            ApiProviderType.DEEPSEEK ->
-                DeepseekProvider.create(
-                    config = config,
-                    client = httpClient,
-                    customHeaders = customHeaders,
-                    apiKeyProvider = apiKeyProvider,
-                    supportsVision = supportsVision,
-                    supportsAudio = supportsAudio,
-                    supportsVideo = supportsVideo,
-                    enableToolCall = enableToolCall
-                )
-            ApiProviderType.MISTRAL ->
-                MistralProvider(
-                    apiEndpoint = config.apiEndpoint,
-                    apiKeyProvider = apiKeyProvider,
-                    modelName = config.modelName,
-                    client = httpClient,
-                    customHeaders = customHeaders,
-                    providerType = providerType,
-                    supportsVision = supportsVision,
-                    supportsAudio = supportsAudio,
-                    supportsVideo = supportsVideo,
-                    enableToolCall = enableToolCall,
-                    thinkingConfigurations = config.thinkingConfigurations,
-                    thinkingOptionId = config.thinkingOptionId,
-                )
-            ApiProviderType.SILICONFLOW ->
-                QwenAIProvider(
-                    apiEndpoint = config.apiEndpoint,
-                    apiKeyProvider = apiKeyProvider,
-                    modelName = config.modelName,
-                    client = httpClient,
-                    customHeaders = customHeaders,
-                    qwenProviderType = providerType,
-                    supportsVision = supportsVision,
-                    supportsAudio = supportsAudio,
-                    supportsVideo = supportsVideo,
-                    enableToolCall = enableToolCall,
-                    thinkingConfigurations = config.thinkingConfigurations,
-                    thinkingOptionId = config.thinkingOptionId,
-                )
-            ApiProviderType.OPENCODE ->
-                OpenCodeProvider.create(
-                    config = config,
-                    context = context,
-                    client = httpClient,
-                    customHeaders = customHeaders,
-                    apiKeyProvider = apiKeyProvider,
-                    supportsVision = supportsVision,
-                    supportsAudio = supportsAudio,
-                    supportsVideo = supportsVideo,
-                    enableToolCall = enableToolCall
-                )
-            ApiProviderType.OPENROUTER ->
-                OpenRouterProvider(
-                    apiEndpoint = config.apiEndpoint,
-                    apiKeyProvider = apiKeyProvider,
-                    modelName = config.modelName,
-                    client = httpClient,
-                    customHeaders = customHeaders,
-                    providerType = providerType,
-                    supportsVision = supportsVision,
-                    supportsAudio = supportsAudio,
-                    supportsVideo = supportsVideo,
-                    enableToolCall = enableToolCall,
-                    thinkingConfigurations = config.thinkingConfigurations,
-                    thinkingOptionId = config.thinkingOptionId,
-                )
-            ApiProviderType.FOUR_ROUTER ->
-                FourRouterProvider(
-                    apiEndpoint = config.apiEndpoint,
-                    apiKeyProvider = apiKeyProvider,
-                    modelName = config.modelName,
-                    client = httpClient,
-                    customHeaders = customHeaders,
-                    providerType = providerType,
-                    supportsVision = supportsVision,
-                    supportsAudio = supportsAudio,
-                    supportsVideo = supportsVideo,
-                    enableToolCall = enableToolCall,
-                    thinkingConfigurations = config.thinkingConfigurations,
-                    thinkingOptionId = config.thinkingOptionId,
-                )
-            ApiProviderType.NOUS_PORTAL ->
-                NousPortalProvider(
-                    apiEndpoint = config.apiEndpoint,
-                    apiKeyProvider = apiKeyProvider,
-                    modelName = config.modelName,
-                    client = httpClient,
-                    customHeaders = customHeaders,
-                    providerType = providerType,
-                    supportsVision = supportsVision,
-                    supportsAudio = supportsAudio,
-                    supportsVideo = supportsVideo,
-                    enableToolCall = enableToolCall,
-                    thinkingConfigurations = config.thinkingConfigurations,
-                    thinkingOptionId = config.thinkingOptionId,
-                )
-            ApiProviderType.DOUBAO ->
-                DoubaoAIProvider(
-                    apiEndpoint = config.apiEndpoint,
-                    apiKeyProvider = apiKeyProvider,
-                    modelName = config.modelName,
-                    client = httpClient,
-                    customHeaders = customHeaders,
-                    providerType = providerType,
-                    supportsVision = supportsVision,
-                    supportsAudio = supportsAudio,
-                    supportsVideo = supportsVideo,
-                    enableToolCall = enableToolCall,
-                    thinkingConfigurations = config.thinkingConfigurations,
-                    thinkingOptionId = config.thinkingOptionId,
-                )
-            ApiProviderType.NVIDIA ->
-                NvidiaAIProvider(
-                    apiEndpoint = config.apiEndpoint,
-                    apiKeyProvider = apiKeyProvider,
-                    modelName = config.modelName,
-                    client = httpClient,
-                    customHeaders = customHeaders,
-                    providerType = providerType,
-                    supportsVision = supportsVision,
-                    supportsAudio = supportsAudio,
-                    supportsVideo = supportsVideo,
-                    enableToolCall = enableToolCall,
-                    thinkingConfigurations = config.thinkingConfigurations,
-                    thinkingOptionId = config.thinkingOptionId,
-                )
+            else -> error("Unsupported chat provider: $providerTypeId")
         }
     }
 }

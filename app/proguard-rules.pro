@@ -94,3 +94,71 @@
 # Reactor BlockHound integration with Netty
 -dontwarn reactor.blockhound.integration.BlockHoundIntegration
 -dontwarn io.netty.util.internal.Hidden$NettyBlockHoundIntegration
+
+# Plugins look up host types and members by name. Allow R8 to optimize ordinary code.
+-dontobfuscate
+-keepattributes Signature,*Annotation*,InnerClasses,EnclosingMethod,MethodParameters,SourceFile,LineNumberTable
+-keep class kotlin.Metadata { *; }
+
+# Kotlin reflection creates screens and reads route properties.
+-keep class com.ai.assistance.operit.ui.main.screens.Screen { *; }
+-keep class com.ai.assistance.operit.ui.main.screens.Screen$* { *; }
+-keep class com.ai.assistance.operit.ui.features.packages.market.MarketInstallMarker { *; }
+
+# Gson records, MCP configuration, memory entities and generated database adapters.
+-keep class com.ai.assistance.operit.data.model.** { *; }
+-keep class com.ai.assistance.operit.data.repository.*Avatar* { *; }
+-keep class com.ai.assistance.operit.data.preferences.CharacterCardManager$* { *; }
+-keep class com.ai.assistance.operit.data.mcp.MCPLocalServer$MCPConfig* { *; }
+-keep class com.ai.assistance.operit.data.db.** { *; }
+-keep @io.objectbox.annotation.Entity class * { *; }
+
+# Java bridge entry points referenced from ToolPkg scripts rather than Kotlin.
+-keep class com.ai.assistance.operit.data.api.CodexAuthManager* { *; }
+-keep class com.ai.assistance.operit.data.api.CodexUsageSnapshot* { *; }
+-keep class com.ai.assistance.operit.data.preferences.ApiPreferences* { *; }
+-keep class com.ai.assistance.operit.api.chat.EnhancedAIService { public *; }
+-keep class com.ai.assistance.operit.api.chat.EnhancedAIService$* { public *; }
+-keep class com.ai.assistance.operit.core.application.ActivityLifecycleManager* { public *; }
+-keep class com.ai.assistance.operit.core.chat.hooks.** { public *; }
+-keep class com.ai.assistance.operit.core.chat.plugins.** { public *; }
+-keep class com.ai.assistance.operit.core.config.SystemPromptConfig* { public *; }
+-keep class com.ai.assistance.operit.core.subpack.KeyStoreHelper* { public *; }
+-keep class com.ai.assistance.operit.plugins.** { public *; }
+-keep class com.ai.assistance.operit.util.OCRUtils* { public *; }
+-keep class com.ai.assistance.operit.util.WaifuMessageProcessor* { public *; }
+-keep class com.ai.assistance.operit.integrations.tasker.** { *; }
+-keep class com.ai.assistance.operit.core.tools.javascript.QuickJsNativeRuntime* { *; }
+-keepclassmembers class * implements com.ai.assistance.operit.core.tools.javascript.QuickJsNativeRuntime$HostBridge {
+    public java.lang.String onCall(java.lang.String,java.lang.String);
+}
+
+# JNI callbacks, native signatures and fields read by the formula renderer.
+-keepclasseswithmembers,includedescriptorclasses class com.ai.assistance.** {
+    native <methods>;
+}
+-keep class com.ai.assistance.operit.terminal.Pty* { *; }
+-keepclassmembers class org.scilab.forge.jlatexmath.TeXParser { int pos; }
+-keepclassmembers class ru.noties.jlatexmath.JLatexMathDrawable$* { <fields>; }
+-keep class com.k2fsa.** { *; }
+-keep class ai.onnxruntime.** { *; }
+-keep class com.arthenica.ffmpegkit.** { *; }
+-keep class io.objectbox.** { *; }
+-keep class androidx.compose.material.icons.filled.** { *; }
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
+-keep class * extends com.google.gson.reflect.TypeToken { *; }
+-keep class org.openxmlformats.schemas.** { *; }
+-keep class org.apache.xmlbeans.impl.schema.** { *; }
+-keep class **.TypeSystemHolder { *; }
+-keep class com.ai.assistance.operit.data.api.CodexUsageWindow* { *; }
+-keep class kotlin.Result { *; }
+-keep class com.ai.assistance.operit.data.preferences.PersonaCardChatHistoryManager$ChatMessage { *; }
+-keep class com.ai.assistance.operit.ui.common.displays.JLatexMathCompatMacros { *; }
+-keep class org.scilab.forge.jlatexmath.PredefinedCommands { *; }
+-keep class org.scilab.forge.jlatexmath.PredefMacros { *; }
+
+# BC resolves its service mappings and implementation classes by name for PKCS12/BKS.
+-keep class org.bouncycastle.jce.provider.** { *; }
+-keep class org.bouncycastle.jcajce.provider.** { *; }

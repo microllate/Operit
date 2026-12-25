@@ -253,7 +253,6 @@
     <string name="permission_guide_intro_page_indicator">機能紹介 %1$d/%2$d</string>
 
     <!-- 2026-08-21 upstream UI additions -->
-    <string name="follow_chat_model_for_all_functions">すべての機能を現在のチャットモデルに合わせる</string>
     <string name="token_stats_rate_summary">1 USD = %1$s CNY</string>
     <string name="token_stats_rate_input_prefix">1 USD =</string>
     <string name="token_stats_rate_estimated">標準の推定値</string>
@@ -269,8 +268,6 @@
     <string name="token_stats_metric_requests">リクエスト</string>
     <string name="token_stats_metric_tokens">トークン</string>
     <string name="token_stats_pricing_configuration">設定上の料金</string>
-    <string name="provider_opencode">OpenCode</string>
-    <string name="provider_minimax">MiniMax</string>
     <string name="token_activity_title">利用状況</string>
     <string name="token_activity_current_streak_badge">%1$d日連続</string>
     <string name="token_activity_longest_streak_badge">最長%1$d日</string>

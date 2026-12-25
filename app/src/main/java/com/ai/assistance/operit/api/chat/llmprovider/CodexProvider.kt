@@ -7,12 +7,29 @@ import com.ai.assistance.operit.data.api.CodexOAuthProtocol
 import com.ai.assistance.operit.data.model.ApiProviderType
 import com.ai.assistance.operit.data.model.ModelOption
 import java.util.UUID
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.currentCoroutineContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
+
+internal class CodexRequestSession(
+    chatId: String?,
+    val webSocket: CodexWebSocketTransport? = null,
+    val onResponseStarted: () -> Unit = {},
+    val onToolPreview: (String) -> Unit = {},
+) : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<CodexRequestSession>
+
+    // Imported chat IDs can contain characters that are invalid in an HTTP header.
+    val id: String = if (chatId.isNullOrBlank()) {
+        UUID.randomUUID().toString()
+    } else {
+        UUID.nameUUIDFromBytes("operit-codex-chat:$chatId".toByteArray(Charsets.UTF_8)).toString()
+    }
+}
 
 private class CodexAccessTokenProvider(
     private val authManager: CodexAuthManager,
@@ -51,6 +68,12 @@ class CodexProvider(
     thinkingConfigurations = thinkingConfigurations,
     thinkingOptionId = thinkingOptionId,
 ) {
+    override suspend fun preconnectCodex() {
+        CodexCatalog.refreshIfDue(authManager)
+        val session = currentCoroutineContext()[CodexRequestSession] ?: return
+        session.webSocket?.preconnect(httpClient, createPreconnectRequest(session.id))
+    }
+
     override fun applyAuthenticationHeaders(builder: Request.Builder, currentApiKey: String) {
         super.applyAuthenticationHeaders(builder, currentApiKey)
         val accountId = authManager.currentAccountId()
@@ -58,7 +81,6 @@ class CodexProvider(
         builder.header("ChatGPT-Account-ID", accountId)
         builder.header("originator", "operit")
         builder.header("User-Agent", "Operit/${BuildConfig.VERSION_NAME}")
-        builder.header("session-id", UUID.randomUUID().toString())
         authManager.currentResidency()?.let { residency ->
             builder.header("x-openai-internal-codex-residency", residency)
         }
@@ -73,9 +95,14 @@ class CodexProvider(
         if (enableWebSearch) {
             appendWebSearchTool(requestObject)
         }
+        CodexReplayTools.normalize(requestObject)
         CodexModelVariant.applyRequestParameters(requestObject, modelName)
         requestObject.put("store", false)
-        requestObject.put("parallel_tool_calls", false)
+        if ((requestObject.optJSONArray("tools")?.length() ?: 0) > 0) {
+            requestObject.put("parallel_tool_calls", true)
+        } else {
+            requestObject.remove("parallel_tool_calls")
+        }
         val include = requestObject.optJSONArray("include") ?: JSONArray().also {
             requestObject.put("include", it)
         }
@@ -118,7 +145,7 @@ class CodexProvider(
     }
 
     override suspend fun getModelsList(_context: Context): Result<List<ModelOption>> {
-        return CodexModelListFetcher.getModelsList(httpClient)
+        return CodexCatalog.load(authManager, force = true)
     }
 
     private fun appendWebSearchTool(requestObject: JSONObject) {
@@ -198,28 +225,6 @@ class CodexProvider(
 
 }
 
-object CodexModelPolicy {
-    private val explicitlyAllowed = setOf(
-        "gpt-5.5",
-        "gpt-5.3-codex-spark",
-        "gpt-5.4",
-        "gpt-5.4-mini",
-    )
-    private val explicitlyDisallowed = setOf("gpt-5.5-pro")
-    private val versionPattern = Regex("^gpt-(\\d+\\.\\d+)")
-
-    fun allows(modelId: String, reasoningMode: String? = null): Boolean {
-        val normalized = modelId.trim().lowercase()
-        if (reasoningMode?.trim()?.equals("pro", ignoreCase = true) == true) return false
-        if (normalized in explicitlyDisallowed) return false
-        if (normalized in explicitlyAllowed) return true
-        if (normalized == "gpt-5.6") return false
-        val version = versionPattern.find(normalized)?.groupValues?.get(1)?.toDoubleOrNull()
-            ?: return false
-        return version > 5.4
-    }
-}
-
 internal object CodexModelVariant {
     private const val FAST_SUFFIX = "-fast"
 
@@ -234,70 +239,52 @@ internal object CodexModelVariant {
     fun apiModelId(modelName: String): String = modelName.removeSuffix(FAST_SUFFIX)
 }
 
-object CodexModelListFetcher {
-    suspend fun getModelsList(
-        httpClient: OkHttpClient = SharedHttpClient.instance,
-    ): Result<List<ModelOption>> {
-        return try {
-            val request = Request.Builder()
-                .url(CodexOAuthProtocol.MODEL_CATALOG_ENDPOINT)
-                .get()
-                .header("User-Agent", "Operit/${BuildConfig.VERSION_NAME}")
-                .header("Accept", "application/json")
-                .build()
-            val responseBody = withContext(Dispatchers.IO) {
-                httpClient.newCall(request).execute().use { response ->
-                    val body = response.body?.string().orEmpty()
-                    if (!response.isSuccessful) {
-                        throw IllegalStateException("OpenCode model catalog request failed with HTTP ${response.code}")
-                    }
-                    body
-                }
-            }
-            Result.success(parseModels(responseBody))
-        } catch (error: Exception) {
-            Result.failure(error)
-        }
+// A new socket sends the whole history. Keep the tool prefix deterministic and restore
+// scalar types lost when native tool arguments were saved as XML text.
+internal object CodexReplayTools {
+    private fun priority(name: String): Int = when (name) {
+        "list_files", "file_exists", "read_file_part", "read_file" -> 0
+        "find_files", "grep_code", "grep_context" -> 1
+        "execute_shell" -> 3
+        "execute_hidden_terminal_command", "wait_hidden_terminal" -> 4
+        "use_package", "package_proxy", "package_wait" -> 5
+        else -> 2
     }
 
-    internal fun parseModels(responseBody: String): List<ModelOption> {
-        val root = JSONObject(responseBody)
-        val openAiProvider = root.optJSONObject("openai")
-            ?: throw IllegalArgumentException("OpenCode model catalog has no openai provider")
-        val models = openAiProvider.optJSONObject("models")
-            ?: throw IllegalArgumentException("OpenCode model catalog has no openai models")
-        val result = mutableListOf<ModelOption>()
-        val modelKeys = models.keys()
-        while (modelKeys.hasNext()) {
-            val modelKey = modelKeys.next()
-            val model = models.optJSONObject(modelKey) ?: continue
-            val id = model.optString("id").trim()
-            val name = model.optString("name").trim()
-            if (id.isBlank() || name.isBlank() || !CodexModelPolicy.allows(id)) {
+    fun normalize(request: JSONObject) {
+        val tools = request.optJSONArray("tools") ?: return
+        val ordered = List(tools.length()) { tools.getJSONObject(it) }
+            .sortedWith(compareBy<JSONObject>(
+                { it.optString("type") },
+                { priority(it.optString("name")) },
+                { it.optString("name") }
+            ))
+        request.put("tools", JSONArray(ordered))
+        val schemas = ordered.filter { it.optString("type") == "function" }
+            .associate { it.optString("name") to it.optJSONObject("parameters")?.optJSONObject("properties") }
+        val input = request.optJSONArray("input") ?: return
+        for (index in 0 until input.length()) {
+            val item = input.optJSONObject(index) ?: continue
+            if (item.optString("type") != "function_call") continue
+            val schema = schemas[item.optString("name")] ?: continue
+            val raw = item.opt("arguments") as? String ?: continue
+            val args = try {
+                JSONObject(raw)
+            } catch (_: org.json.JSONException) {
                 continue
             }
-            result += ModelOption(id = id, name = name)
-
-            val modes = model.optJSONObject("experimental")?.optJSONObject("modes") ?: continue
-            val modeKeys = modes.keys()
-            while (modeKeys.hasNext()) {
-                val mode = modeKeys.next().trim()
-                if (mode.isBlank()) continue
-                val modeConfig = modes.optJSONObject(mode) ?: continue
-                val reasoningMode = modeConfig
-                    .optJSONObject("provider")
-                    ?.optJSONObject("body")
-                    ?.optJSONObject("reasoning")
-                    ?.optString("mode")
-                    ?.trim()
-                if (!CodexModelPolicy.allows(id, reasoningMode)) continue
-
-                result += ModelOption(
-                    id = "$id-$mode",
-                    name = "$name ${mode.replaceFirstChar { it.uppercaseChar() }}",
-                )
+            var changed = false
+            for (key in args.keys().asSequence().toList()) {
+                val text = args.opt(key) as? String ?: continue
+                val value: Any = when (schema.optJSONObject(key)?.optString("type")) {
+                    "integer" -> text.toLongOrNull()?.takeIf { it.toString() == text } ?: continue
+                    "boolean" -> text.toBooleanStrictOrNull() ?: continue
+                    else -> continue
+                }
+                args.put(key, value)
+                changed = true
             }
+            if (changed) item.put("arguments", args.toString())
         }
-        return result
     }
 }

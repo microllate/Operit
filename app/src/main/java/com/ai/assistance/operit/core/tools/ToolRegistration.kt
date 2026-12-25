@@ -3,6 +3,7 @@ package com.ai.assistance.operit.core.tools
 import android.content.Context
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.api.chat.enhance.ToolExecutionManager
+import com.ai.assistance.operit.api.chat.enhance.PackageExecutions
 import com.ai.assistance.operit.core.tools.climode.CliToolModeSupport
 import com.ai.assistance.operit.core.tools.climode.ToolExposureMode
 import com.ai.assistance.operit.core.tools.defaultTool.ToolGetter
@@ -270,7 +271,12 @@ fun registerAllTools(handler: AIToolHandler, context: Context) {
             name = "execute_shell",
             descriptionGenerator = { tool ->
                 val command = tool.parameters.find { it.name == "command" }?.value ?: ""
-                s(R.string.toolreg_execute_shell_desc, command)
+                if (tool.parameters.any { it.name == "environment" && it.value.trim().equals("termux", true) }) {
+                    val dir = tool.parameters.firstOrNull { it.name == "workdir" }?.value.orEmpty()
+                    "Termux [" + dir.ifBlank { "~" } + "] " + command
+                } else {
+                    s(R.string.toolreg_execute_shell_desc, command)
+                }
             },
             executor = { tool ->
                 val adbTool = ToolGetter.getShellToolExecutor(context)
@@ -348,6 +354,12 @@ fun registerAllTools(handler: AIToolHandler, context: Context) {
                             return terminalTool.executeCommandInSessionStream(tool)
                         }
                     }
+    )
+
+    handler.registerTool(
+            name = "wait_hidden_terminal",
+            descriptionGenerator = { "wait_hidden_terminal" },
+            executor = { tool -> ToolGetter.getTerminalCommandExecutor(context).waitHiddenTerminal(tool) }
     )
 
     handler.registerTool(
@@ -858,6 +870,17 @@ fun registerAllTools(handler: AIToolHandler, context: Context) {
             }
     )
 
+    handler.registerTool(
+            name = "remember_common_fact",
+            descriptionGenerator = { tool ->
+                val title = tool.parameters.find { it.name == "title" }?.value ?: ""
+                s(R.string.toolreg_create_memory_desc, title)
+            },
+            executor = { tool ->
+                ToolGetter.getMemoryQueryToolExecutor(context).invoke(tool)
+            }
+    )
+
     // 注册创建记忆工具
     handler.registerTool(
             name = "create_memory",
@@ -1133,6 +1156,17 @@ fun registerAllTools(handler: AIToolHandler, context: Context) {
                     forwardedParameters = resolvedInvocation.forwardedParameters,
                     useEnglish = useEnglish
                 )
+            }
+    )
+
+    handler.registerTool(
+            name = "package_wait",
+            descriptionGenerator = { "package_wait" },
+            executor = { tool ->
+                val id = tool.parameters.firstOrNull { it.name == "execution_id" }?.value?.trim().orEmpty()
+                val owner = ToolExecutionManager.currentToolRuntimeContext()
+                val access = resolveCurrentRoleCardToolAccess()
+                runBlocking { PackageExecutions.collect(id, owner, access) }
             }
     )
 

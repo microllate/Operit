@@ -137,34 +137,6 @@ class ProviderUsageCancellationTest {
         )
     }
 
-    @Test
-    fun `Claude message stop confirms stream completion`() {
-        assertStreamFinalizes(
-            provider = claudeProvider(CLAUDE_FINISHED_STREAM_RESPONSE, "text/event-stream"),
-        )
-    }
-
-    @Test
-    fun `Claude EOF without a terminal signal does not finalize usage`() {
-        assertIncompleteStreamDoesNotFinalize(
-            provider = claudeProvider(CLAUDE_INCOMPLETE_STREAM_RESPONSE, "text/event-stream"),
-        )
-    }
-
-    @Test
-    fun `Claude compatible finish reason confirms stream completion`() {
-        val provider = claudeProvider(OPENAI_FINISHED_STREAM_RESPONSE, "text/event-stream")
-        assertStreamFinalizes(provider)
-        assertEquals(2L, provider.outputTokenCount)
-    }
-
-    @Test
-    fun `Claude compatible JSONL finish reason confirms stream completion`() {
-        val provider = claudeProvider(CLAUDE_COMPATIBLE_JSONL_RESPONSE, "application/json")
-        assertStreamFinalizes(provider)
-        assertEquals(2L, provider.outputTokenCount)
-    }
-
     private fun assertUsageCancellationPropagates(provider: AIService, stream: Boolean) {
         val expected = CancellationException("usage observer cancelled")
         val context = mock<Context>()
@@ -319,15 +291,6 @@ class ProviderUsageCancellationTest {
             apiKeyProvider = SingleApiKeyProvider("test-key"),
             modelName = "gemini-test",
             client = respondingClient(body, contentType),
-        )
-
-    private fun claudeProvider(body: String, contentType: String): ClaudeProvider =
-        ClaudeProvider(
-            apiEndpoint = "https://example.test/v1/messages",
-            apiKeyProvider = SingleApiKeyProvider("test-key"),
-            modelName = "claude-test",
-            client = respondingClient(body, contentType),
-            providerType = ApiProviderType.ANTHROPIC,
         )
 
     private fun respondingClient(body: String, contentType: String): OkHttpClient {

@@ -22,8 +22,8 @@ import com.ai.assistance.operit.api.chat.EnhancedAIService
 import com.ai.assistance.operit.core.chat.AIMessageManager
 import com.ai.assistance.operit.core.tools.AIToolHandler
 import com.ai.assistance.operit.core.tools.FileOperationData
-import com.ai.assistance.operit.data.collects.ApiProviderConfigs
-import com.ai.assistance.operit.data.model.ApiKeyFormatValidator
+import com.ai.assistance.operit.api.chat.llmprovider.ChatConfigReadiness
+import com.ai.assistance.operit.data.api.CodexAuthManager
 import com.ai.assistance.operit.data.model.ApiProviderType
 import com.ai.assistance.operit.data.model.AttachmentInfo
 import com.ai.assistance.operit.data.model.AITool
@@ -93,6 +93,10 @@ import com.ai.assistance.operit.services.ChatServiceUiBridge
 import com.ai.assistance.operit.services.EmptyChatServiceUiBridge
 import com.ai.assistance.operit.ui.features.chat.util.MessageImageGenerator
 import com.ai.assistance.operit.ui.features.chat.components.CharacterSelectorTarget
+import com.ai.assistance.operit.ui.features.chat.components.style.input.common.ChatInputEvents
+import com.ai.assistance.operit.ui.features.chat.components.style.input.common.ChatInputHookContext
+import com.ai.assistance.operit.ui.features.chat.components.style.input.common.ChatInputHookRegistry
+import com.ai.assistance.operit.ui.features.chat.components.style.input.common.ChatInputSubmitActions
 import com.ai.assistance.operit.ui.features.chat.components.style.input.common.PendingQueueMessageItem
 enum class ChatHistoryDisplayMode {
     BY_CHARACTER_CARD,
@@ -430,20 +434,17 @@ class ChatViewModel(private val context: Context) : ViewModel() {
                 isApiConfigInitialized,
                 activeChatModelConfig,
                 activeChatConfigId,
-                effectiveChatConfigTarget
-            ) { initialized, config, activeConfigId, effectiveConfigTarget ->
+                effectiveChatConfigTarget,
+                CodexAuthManager.getInstance(context).authState
+            ) { initialized, config, activeConfigId, effectiveConfigTarget, auth ->
                 initialized &&
                     config != null &&
                     config.id == activeConfigId &&
                     effectiveConfigTarget.isResolved &&
                     effectiveConfigTarget.configId == activeConfigId &&
-                    ApiProviderType.fromProviderTypeId(config.apiProviderTypeId) ==
-                        ApiProviderType.DEEPSEEK &&
-                    ApiProviderConfigs.requiresApiKey(
-                        ApiProviderType.DEEPSEEK,
-                        config.apiEndpoint
-                    ) &&
-                    !ApiKeyFormatValidator.hasUsableKey(config)
+                    !ChatConfigReadiness.evaluate(
+                        config, 0, codexAuthenticated = auth != null
+                    ).isReady
             }.collect { shouldShow ->
                 _shouldShowConfigDialog.value = shouldShow
             }
@@ -572,9 +573,6 @@ class ChatViewModel(private val context: Context) : ViewModel() {
 
     fun updateApiProviderType(providerType: ApiProviderType) = apiConfigDelegate.updateApiProviderType(providerType)
     fun saveApiSettings() = apiConfigDelegate.saveApiSettings()
-    suspend fun saveDeepSeekConfiguration(configId: String, apiKey: String) {
-        apiConfigDelegate.saveDeepSeekConfiguration(configId, apiKey)
-    }
     fun useDefaultConfig() {
         if (apiConfigDelegate.useDefaultConfig()) {
             uiStateDelegate.showToast(context.getString(R.string.chat_use_default_config_continue))
@@ -680,6 +678,9 @@ class ChatViewModel(private val context: Context) : ViewModel() {
             )
         }
     }
+
+    internal suspend fun keepCodexConnected(chatId: String) =
+        messageCoordinationDelegate.keepCodexConnected(chatId)
 
     fun switchChat(chatId: String) {
         chatHistoryDelegate.switchChat(chatId)
@@ -859,6 +860,7 @@ class ChatViewModel(private val context: Context) : ViewModel() {
                     uiStateDelegate.showToast(context.getString(R.string.chat_no_active_conversation))
                     return@launch
                 }
+                val summaryWorkspace = messageCoordinationDelegate.summaryWorkspaceOrNotify(currentChatId) ?: return@launch
                 if (message.sender != "user" && message.sender != "ai") {
                     uiStateDelegate.showToast(context.getString(R.string.chat_no_messages_to_summarize))
                     return@launch
@@ -906,7 +908,13 @@ class ChatViewModel(private val context: Context) : ViewModel() {
                     messagesToSummarize,
                     autoContinue = false,
                     isGroupChat = isGroupChat,
-                    summaryConfig = summaryConfig
+                    summaryConfig = summaryConfig,
+                    workspacePath = summaryWorkspace,
+                    chatId = currentChatId,
+                    summarySpaceId = messageCoordinationDelegate.summaryMemorySpace(currentChatId),
+                    sendHiddenSummary = { instruction ->
+                        messageCoordinationDelegate.sendManualSummaryThroughChat(currentChatId, instruction)
+                    }
                 )
 
                 if (summaryMessage != null) {
@@ -915,6 +923,7 @@ class ChatViewModel(private val context: Context) : ViewModel() {
                         summaryMessage = summaryMessage,
                         beforeTimestamp = beforeTimestamp,
                         afterTimestamp = afterTimestamp,
+                        chatIdOverride = currentChatId,
                     )
 
                     messageCoordinationDelegate.refreshStableContextWindow(chatId = currentChatId)
@@ -1491,6 +1500,57 @@ class ChatViewModel(private val context: Context) : ViewModel() {
         pendingMessageQueueStore.enqueue(chatId, text, isQueueBlocked)
     }
 
+    fun prioritizePendingMessage(chatId: String, id: Long) {
+        pendingMessageQueueStore.prioritize(chatId, id)
+    }
+
+    fun attachPendingMessages(chatId: String, inputStyle: String): Boolean {
+        val service = EnhancedAIService.getChatInstance(context, chatId)
+        return service.attachPendingUpdates(chatId) { emit ->
+            pendingMessageQueueStore.deliverBatch(chatId) { pending ->
+                submitPendingMessage(chatId, pending, inputStyle, true) { text ->
+                    emit(text)
+                    true
+                }
+            }
+        }
+    }
+
+    internal suspend fun submitPendingMessage(
+        chatId: String,
+        item: PendingQueueMessageItem,
+        inputStyle: String,
+        processing: Boolean,
+        send: suspend (String) -> Boolean,
+    ): Boolean {
+        val hook = ChatInputHookContext(
+            context = context.applicationContext, eventName = ChatInputEvents.SUBMIT_REQUESTED,
+            chatId = chatId, text = item.text, selectionStart = item.text.length,
+            selectionEnd = item.text.length, isProcessing = processing, inputStyle = inputStyle,
+            source = "queue", submitSource = "queue"
+        )
+        val decision = withContext(Dispatchers.Main.immediate) {
+            ChatInputHookRegistry.dispatchSubmitRequested(hook).also { result ->
+                val notice = when (result.action) {
+                    ChatInputSubmitActions.BLOCK, ChatInputSubmitActions.CONSUME -> result.message
+                    else -> result.noticeMessage
+                }
+                if (!notice.isNullOrBlank()) showToast(notice)
+            }
+        }
+        when (decision.action) {
+            ChatInputSubmitActions.BLOCK -> return false
+            ChatInputSubmitActions.CONSUME -> return true
+        }
+        val text = decision.text ?: item.text
+        if (!send(text)) return false
+        ChatInputHookRegistry.dispatchNotification(hook.copy(
+            eventName = ChatInputEvents.SUBMITTED, text = text,
+            selectionStart = text.length, selectionEnd = text.length
+        ))
+        return true
+    }
+
     fun removePendingQueueMessage(chatId: String, messageId: Long): PendingQueueMessageItem? =
         pendingMessageQueueStore.remove(chatId, messageId)
 
@@ -1504,10 +1564,6 @@ class ChatViewModel(private val context: Context) : ViewModel() {
 
     fun consumePendingQueueAutoDequeueSignal(chatId: String, isQueueBlocked: Boolean): Boolean =
         pendingMessageQueueStore.consumeAutoDequeueSignal(chatId, isQueueBlocked)
-
-    fun suppressNextPendingQueueAutoDequeue(chatId: String) {
-        pendingMessageQueueStore.suppressNextAutoDequeue(chatId)
-    }
 
     suspend fun removeLastVisibleUserMessageFromCurrentChat(text: String): Boolean {
         val chatId = currentChatId.value ?: return false
@@ -3023,8 +3079,8 @@ class ChatViewModel(private val context: Context) : ViewModel() {
                     return@launch
                 }
 
-                val cleanerRegexs = speechServiceProfiles.getCurrentTtsProfile().cleanerRegexs
-                val cleanedText = TtsCleaner.clean(message, cleanerRegexs)
+                val ttsProfile = speechServiceProfiles.getCurrentTtsProfile()
+                val cleanedText = TtsCleaner.clean(message, ttsProfile.cleanerRegexs)
                 val cleanMessage = WaifuMessageProcessor.cleanContentForWaifu(cleanedText)
                 AppLogger.d(
                     TAG,
@@ -3038,7 +3094,16 @@ class ChatViewModel(private val context: Context) : ViewModel() {
                     return@launch
                 }
 
-                val segments = TtsSegmenter.split(cleanMessage)
+                val readWholeMessage = when (ttsProfile.serviceType) {
+                    VoiceServiceFactory.VoiceServiceType.EDGE_TTS -> true
+                    VoiceServiceFactory.VoiceServiceType.HTTP_TTS -> ttsProfile.httpConfig.readWholeMessage
+                    else -> false
+                }
+                val segments = if (readWholeMessage) {
+                    listOf(cleanMessage)
+                } else {
+                    TtsSegmenter.split(cleanMessage)
+                }
                 AppLogger.d(TAG, "speech[segments] count=${segments.size} lengths=${segments.joinToString(prefix = "[", postfix = "]") { it.length.toString() }}")
                 var isFirstSegment = true
                 for ((index, segment) in segments.withIndex()) {

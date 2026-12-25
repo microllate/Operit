@@ -14,7 +14,6 @@
     <string name="nav_item_agreement">Acuerdo de usuario</string>
     <string name="nav_help">Centro de ayuda</string>
     <string name="menu">Menú</string>
-    <string name="token_config">Obtener clave</string>
 
     <!-- Tool Test Names -->
     <string name="write_small_file_test">Escribir archivo pequeño</string>
@@ -33,7 +32,6 @@
     <string name="terminal">Terminal</string>
     <string name="toolbox">Caja de herramientas</string>
     <string name="mcp">MCP</string>
-    <string name="token_config_title">Configuración de token DeepSeek</string>
     <string name="chat_history_settings">Gestión del historial de chat</string>
 
     <!-- Attachment Panel -->
@@ -531,8 +529,6 @@
     <string name="theme_bg_media">Configuración de medios de fondo</string>
     <string name="enable_tool_call">Habilitar llamada a herramientas</string>
     <string name="enable_tool_call_desc">Cuando está desactivado, se utiliza el mecanismo de llamada a herramientas integrado. Cuando está activado, se utiliza la interfaz nativa de la API para llamadas a herramientas (requiere soporte del modelo)</string>
-    <string name="enable_deepseek_reasoning">Habilitar modo de razonamiento DeepSeek</string>
-    <string name="enable_deepseek_reasoning_desc">Cuando está habilitado, el contenido dentro de la etiqueta &lt;think&gt; se enviará como reasoning_content al modelo DeepSeek, para admitir la llamada a herramientas en modelos de razonamiento como DeepSeek-R1</string>
     <string name="theme_media_image">Imagen</string>
     <string name="theme_media_video">Video</string>
     <string name="theme_no_bg_selected">Haz clic en el botón de selección para agregar un fondo</string>
@@ -958,7 +954,7 @@
     <string name="function_desc_title_generation">Genera un título breve y preciso para la conversación a partir del primer mensaje del usuario.</string>
     <string name="function_desc_summary">Comprimir el contexto y generar resúmenes de chat</string>
     <string name="function_desc_memory">Procesar recuerdos y almacenarlos en la biblioteca de memoria</string>
-    <string name="function_desc_file_binding">Procesa la vinculación inteligente y mezcla de contenido de archivos, proporcionando capacidades de procesamiento de código más precisas. Se recomienda usar modelos rápidos y económicos como Gemini Flash, no se recomienda usar DeepSeek R1</string>
+    <string name="function_desc_file_binding">Procesa la vinculación inteligente y mezcla de contenido de archivos, proporcionando capacidades de procesamiento de código más precisas.</string>
     <string name="function_desc_ui_controller">Utilizado para la exploración y operación automáticas de interfaces de UI. El modelo de controlador de UI correspondiente solo se activará cuando el usuario solicite explícitamente usar un «agente» para el control, por ejemplo eligiendo modelos dedicados como autoglm-phone-9b.</string>
     
     <!-- Functional Prompt Config Screen -->
@@ -1209,7 +1205,6 @@
     <string name="api_provider">Proveedor API</string>
     <string name="select_api_provider">Haz clic para seleccionar proveedor API</string>
     <string name="select">Seleccionar</string>
-    <string name="default_config_model_restriction">Al usar configuración predeterminada, solo se puede usar el modelo deepseek-v4-flash</string>
     <string name="api_settings_saved">Configuración API guardada</string>
     <string name="save_api_settings">Guardar Configuración API</string>
     <string name="available_models_list">Lista de Modelos Disponibles</string>
@@ -1223,34 +1218,7 @@
     <string name="close">Cerrar</string>
     
     <!-- API Provider names -->
-    <string name="provider_openai">ChatGPT API</string>
-    <string name="provider_xai">SpaceXAI (Grok)</string>
-    <string name="provider_openai_responses">ChatGPT Responses API</string>
-    <string name="provider_openai_responses_generic">OpenAI Responses (Genérico)</string>
-    <string name="provider_openai_generic">OpenAI genérico</string>
-    <string name="provider_anthropic">Anthropic (Serie Claude)</string>
-    <string name="provider_anthropic_generic">Anthropic genérico</string>
     <string name="provider_google">Google (Serie Gemini)</string>
-    <string name="provider_gemini_generic">Gemini genérico</string>
-    <string name="provider_baidu">Baidu (Serie ERNIE)</string>
-    <string name="provider_aliyun">Alibaba Cloud (Serie Qwen)</string>
-    <string name="provider_xunfei">iFLYTEK (Serie Spark)</string>
-    <string name="provider_zhipu">Zhipu AI (Serie ChatGLM)</string>
-    <string name="provider_baichuan">Modelos Baichuan</string>
-    <string name="provider_moonshot">Moonshot AI</string>
-    <string name="provider_deepseek">Modelos Deepseek</string>
-    <string name="provider_mistral">Mistral AI (Codestral)</string>
-    <string name="provider_siliconflow">SiliconFlow</string>
-    <string name="provider_iflow">iFlow</string>
-    <string name="provider_openrouter">OpenRouter (Hub Multi-modelo)</string>
-    <string name="provider_opencode">OpenCode</string>
-    <string name="provider_infiniai">InfiniAI</string>
-    <string name="provider_lmstudio">LM Studio (modelo local)</string>
-    <string name="provider_ollama">Ollama (modelo local)</string>
-    <string name="provider_openai_local">OpenAI compatible (modelo local)</string>
-    <string name="provider_novita">Novita AI</string>
-    <string name="provider_minimax">MiniMax</string>
-    <string name="provider_other">Otros proveedores</string>
     <string name="select_api_provider_title">Seleccionar Proveedor API</string>
     <string name="search_providers">Buscar proveedores</string>
     <!-- ModelParametersSection strings -->
@@ -1382,8 +1350,6 @@
     <string name="thinking_quality">Intensidad de pensamiento</string>
     <string name="thinking_quality_desc">Solo funciona en el modo de pensamiento. Los valores disponibles siguen el mapeo real del modelo y del proveedor actuales.</string>
     
-    <string name="provider_doubao">Doubao (Modelo Volcano)</string>
-    <string name="provider_nvidia">NVIDIA (API Catalog)</string>
 
     <string name="speech_services_stt_type_openai">OpenAI STT (Remoto)</string>
     <string name="speech_services_stt_type_deepgram">Deepgram STT (Remoto)</string>
@@ -1789,8 +1755,8 @@
     <string name="avatar_preview_error_log">Error de vista previa del avatar: %1$s</string>
     <string name="how_to_import_tap_to_expand">¿Cómo crear e importar modelos? (tocar para expandir)</string>
     <string name="how_to_import_tap_to_collapse">¿Cómo crear e importar modelos? (tocar para colapsar)</string>
-    <string name="avatar_config_supported_formats">Soporta: DragonBones (.json + _tex.json + _tex.png), WebP (.webp), MP4 (.mp4), MMD (.pmx/.pmd + .vmd opcional), glTF (.glb/.gltf), FBX (.fbx).</string>
-    <string name="avatar_config_import_methods">Importación directa de archivos soporta .glb/.gltf/.mp4/.fbx; DragonBones, WebP, MP4, MMD, glTF de múltiples archivos, o FBX con texturas/recursos externos, importe .zip.</string>
+    <string name="avatar_config_supported_formats">Soporta: WebP (.webp) / MP4 (.mp4)</string>
+    <string name="avatar_config_import_methods">Importa MP4 directamente o usa un ZIP con archivos WebP o MP4.</string>
     <string name="avatar_mood_trigger_mapping_title">Mapeo de disparo de Mood</string>
     <string name="avatar_mood_trigger_mapping_desc">El &lt;mood&gt; devuelto por la mascota de escritorio y el avatar de voz coincidirá primero con el disparador aquí. Solo los tipos personalizados con animación vinculada se agregarán al prompt.</string>
     <string name="avatar_no_model_actions">El avatar actual no tiene acciones disponibles</string>
@@ -1852,13 +1818,9 @@
     <string name="github_star_description">Estrella de GitHub</string>
     <string name="network_status_label">Estado de red</string>
     <string name="config_title">Asistente Operit AI</string>
-    <string name="config_description">Usa una clave API de DeepSeek o configura otro servicio de modelos</string>
     <string name="config_api_key_label">Clave API</string>
-    <string name="config_api_key_placeholder">Clave API de DeepSeek</string>
     <string name="config_save_button">Confirmar y guardar</string>
-    <string name="config_get_token">Obtener clave API de DeepSeek</string>
     <string name="config_saving">Guardando...</string>
-    <string name="config_api_key_invalid_format">El formato de la clave API de DeepSeek es incorrecto. Usa solo letras ASCII, números y símbolos, sin espacios ni caracteres invisibles.</string>
     <string name="config_use_free">Usar gratis (de los contribuyentes)</string>
     <string name="config_custom">Configurar otro modelo</string>
     <string name="config_free_usage_exceeded">Se agotaron los usos gratuitos de hoy</string>
@@ -1880,10 +1842,6 @@
     <string name="one_click_config_login_prompt">Inicie sesión o regístrese</string>
     <string name="one_click_config_info_text">Primero inicie sesión o regístrese. Después de iniciar sesión, el sistema obtendrá automáticamente la clave API.</string>
     <string name="one_click_config_getting_key">Obteniendo clave API...</string>
-    <string name="token_info_title">Obtener Token de API de DeepSeek</string>
-    <string name="token_info_content">Será redirigido al sitio web oficial de la API de DeepSeek. Incorporamos el acceso al sitio oficial de DeepSeek porque consideramos que es la API más rentable para uso doméstico, no solo por su potente rendimiento, sino también por sus diversos descuentos y caché en disco que reducen los costos de uso.\n\nEl acceso a la API y la configuración del Token no están relacionados con el desarrollador del software. No proporcionaremos ningún servicio al respecto ni cobraremos ninguna tarifa.\n\nPara la primera vez que use su propio token, se recomienda recargar solo 1 yuan, que es más que suficiente.</string>
-    <string name="token_info_cancel">Cancelar</string>
-    <string name="token_info_confirm">Ir a obtener</string>
     <string name="free_usage_message_1">No abuses tanto, o realmente quebraremos qwq</string>
     <string name="free_usage_cancel">Cancelar</string>
     <string name="free_usage_message_2">No siempre aproveches a los contribuyentes, el autor también lo pasa mal, uu</string>
@@ -2350,7 +2308,7 @@
     <string name="avatar_import_methods_desc">- Seleccionar archivo directamente: .glb / .gltf / .mp4 / .fbx\n- Importación ZIP: DragonBones, WebP, MP4, MMD, glTF de múltiples archivos, o paquete FBX con texturas/recursos externos</string>
     <string name="import_structure_guide_tap_to_expand">Guía de estructura de importación (tocar para expandir)</string>
     <string name="import_structure_guide_tap_to_collapse">Guía de estructura de importación (tocar para colapsar)</string>
-    <string name="import_structure_guide_content">Esta es la estructura de directorios del "paquete de importación" (ZIP o archivo seleccionado internamente), no el almacenamiento interno de la aplicación.\n\nDragonBones (.zip)\n  my_dragonbones.zip\n    any_folder_name/\n      hero_ske.json\n      hero_tex.json\n      hero_tex.png\n  Requisito: los nombres de archivo ske/tex json/png deben tener el mismo prefijo.\n\nWebP (.zip)\n  my_webp.zip\n    any_folder_name/\n      idle.webp\n      talking.webp\n      happy.webp\n  Requisito: al menos un archivo .webp.\n\nMP4\n  Método A (archivo directo):\n    avatar.mp4\n  Método B (.zip):\n    my_mp4.zip\n      any_folder_name/\n        idle.mp4\n        talking.mp4\n        happy.mp4\n  Requisito: al menos un archivo .mp4.\n\nMMD (.zip)\n  my_mmd.zip\n    any_folder_name/\n      character.pmx (o .pmd)\n      motions/idle.vmd (opcional)\n      textures/...\n  Requisito: mantener las rutas relativas referenciadas por PMX/PMD.\n\nglTF\n  Método A (archivo directo):\n    avatar.glb\n  Método B (glTF de múltiples archivos usando .zip):\n    my_gltf.zip\n      any_folder_name/\n        avatar.gltf\n        avatar.bin\n        textures/...\n  Requisito: mantener las rutas relativas referenciadas por .gltf.\n\nFBX\n  Método A (archivo directo, solo recursos autocontenidos):\n    avatar.fbx\n  Método B (texturas/recursos externos usar .zip):\n    my_fbx.zip\n      any_folder_name/\n        avatar.fbx\n        textures/...\n  Requisito: la carga directa de .fbx solo admite recursos incrustados; si el modelo referencia texturas externas u otros recursos, mantenga las rutas relativas y colóquelos en un ZIP.</string>
+    <string name="import_structure_guide_content">MP4: avatar.mp4\n\nWebP ZIP: my_webp.zip\n    idle.webp\n    talking.webp\n\nMP4 ZIP: my_mp4.zip\n    idle.mp4\n    talking.mp4</string>
     <string name="about_avatar_formats">Esta aplicación admite múltiples formatos de avatar virtual, incluido DragonBones. A continuación se presentan instrucciones para crear e importar modelos.</string>
     <string name="making_models_desc_general">    · Puede utilizar varias herramientas para crear su modelo de avatar virtual.\n    · Para DragonBones, se recomienda usar el nuevo editor en línea, o el editor fuera de línea v5.6.3 anterior.</string>
     <string name="exporting_files_desc_general">    · Siga la guía de exportación para el formato que haya elegido.\n    · Para DragonBones, al exportar datos, seleccione JSON como tipo y versión 5.5 (actualmente no se admite el runtime 6.0).\n    · Los archivos principales exportados son: *_ske.json, *_tex.json, *_tex.png.</string>
@@ -2494,7 +2452,6 @@
     <string name="overlay_settings_failed">No se pudo abrir la configuración de superposición</string>
     <string name="battery_settings_failed">No se pudo abrir la configuración de optimización de batería</string>
     <string name="accessibility_settings_failed">No se pudo abrir la configuración de accesibilidad</string>
-    <string name="provider_installed">Proveedor de servicios instalado</string>
     <string name="shizuku_not_found">No se encuentra la aplicación Shizuku</string>
     <string name="shizuku_start_failed">No se pudo iniciar la aplicación Shizuku</string>
     <string name="doc_link_failed">No se pudo abrir el enlace de documentación</string>
@@ -2909,17 +2866,12 @@
     <string name="tool_process_limit_remover_desc">Gestionar el límite de procesos fantasma en Android 12+, permitiendo más procesos secundarios en segundo plano</string>
     <string name="tool_html_packager">Empaquetador HTML</string>
     <string name="tool_html_packager_desc">Empaqueta archivos HTML y sus dependencias en un solo archivo HTML, fácil de compartir e implementar</string>
-    <string name="tool_autoglm_one_click">Configuración con un clic de AutoGLM</string>
-    <string name="tool_autoglm_one_click_desc">Configura el modelo autoglm-phone para el controlador de UI con un clic y cambia al paquete de herramientas AutoGLM</string>
     <string name="tool_autoglm_tool">Ejecución de AutoGLM</string>
     <string name="tool_autoglm_tool_desc">Usa el agente autoglm-phone para ejecutar tareas de automatización del teléfono paso a paso</string>
     <string name="autoglm_config_name">Configuración de AutoGLM</string>
-    <string name="autoglm_one_click_title">Configuración con un clic de AutoGLM</string>
-    <string name="autoglm_one_click_subtitle">Crea automáticamente la configuración del modelo autoglm-phone de Zhipu para el controlador de UI y cambia al paquete de herramientas AutoGLM.</string>
     <string name="autoglm_open_apikey_center">Ir a la página de API Key de Zhipu</string>
     <string name="autoglm_open_apikey_tip">Después de iniciar sesión, crea y copia la API Key en la plataforma Zhipu</string>
     <string name="autoglm_api_key_placeholder">Pega aquí tu API Key de Zhipu</string>
-    <string name="autoglm_one_click_button">Configurar AutoGLM con un clic</string>
     <string name="process_limit_title">Eliminar límite de procesos fantasma</string>
     <string name="process_limit_subtitle">Gestionar el límite de procesos fantasma en Android 12+</string>
     <string name="process_limit_info_title">Acerca del límite de procesos fantasma</string>
@@ -3528,7 +3480,6 @@ Ahora puede usar el modo AutoGLM en la interfaz de conversación.</string>
     <string name="screen_title_text_to_speech">Texto a voz</string>
     <string name="screen_title_speech_to_text">Reconocimiento de voz</string>
     <string name="screen_title_process_limit_remover">Eliminar límite de procesos de ilusión</string>
-    <string name="screen_title_autoglm_one_click">Configuración con un clic de AutoGLM</string>
     <string name="screen_title_autoglm_tool">Ejecución de autoglm</string>
     <string name="screen_title_default_assistant_guide">Configuración del asistente predeterminado</string>
     <string name="screen_title_mcp_market">Mercado MCP</string>
@@ -3785,18 +3736,11 @@ Ahora puede usar el modo AutoGLM en la interfaz de conversación.</string>
     <string name="enable_direct_video_processing_desc">Al activarlo, el video se enviará directamente a la IA para su procesamiento, en lugar de extraer fotogramas/analizar mediante una herramienta</string>
     <string name="enable_google_search">Habilitar Google Search</string>
     <string name="enable_google_search_desc">Al activarlo, Gemini usará Google Search para mejorar las respuestas (pueden generarse costos adicionales)</string>
-    <string name="enable_claude_1h_prompt_cache">Habilitar caché de prompts de Claude de 1 hora</string>
-    <string name="enable_claude_1h_prompt_cache_desc">Al activarlo, Claude y proveedores compatibles con Claude usarán un TTL de caché de prompts de 1 hora</string>
     <string name="search_sources">Fuentes de búsqueda</string>
     <string name="clear">Limpiar</string>
     <string name="models_selected_suffix"> seleccionado(s)</string>
     <string name="model_name_multiple_hint"> (se pueden separar varios modelos con comas)</string>
     <string name="auto_save_failed">Error al guardar automáticamente</string>
-    <string name="provider_nous_portal">Nous Portal</string>
-    <string name="provider_alipay_bailing">Modelo Bailing de Alipay</string>
-    <string name="provider_mnn">Inferencia local MNN</string>
-    <string name="provider_llama_cpp">Inferencia local llama.cpp</string>
-    <string name="provider_ppinfra">Paiyun</string>
     <string name="reset">Restablecer</string>
     <string name="collapsed">Contraído</string>
     <string name="expanded">Expandido</string>
@@ -4240,32 +4184,6 @@ Ahora puede usar el modo AutoGLM en la interfaz de conversación.</string>
     <string name="custom">Personalizado</string>
     <string name="voice_assistant_widget_description">Inicio rápido del asistente de voz Operit</string>
     <string name="voice_assistant_widget_title">Asistente de voz</string>
-    <string name="screen_title_mnn_model_download">Descarga de modelo MNN</string>
-    <string name="mnn_model_download">Descargar modelo MNN</string>
-    <string name="mnn_model_management">Gestión de modelos</string>
-    <string name="mnn_download_from_modelscope">Descargar desde ModelScope</string>
-    <string name="mnn_model_size">Tamaño del modelo: %1$.2f GB</string>
-    <string name="mnn_downloading">Descargando</string>
-    <string name="mnn_download_speed">Velocidad: %1$s</string>
-    <string name="mnn_download_complete">Descarga completada</string>
-    <string name="mnn_download_failed">Error en la descarga: %1$s</string>
-    <string name="mnn_no_models_downloaded">No hay modelos descargados</string>
-    <string name="mnn_select_downloaded_model">Seleccionar modelo descargado</string>
-    <string name="mnn_model_name_only">Nombre del modelo</string>
-    <string name="mnn_download_progress">Progreso: %1$d%%</string>
-    <string name="mnn_pause_download">Pausar descarga</string>
-    <string name="mnn_resume_download">Reanudar descarga</string>
-    <string name="mnn_delete_model">Eliminar modelo</string>
-    <string name="mnn_confirm_delete">¿Confirmar eliminación de este modelo?</string>
-    <string name="mnn_loading_models">Cargando lista de modelos...</string>
-    <string name="mnn_connecting">Conectando...</string>
-    <string name="mnn_load_failed">Error al cargar</string>
-    <string name="mnn_retry">Reintentar</string>
-    <string name="mnn_start_download">Iniciar descarga</string>
-    <string name="mnn_no_local_models">Aún no se ha descargado ningún modelo</string>
-    <string name="mnn_go_download">Ir a descargar</string>
-    <string name="mnn_search_models">Buscar modelos...</string>
-    <string name="mnn_no_search_results">No se encontraron modelos coincidentes</string>
     <string name="persona_card_generation_title">Tarjeta de personaje a modificar</string>
     <string name="error_character_card_not_exist">La tarjeta de personaje no existe</string>
     <string name="error_unsupported_field">Campo no compatible: %1$s</string>
@@ -4702,33 +4620,6 @@ Ahora puede usar el modo AutoGLM en la interfaz de conversación.</string>
     <string name="show_message_token_stats">Mostrar resumen de tokens del mensaje</string>
     <string name="show_message_token_stats_description">Mostrar información concisa de tokens ascendentes/descendentes y caché en la parte inferior de los mensajes de IA</string>
 
-    <string name="mnn_local_model_tip">La capacidad de comprensión del modelo local es deficiente. Se recomienda desactivar el enlace de memoria y activar la desactivación de herramientas para conversar.</string>
-    <string name="mnn_model_path">Ruta del archivo del modelo</string>
-    <string name="mnn_model_path_placeholder">Introduce la ruta completa del archivo del modelo MNN</string>
-    <string name="mnn_forward_type">Tipo de cálculo</string>
-    <string name="mnn_thread_count">Número de hilos</string>
-    <string name="llama_local_model_tip">La capacidad de comprensión del modelo local es deficiente. Se recomienda desactivar el enlace de memoria y activar la desactivación de herramientas para conversar.</string>
-    <string name="llama_local_model_download_tip">El modelo llama.cpp debe descargarse por separado (.gguf). Coloca el archivo del modelo en la siguiente carpeta y luego escribe el nombre del archivo en "Nombre del modelo":</string>
-    <string name="llama_local_model_dir">Directorio de modelos predeterminado: %1$s</string>
-    <string name="llama_auto_config_tip">Parámetros compatibles con Android como tamaño de lote, mmap, Flash Attention, KV, etc., ya están integrados. Para uso normal, solo necesitas ajustar el número de hilos, el tamaño del contexto y el número de capas de GPU.</string>
-    <string name="llama_select_downloaded_model">Seleccionar modelo descargado</string>
-    <string name="llama_thread_count">Número de hilos</string>
-    <string name="llama_context_size">Longitud del contexto</string>
-    <string name="llama_context_size_subtitle">En Android, se recomienda empezar con 2048. Un tamaño demasiado grande puede provocar fallos de inicialización por presión de memoria.</string>
-    <string name="llama_batch_size">Tamaño de lote</string>
-    <string name="llama_batch_size_subtitle">Se recomienda no superar 512 y no ser mayor que la longitud del contexto.</string>
-    <string name="llama_ubatch_size">Tamaño de microlote</string>
-    <string name="llama_ubatch_size_subtitle">Se recomienda no superar el tamaño de lote. En Android, 512 suele ser más estable.</string>
-    <string name="llama_gpu_layers">Capas de GPU</string>
-    <string name="llama_gpu_layers_subtitle">Solo tiene efecto si la compilación actual incluye backend de GPU. 0 significa solo CPU.</string>
-    <string name="llama_use_mmap">Usar mmap</string>
-    <string name="llama_use_mmap_subtitle">En Android, se recomienda desactivarlo por defecto. En muchos dispositivos, desactivarlo facilita la carga de GGUF.</string>
-    <string name="llama_flash_attention">Activar Flash Attention</string>
-    <string name="llama_flash_attention_subtitle">En dispositivos móviles, se recomienda desactivarlo por defecto para evitar inestabilidad en algunos backends de Android.</string>
-    <string name="llama_kv_unified">Caché KV unificada</string>
-    <string name="llama_kv_unified_subtitle">Para chats de una sola sesión, se recomienda activarlo por defecto para reducir la sobrecarga de gestión de contexto en Android.</string>
-    <string name="llama_offload_kqv">Descargar KQV a GPU</string>
-    <string name="llama_offload_kqv_subtitle">Solo tiene sentido si el número de capas de GPU es mayor que 0. Se ignora automáticamente si no hay backend de GPU.</string>
     <string name="workflow_execution_running">Ejecutando…</string>
     <string name="workflow_execution_success">Ejecución exitosa</string>
     <string name="workflow_execution_failed">Ejecución fallida</string>
@@ -5662,7 +5553,6 @@ Ahora puede usar el modo AutoGLM en la interfaz de conversación.</string>
     <string name="graph_end_node_not_exist">El nodo de destino \'%1$s\' no existe</string>
     <string name="stream_tag_required">La etiqueta debe estar configurada</string>
     <string name="stream_data_required">El flujo de datos debe estar configurado</string>
-    <string name="deepseek_request_body">Cuerpo de la solicitud final del modo de razonamiento DeepSeek: </string>
     <string name="admin_shell_permission">Se requiere permiso de administrador del dispositivo para ejecutar operaciones del sistema</string>
     <string name="virtual_display_not_ready">La pantalla virtual de Shower aún no está lista</string>
     <string name="xml_content">Contenido XML</string>
@@ -6251,14 +6141,6 @@ Ahora puede usar el modo AutoGLM en la interfaz de conversación.</string>
     <string name="html_export_group">Grupo</string>
     <string name="html_export_message_count">Mensajes</string>
     <string name="html_export_footer">Exportado desde Operit AI Assistant</string>
-    <string name="mnn_no_cache_data">Sin datos en caché</string>
-    <string name="mnn_response_empty">El cuerpo de la respuesta está vacío</string>
-    <string name="mnn_fetch_repo_files_failed">Error al obtener la lista de archivos del repositorio: %1$s</string>
-    <string name="mnn_download_failed_http">Error de descarga: HTTP %1$d %2$s</string>
-    <string name="mnn_rename_failed">Error al renombrar</string>
-    <string name="mnn_unknown_error">Error desconocido</string>
-    <string name="mnn_download_file_failed">Error al descargar el archivo: %1$s (HTTP %2$d)</string>
-    <string name="mnn_download_paused">Descarga pausada</string>
     <string name="mcp_send_command">Enviar comando del puente</string>
     <string name="mcp_service_label">Servicio</string>
     <string name="mcp_other_params">Otros parámetros</string>
@@ -6340,24 +6222,7 @@ Ahora puede usar el modo AutoGLM en la interfaz de conversación.</string>
     <string name="ai_message_dialogue_review">\n\nRevisión del diálogo:\n</string>
     <string name="ai_message_continue_task_if_complete">%1$s\n\nContinúa, si la tarea está completa, genera un resumen</string>
     <string name="ai_message_user_label">Usuario</string>
-    <string name="mnn_model_dir_not_exist">El directorio del modelo no existe: %1$s\nAsegúrate de que el modelo se haya descargado</string>
-    <string name="mnn_config_not_exist">El archivo de configuración no existe: %1$s\nAsegúrate de que el modelo se haya descargado completamente</string>
-    <string name="mnn_cannot_create_session">No se puede crear la sesión MNN LLM. Verifica el archivo del modelo y la configuración</string>
-    <string name="mnn_user_prompt">Usuario: %1$s\n</string>
-    <string name="mnn_assistant_prompt">Asistente: %1$s\n</string>
-    <string name="mnn_system_prompt">Sistema: %1$s\n</string>
-    <string name="mnn_message_format">Usuario: %1$s\n</string>
-    <string name="mnn_assistant">Asistente: </string>
 
-    <string name="mnn_error_with_message">Error: %1$s</string>
-    <string name="mnn_session_not_initialized">Error: Sesión LLM no inicializada</string>
-    <string name="mnn_reasoning_error">\n\n[Error en el proceso de razonamiento]</string>
-    <string name="mnn_generic_error">Error: %1$s</string>
-    <string name="mnn_model_not_configured">Nombre del modelo no configurado</string>
-    <string name="mnn_model_dir_missing">El directorio del modelo no existe: %1$s\nDescargue el modelo primero</string>
-    <string name="mnn_file_status">Estado del archivo:</string>
-    <string name="mnn_init_failed">Error al inicializar el modelo</string>
-    <string name="mnn_connection_success">¡Conexión con el modelo MNN LLM exitosa!\n\nModelo: %1$s\nDirectorio: %2$s\nTamaño total: %3$s\n\n%4$s</string>
     <string name="apk_unnamed_function">(Función sin nombre)</string>
     <string name="apk_unknown_error">Error desconocido</string>
     <string name="apk_extract_failed">Error al extraer APK: %1$s</string>
@@ -6446,8 +6311,6 @@ Ahora puede usar el modo AutoGLM en la interfaz de conversación.</string>
     <string name="gemini_error_connection_timeout">Tiempo de espera agotado o conexión interrumpida. Reintentos: %1$d. Detalles: %2$s</string>
     <string name="gemini_connection_success">¡Conexión exitosa!</string>
     <string name="gemini_connection_test_failed">Prueba de conexión fallida: %1$s</string>
-    <string name="provider_error_response_empty">La respuesta de la API está vacía.</string>
-    <string name="provider_error_parsing_failed">Error al analizar la respuesta.</string>
     <string name="provider_error_retry_message">%1$s, reintento %2$d en curso...</string>
     <string name="provider_error_timeout">Tiempo de espera agotado.</string>
     <string name="provider_error_unknown_host">No se puede resolver el host.</string>
@@ -6724,10 +6587,6 @@ Ahora puede usar el modo AutoGLM en la interfaz de conversación.</string>
     <string name="a11y_wizard_risk_acknowledgment">He comprendido y acepto los riesgos de suspensión de cuenta o restricción de funciones en otras aplicaciones debido al permiso de accesibilidad, y asumo las consecuencias</string>
     <string name="a11y_wizard_new_version_detected">Nueva versión detectada</string>
     <string name="a11y_wizard_installed_version">Instalado: %1$s</string>
-    <string name="url_config_api_key">Clave API</string>
-    <string name="url_config_usage">Uso</string>
-    <string name="url_config_top_up">Recargar</string>
-    <string name="url_config_profile">Perfil</string>
     <string name="floating_chat_window_title">Ventana flotante de asistente AI</string>
     <string name="floating_chat_running_in_background">El asistente AI se está ejecutando en segundo plano</string>
     <string name="ocr_cannot_read_image">No se puede leer el archivo de imagen: %1$s</string>
@@ -6847,13 +6706,6 @@ Ahora puede usar el modo AutoGLM en la interfaz de conversación.</string>
     <string name="conversation_analyze_image_prompt">Por favor, analiza esta imagen.</string>
     <string name="conversation_analyze_audio_prompt">Por favor, analiza este audio.</string>
     <string name="conversation_analyze_video_prompt">Por favor, analiza este video.</string>
-    <string name="llama_error_model_file_not_exist">El archivo del modelo no existe: %1$s</string>
-    <string name="llama_error_create_session_failed">Error al crear la sesión de llama.cpp (nativeCreateSession devolvió 0)</string>
-    <string name="llama_error_prefix">Error</string>
-    <string name="llama_error_session_create_failed">Error: No se pudo crear la sesión de llama.cpp (verifique el archivo del modelo y la compilación JNI)</string>
-    <string name="llama_error_chat_template_failed">Error: No se pudo aplicar la plantilla de chat del modelo (llama_model_chat_template/llama_chat_apply_template)</string>
-    <string name="llama_error_inference_failed">Ocurrió un error durante la inferencia de llama.cpp</string>
-    <string name="llama_error_inference_tag">[Ocurrió un error durante la inferencia]</string>
     <string name="task_error_execution_failed">Error al ejecutar la tarea: %1$s</string>
     <string name="task_context_original_request">Solicitud original del usuario: %1$s</string>
     <string name="task_context_current_task">Tarea actual: %1$s</string>
@@ -7064,7 +6916,6 @@ Ahora puede usar el modo AutoGLM en la interfaz de conversación.</string>
     <string name="speech_services_vits_options_hint">Opcional: sample_rate, threads, noise_scale, length_scale, noise_w, frontend, text_mode, speaker_count, nombres de entrada, tokens blank/bos/eos, model_path, config_path, lexicon_path, etc.</string>
     <string name="speech_services_vits_options_error">JSON de parámetros VITS/Piper no válido</string>
     <string name="memory_auto_update_runtime_status">Memorias pendientes de extraer: %1$d, próximo guardado en %2$d minutos</string>
-    <string name="provider_4router">4Router</string>
     <string name="character_card_memory_profile_binding">Vinculación de configuración de memoria</string>
     <string name="character_card_memory_profile_follow_global">Seguir global</string>
     <string name="character_card_memory_profile_fixed_profile">Configuración fija</string>
@@ -7218,7 +7069,6 @@ Ahora puede usar el modo AutoGLM en la interfaz de conversación.</string>
     </plurals>
     <string name="pin_chat">Fijar chat</string>
     <string name="unpin_chat">Desfijar chat</string>
-    <string name="provider_mimo">Xiaomi MiMo</string>
     <string name="waifu_merge_send">Combinar y enviar</string>
     <string name="waifu_merge_send_desc">Al enviar varios mensajes cortos consecutivos, se combinan en uno después de una pausa y se envían a la IA</string>
     <string name="waifu_merge_send_delay">Intervalo de combinación</string>
@@ -7623,8 +7473,6 @@ Ahora puede usar el modo AutoGLM en la interfaz de conversación.</string>
     <string name="token_stats_chart_next_bucket">Siguiente intervalo de tiempo</string>
     <string name="token_stats_chart_bucket_of">Intervalo %1$d / %2$d</string>
     <string name="token_stats_chart_summary">%1$s, %2$s, %3$s, total %4$s</string>
-    <string name="enable_deepseek_web_search">Habilitar búsqueda web de DeepSeek</string>
-    <string name="enable_deepseek_web_search_desc">Al usar el endpoint de DeepSeek Responses, permite que el modelo utilice la búsqueda web del servidor.</string>
     <string name="enable_codex_web_search">Habilitar búsqueda web de Codex</string>
     <string name="enable_codex_web_search_desc">Después de iniciar sesión en Codex, permite que el modelo utilice la búsqueda web del servidor.</string>
     <string name="search_query_label">Consulta</string>
@@ -7662,10 +7510,8 @@ Ahora puede usar el modo AutoGLM en la interfaz de conversación.</string>
     <string name="workflow_storage_file_root_invalid">Error de formato del archivo de flujo de trabajo: %1$s no es un objeto JSON</string>
     <string name="workflow_storage_invalid_files">Se encontraron %1$d archivos de flujo de trabajo con formato incorrecto y se omitieron: %2$s</string>
     <string name="workflow_storage_single_file_invalid">Error de formato del archivo de flujo de trabajo, no se puede abrir: %1$s</string>
-    <string name="mnn_error_request_cancelled">La solicitud ha sido cancelada por el usuario</string>
     <string name="openai_file_omitted">El contenido del archivo se ha omitido; el modelo actual no admite el procesamiento de archivos</string>
     <string name="conversation_media_file_link">&lt;link type="file" id="%1$s" filename="%2$s"&gt;PDF&lt;/link&gt;</string>
-    <string name="llama_error_request_cancelled">La solicitud ha sido cancelada por el usuario</string>
     <string name="chat_category_all">Todos</string>
     <string name="chat_category_recent">Recientes</string>
     <string name="chat_category_favorites">Favoritos</string>

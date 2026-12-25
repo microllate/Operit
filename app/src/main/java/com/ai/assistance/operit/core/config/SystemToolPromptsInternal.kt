@@ -12,19 +12,7 @@ object SystemToolPromptsInternal {
                 categoryName = "Internal Tools",
                 tools =
                     listOf(
-                        ToolPrompt(
-                            name = "execute_shell",
-                            description = "Execute a device shell command.",
-                            parametersStructured =
-                                listOf(
-                                    ToolParameterSchema(
-                                        name = "command",
-                                        type = "string",
-                                        description = "shell command to execute",
-                                        required = true
-                                    )
-                                )
-                        ),
+                        shellToolPrompt(chinese = false),
                         ToolPrompt(
                             name = "apply_file",
                             description = "Applies edits to a file by finding and replacing/deleting a matched content block.",
@@ -94,8 +82,13 @@ object SystemToolPromptsInternal {
                                 )
                         ),
                         ToolPrompt(
+                            name = "wait_hidden_terminal",
+                            description = "Wait up to 20s for a pending hidden command. Poll again if RUNNING. Never resubmit it.",
+                            parametersStructured = listOf(ToolParameterSchema(name = "task_id", description = "RUNNING task_id", required = true))
+                        ),
+                        ToolPrompt(
                             name = "execute_hidden_terminal_command",
-                            description = "Execute a command in a hidden non-PTY terminal executor. Commands using the same executor_key reuse the same hidden login context and are not shown in the visible terminal UI.",
+                            description = "Execute a command in a hidden non-PTY terminal executor. Commands using the same executor_key reuse the same hidden login context and are not shown in the visible terminal UI. Batch independent absolute-path reads (ls, cat, head, tail, wc, stat) using distinct executor_key values read1/read2. If RUNNING after 20s in chat, use wait_hidden_terminal.",
                             parametersStructured =
                                 listOf(
                                     ToolParameterSchema(
@@ -644,7 +637,7 @@ object SystemToolPromptsInternal {
                                 ToolParameterSchema(name = "content_type", type = "string", description = "optional", required = false, default = "\"text/plain\""),
                                 ToolParameterSchema(name = "source", type = "string", description = "optional", required = false, default = "\"ai_created\""),
                                 ToolParameterSchema(name = "folder_path", type = "string", description = "optional", required = false, default = "\"\""),
-                                ToolParameterSchema(name = "tags", type = "string", description = "optional, comma-separated string", required = false)
+                                ToolParameterSchema(name = "tags", type = "string", description = "optional, comma-separated string。For project notes, include one `问题:<key>` tag. Reuse a key only after confirming it refers to the same issue.", required = false)
                             )
                         ),
                         ToolPrompt(
@@ -2011,7 +2004,7 @@ object SystemToolPromptsInternal {
                                     ToolParameterSchema(
                                         name = "api_provider_type",
                                         type = "string",
-                                        description = "optional, provider enum name (e.g. OPENAI_GENERIC/OPENAI_LOCAL/OPENAI_RESPONSES_GENERIC/DEEPSEEK/MIMO/GEMINI_GENERIC/LMSTUDIO/OLLAMA/MNN/LLAMA_CPP)",
+                                        description = "optional, provider enum name (e.g. OPENAI_CODEX/GOOGLE)",
                                         required = false
                                     ),
                                     ToolParameterSchema(
@@ -2192,7 +2185,7 @@ object SystemToolPromptsInternal {
                                     ToolParameterSchema(
                                         name = "api_provider_type",
                                         type = "string",
-                                        description = "optional, provider enum name",
+                                        description = "optional, OPENAI_CODEX or GOOGLE",
                                         required = false
                                     ),
                                     ToolParameterSchema(
@@ -2376,45 +2369,9 @@ object SystemToolPromptsInternal {
                                         required = false
                                     ),
                                     ToolParameterSchema(
-                                        name = "enable_claude_1h_prompt_cache",
-                                        type = "boolean",
-                                        description = "optional, Claude 1-hour prompt cache switch",
-                                        required = false
-                                    ),
-                                    ToolParameterSchema(
                                         name = "enable_tool_call",
                                         type = "boolean",
                                         description = "optional, enable provider-native tool call",
-                                        required = false
-                                    ),
-                                    ToolParameterSchema(
-                                        name = "mnn_forward_type",
-                                        type = "integer",
-                                        description = "optional, MNN forward type",
-                                        required = false
-                                    ),
-                                    ToolParameterSchema(
-                                        name = "mnn_thread_count",
-                                        type = "integer",
-                                        description = "optional, MNN thread count",
-                                        required = false
-                                    ),
-                                    ToolParameterSchema(
-                                        name = "llama_thread_count",
-                                        type = "integer",
-                                        description = "optional, llama.cpp thread count",
-                                        required = false
-                                    ),
-                                    ToolParameterSchema(
-                                        name = "llama_context_size",
-                                        type = "integer",
-                                        description = "optional, llama.cpp context size",
-                                        required = false
-                                    ),
-                                    ToolParameterSchema(
-                                        name = "llama_gpu_layers",
-                                        type = "integer",
-                                        description = "optional, llama.cpp GPU layer count",
                                         required = false
                                     ),
                                     ToolParameterSchema(
@@ -3004,19 +2961,7 @@ object SystemToolPromptsInternal {
                 categoryName = "内部工具",
                 tools =
                     listOf(
-                        ToolPrompt(
-                            name = "execute_shell",
-                            description = "执行设备 Shell 命令。",
-                            parametersStructured =
-                                listOf(
-                                    ToolParameterSchema(
-                                        name = "command",
-                                        type = "string",
-                                        description = "要执行的命令",
-                                        required = true
-                                    )
-                                )
-                        ),
+                        shellToolPrompt(chinese = true),
                         ToolPrompt(
                             name = "apply_file",
                             description = "通过查找并替换/删除匹配的内容块来编辑文件。",
@@ -3086,8 +3031,13 @@ object SystemToolPromptsInternal {
                                 )
                         ),
                         ToolPrompt(
+                            name = "wait_hidden_terminal",
+                            description = "按任务号等待隐藏命令结果，每次最多等20秒。仍在运行时继续查询，切勿重复执行。",
+                            parametersStructured = listOf(ToolParameterSchema(name = "task_id", description = "RUNNING task_id", required = true))
+                        ),
+                        ToolPrompt(
                             name = "execute_hidden_terminal_command",
-                            description = "在隐藏的非 PTY 终端执行器中执行命令。使用相同 executor_key 的命令会复用同一个后台登录上下文，且不会显示在可见终端 UI 中。",
+                            description = "在隐藏的非 PTY 终端执行器中执行命令。使用相同 executor_key 的命令会复用同一个后台登录上下文，且不会显示在可见终端 UI 中。独立的绝对路径简单读取（ls、cat、head、tail、wc、stat）同轮使用不同 executor_key（read1、read2）可并行。聊天中等待20秒后若返回 RUNNING，使用 wait_hidden_terminal 查询。",
                             parametersStructured =
                                 listOf(
                                     ToolParameterSchema(
@@ -3636,7 +3586,7 @@ object SystemToolPromptsInternal {
                                 ToolParameterSchema(name = "content_type", type = "string", description = "可选", required = false, default = "\"text/plain\""),
                                 ToolParameterSchema(name = "source", type = "string", description = "可选", required = false, default = "\"ai_created\""),
                                 ToolParameterSchema(name = "folder_path", type = "string", description = "可选", required = false, default = "\"\""),
-                                ToolParameterSchema(name = "tags", type = "string", description = "可选, 逗号分隔的字符串", required = false)
+                                ToolParameterSchema(name = "tags", type = "string", description = "可选, 逗号分隔的字符串。项目记忆请加一个「问题:<编号>」标签。确认是同一个问题后才沿用原编号。", required = false)
                             )
                         ),
                         ToolPrompt(
@@ -5003,7 +4953,7 @@ object SystemToolPromptsInternal {
                                     ToolParameterSchema(
                                         name = "api_provider_type",
                                         type = "string",
-                                        description = "可选，提供商枚举名（如 OPENAI_GENERIC/OPENAI_LOCAL/OPENAI_RESPONSES_GENERIC/DEEPSEEK/MIMO/GEMINI_GENERIC/LMSTUDIO/OLLAMA/MNN/LLAMA_CPP）",
+                                        description = "可选，提供商枚举名（如 OPENAI_CODEX/GOOGLE）",
                                         required = false
                                     ),
                                     ToolParameterSchema(
@@ -5184,7 +5134,7 @@ object SystemToolPromptsInternal {
                                     ToolParameterSchema(
                                         name = "api_provider_type",
                                         type = "string",
-                                        description = "可选，提供商枚举名",
+                                        description = "可选，OPENAI_CODEX 或 GOOGLE",
                                         required = false
                                     ),
                                     ToolParameterSchema(
@@ -5368,45 +5318,9 @@ object SystemToolPromptsInternal {
                                         required = false
                                     ),
                                     ToolParameterSchema(
-                                        name = "enable_claude_1h_prompt_cache",
-                                        type = "boolean",
-                                        description = "可选，Claude 1 小时提示缓存开关",
-                                        required = false
-                                    ),
-                                    ToolParameterSchema(
                                         name = "enable_tool_call",
                                         type = "boolean",
                                         description = "可选，是否开启模型原生 Tool Call",
-                                        required = false
-                                    ),
-                                    ToolParameterSchema(
-                                        name = "mnn_forward_type",
-                                        type = "integer",
-                                        description = "可选，MNN 前向类型",
-                                        required = false
-                                    ),
-                                    ToolParameterSchema(
-                                        name = "mnn_thread_count",
-                                        type = "integer",
-                                        description = "可选，MNN 线程数",
-                                        required = false
-                                    ),
-                                    ToolParameterSchema(
-                                        name = "llama_thread_count",
-                                        type = "integer",
-                                        description = "可选，llama.cpp 线程数",
-                                        required = false
-                                    ),
-                                    ToolParameterSchema(
-                                        name = "llama_context_size",
-                                        type = "integer",
-                                        description = "可选，llama.cpp 上下文大小",
-                                        required = false
-                                    ),
-                                    ToolParameterSchema(
-                                        name = "llama_gpu_layers",
-                                        type = "integer",
-                                        description = "可选，llama.cpp GPU 层数",
                                         required = false
                                     ),
                                     ToolParameterSchema(

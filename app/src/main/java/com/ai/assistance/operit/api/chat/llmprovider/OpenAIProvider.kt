@@ -37,6 +37,7 @@ import java.net.UnknownHostException
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.*
@@ -104,12 +105,17 @@ open class OpenAIProvider(
     // private val client: OkHttpClient = HttpClientFactory.instance
 
     protected val JSON = "application/json".toMediaType()
+    private val codexCallIdAttribute = Regex("\\bcodex_call_id=\"([A-Za-z0-9_-]{1,128})\"")
+    private val codexCallIdPattern = Regex("[A-Za-z0-9_-]{1,128}")
 
     // 当前活跃的Call对象，用于取消流式传输
     private var activeCall: Call? = null
 
     // 当前活跃的Response对象，用于强制关闭流
     private var activeResponse: Response? = null
+
+    @Volatile
+    private var activeCodexSocket: CodexWebSocketTransport? = null
 
     @Volatile
     private var isManuallyCancelled = false
@@ -201,6 +207,14 @@ open class OpenAIProvider(
         throw IOException(exceptionMessage)
     }
 
+    private fun logCodexResponseModel(response: JSONObject?) {
+        if (providerType != ApiProviderType.OPENAI_CODEX) return
+
+        // Record the server's model ID independently of the configured request model.
+        val responseModel = response?.opt("model") as? String
+        AppLogger.d("CodexModel", "response.model=${responseModel?.takeIf { it.isNotBlank() } ?: "<missing>"}")
+    }
+
     // 重置token计数
     override fun resetTokenCounts() {
         tokenCacheManager.resetTokenCounts()
@@ -221,11 +235,6 @@ open class OpenAIProvider(
         return OpenAIResponsesPayloadAdapter.createReasoningMetadataTag(item)
     }
 
-    protected open fun createResponsesMessageMetadataTag(
-        item: JSONObject,
-        bufferedText: String
-    ): String? = null
-
     protected open fun parseResponsesNonStreamingResponse(
         jsonResponse: JSONObject
     ): OpenAIResponsesPayloadAdapter.ParsedResponseOutput {
@@ -243,6 +252,7 @@ open class OpenAIProvider(
 
      override fun cancelStreaming() {
          isManuallyCancelled = true
+         activeCodexSocket?.cancelRequest()
          runCatching { activeResponse?.close() }
          activeResponse = null
          activeCall?.let {
@@ -324,51 +334,8 @@ open class OpenAIProvider(
             AppLogger.d(tag, "${prefix.trimEnd()}[empty]")
             return
         }
-        logLargeString(tag, finalOutput, prefix)
+        AppLogger.d(tag, "${prefix.trimEnd()} chars=${finalOutput.length}")
     }
-
-     protected fun sanitizeImageDataForLogging(json: JSONObject): JSONObject {
-         fun sanitizeObject(obj: JSONObject) {
-             fun sanitizeArray(arr: JSONArray) {
-                 for (i in 0 until arr.length()) {
-                     val value = arr.get(i)
-                     when (value) {
-                         is JSONObject -> sanitizeObject(value)
-                         is JSONArray -> sanitizeArray(value)
-                         is String -> {
-                             if (value.startsWith("data:") && value.contains(";base64,")) {
-                                 arr.put(i, "[image base64 omitted, length=${value.length}]")
-                             }
-                         }
-                     }
-                 }
-             }
-
-             val keys = obj.keys()
-             while (keys.hasNext()) {
-                 val key = keys.next()
-                 val value = obj.get(key)
-                 when (value) {
-                     is JSONObject -> sanitizeObject(value)
-                     is JSONArray -> sanitizeArray(value)
-                     is String -> {
-                         if (value.startsWith("data:") && value.contains(";base64,")) {
-                             obj.put(key, "[image base64 omitted, length=${value.length}]")
-                         } else if (
-                             key == "data" &&
-                                 value.length > 256 &&
-                                 value.all { it.isLetterOrDigit() || it == '+' || it == '/' || it == '=' || it == '\n' || it == '\r' }
-                         ) {
-                             obj.put(key, "[base64 omitted, length=${value.length}]")
-                         }
-                     }
-                 }
-             }
-         }
-
-         sanitizeObject(json)
-         return json
-     }
 
     private fun getOutputImagesDir(): File {
         val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
@@ -581,11 +548,11 @@ open class OpenAIProvider(
         enableThinking: Boolean = false,
         stream: Boolean = true,
         availableTools: List<ToolPrompt>? = null,
-        preserveThinkInHistory: Boolean = false
+        preserveThinkInHistory: Boolean = false,
+        codexSessionId: String? = null
     ): RequestBody {
-        val jsonString =
+        val requestJson =
             createRequestBodyInternal(context, chatHistory, modelParameters, stream, availableTools, preserveThinkInHistory)
-        val requestJson = JSONObject(jsonString)
         ThinkingConfigurationApplier.apply(
             context = context,
             requestJson = requestJson,
@@ -596,10 +563,11 @@ open class OpenAIProvider(
             enableThinking = enableThinking,
             optionId = thinkingOptionId,
         )
-        return createJsonRequestBody(requestJson.toString())
+        return createJsonRequestBody(requestJson.toString(), context)
     }
 
-    protected fun createJsonRequestBody(jsonString: String): RequestBody {
+    protected fun createJsonRequestBody(jsonString: String, captureContext: Context? = null): RequestBody {
+        captureContext?.let { FirstRequestCapture.captureIfArmed(it, jsonString) }
         return jsonString.toByteArray(Charsets.UTF_8).toRequestBody(JSON)
     }
 
@@ -612,8 +580,8 @@ open class OpenAIProvider(
         modelParameters: List<ModelParameter<*>> = emptyList(),
         stream: Boolean = true,
         availableTools: List<ToolPrompt>? = null,
-        preserveThinkInHistory: Boolean = false
-    ): String {
+        preserveThinkInHistory: Boolean = false,
+    ): JSONObject {
         val jsonObject = JSONObject()
         jsonObject.put("model", modelName)
         jsonObject.put("stream", stream) // 根据stream参数设置
@@ -702,15 +670,7 @@ open class OpenAIProvider(
 
         customizeFinalRequestObject(finalRequestObject, messagesArray, toolsJson)
 
-        // 使用分块日志函数记录请求体（省略过长的tools字段）
-        val logJson = JSONObject(finalRequestObject.toString())
-        if (logJson.has("tools")) {
-            val toolsArray = logJson.getJSONArray("tools")
-            logJson.put("tools", "[${toolsArray.length()} tools omitted for brevity]")
-        }
-        val sanitizedLogJson = sanitizeImageDataForLogging(logJson)
-        logLargeString("AIService", sanitizedLogJson.toString(4), "Request body: ")
-        return finalRequestObject.toString()
+        return finalRequestObject
     }
 
     protected open fun comparableRoleForTurn(turn: PromptTurn): String {
@@ -767,7 +727,8 @@ open class OpenAIProvider(
     ): List<PromptTurn> {
         return StructuredToolCallBridge.compileHistoryForProvider(
             buildEffectiveHistory(chatHistory),
-            useToolCall = useToolCall
+            useToolCall = useToolCall,
+            isolateSummary = providerType == ApiProviderType.OPENAI_CODEX
         )
     }
 
@@ -1049,7 +1010,9 @@ open class OpenAIProvider(
             for (i in 0 until toolCalls.length()) {
                 val sourceToolCall = toolCalls.optJSONObject(i) ?: continue
                 val toolCall = JSONObject(sourceToolCall.toString())
-                val callId = generatedToolCallId(nextToolCallOrdinal++)
+                val ordinal = nextToolCallOrdinal++
+                val nativeCallId = toolCall.remove("codex_call_id") as? String
+                val callId = nativeCallId ?: generatedToolCallId(ordinal)
                 toolCall.put("id", callId)
                 queuedToolCalls.put(toolCall)
                 queuedOpenToolCalls.add(
@@ -1417,7 +1380,7 @@ open class OpenAIProvider(
 
             // 构建XML格式
             val toolTagName = ChatMarkupRegex.generateRandomToolTagName()
-            xml.append("\n<$toolTagName name=\"$name\">")
+            xml.append(toolCallStartTag(toolTagName, name, toolCall.optString("id")))
 
             // 添加所有参数
             val keys = params.keys()
@@ -1484,6 +1447,17 @@ open class OpenAIProvider(
         return if (base.isEmpty()) "0" else base
     }
 
+    private fun toolCallStartTag(tagName: String, name: String, callId: String): String {
+        val attribute = if (providerType == ApiProviderType.OPENAI_CODEX &&
+            codexCallIdPattern.matches(callId)
+        ) {
+            " codex_call_id=\"$callId\""
+        } else {
+            ""
+        }
+        return "\n<$tagName name=\"$name\"${attribute}>"
+    }
+
     // 向后兼容的快捷方法
     private fun escapeXml(text: String) = XmlEscaper.escape(text)
 
@@ -1527,10 +1501,12 @@ open class OpenAIProvider(
         private val eventChannel: com.ai.assistance.operit.util.stream.MutableSharedStream<TextStreamEvent>,
         private val onTokensUpdated: suspend (Long, Long, Long) -> Unit
     ) {
+        var deadline = FirstOutputDeadline()
         private val savepointLengths = mutableMapOf<String, Int>()
 
         suspend fun emitContent(content: String) {
             if (content.isNotNullOrEmpty()) {
+                deadline.output(content)
                 emit(content)
                 receivedContent.append(content)
                 tokenCacheManager.addOutputTokens(ChatUtils.estimateTokenCount(content))
@@ -1544,6 +1520,7 @@ open class OpenAIProvider(
 
         suspend fun emitThinkContent(thinkContent: String, tag: String = "think") {
             if (thinkContent.isNotNullOrEmpty()) {
+                deadline.output(thinkContent)
                 val wrapped = "<$tag>$thinkContent</$tag>"
                 emit(wrapped)
                 receivedContent.append(wrapped)
@@ -1557,6 +1534,7 @@ open class OpenAIProvider(
         }
 
         suspend fun emitTag(tag: String) {
+            if (tag.startsWith("<tool")) deadline.output(tag)
             emit(tag)
             receivedContent.append(tag)
         }
@@ -1757,6 +1735,12 @@ open class OpenAIProvider(
             val callId = sanitizeToolCallId("call_${toolNamePart}_${hashPart}_$callIndex")
             toolCalls.put(JSONObject().apply {
                 put("id", callId)
+                if (providerType == ApiProviderType.OPENAI_CODEX) {
+                    val openingTag = match.value.substringBefore('>')
+                    codexCallIdAttribute.find(openingTag)?.groupValues?.get(1)?.let { nativeId ->
+                        put("codex_call_id", nativeId)
+                    }
+                }
                 put("type", "function")
                 put("function", JSONObject().apply {
                     put("name", toolName)
@@ -1812,14 +1796,36 @@ open class OpenAIProvider(
         return Pair(textContent.trim(), results)
     }
 
-    // 创建请求
-    private suspend fun createRequest(
+    protected suspend fun createPreconnectRequest(sessionId: String): Request =
+        authenticatedRequestBuilder(EndpointCompleter.completeEndpoint(apiEndpoint, providerType), sessionId)
+            .removeHeader("Content-Type").get().build()
+
+    private suspend fun authenticatedRequestBuilder(endpointUrl: String, codexSessionId: String?): Request.Builder {
+        val currentApiKey = apiKeyProvider.getApiKey().trim()
+        val builder = Request.Builder()
+            .url(endpointUrl)
+            .addHeader("Content-Type", "application/json")
+
+        applyAuthenticationHeaders(builder, currentApiKey)
+
+        // 添加自定义请求头
+        customHeaders.forEach { (key, value) ->
+            builder.addHeader(key, value)
+        }
+        if (codexSessionId != null) {
+            builder.header("session-id", codexSessionId)
+        }
+
+        return builder
+    }
+
+    protected suspend fun createRequest(
         requestBody: RequestBody,
         requestTraceId: String,
         stream: Boolean,
-        attemptNumber: Int
+        attemptNumber: Int,
+        codexSessionId: String?
     ): Request {
-        val currentApiKey = apiKeyProvider.getApiKey().trim()
         val endpointUrl = EndpointCompleter.completeEndpoint(apiEndpoint, providerType)
         val traceContext =
             LlmRequestTraceContext(
@@ -1830,18 +1836,8 @@ open class OpenAIProvider(
                 attempt = attemptNumber,
                 endpointLabel = endpointUrl.substringBefore('?')
             )
-        val builder = Request.Builder()
-            .url(endpointUrl)
+        val builder = authenticatedRequestBuilder(endpointUrl, codexSessionId)
             .tag(LlmRequestTraceContext::class.java, traceContext)
-            .addHeader("Content-Type", "application/json")
-
-        applyAuthenticationHeaders(builder, currentApiKey)
-
-        // 添加自定义请求头
-        customHeaders.forEach { (key, value) ->
-            builder.addHeader(key, value)
-        }
-
         val request = builder.post(requestBody).build()
         val bodyBytes = runCatching { requestBody.contentLength() }.getOrDefault(-1L)
         AppLogger.d(
@@ -1864,6 +1860,7 @@ open class OpenAIProvider(
         var reasoningObserved: Boolean = false,
         var isFirstResponse: Boolean = true,
         var streamCompletionConfirmed: Boolean = false,
+        val codexCalls: MutableMap<Int, JSONObject> = sortedMapOf(),
         val accumulatedToolCalls: MutableMap<Int, JSONObject> = mutableMapOf(),
         val toolCallState: ToolCallState = ToolCallState(),
         var lastProcessedToolIndex: Int? = null,
@@ -1872,9 +1869,6 @@ open class OpenAIProvider(
         val responsesWebSearchItems: MutableMap<Int, JSONObject> = linkedMapOf(),
         val emittedResponsesWebSearchKeys: MutableSet<String> = mutableSetOf(),
         val emittedResponsesOutputItemMetadataKeys: MutableSet<String> = mutableSetOf(),
-        val responsesOutputTextBuffers: MutableMap<Int, StringBuilder> = linkedMapOf(),
-        val responsesMessageItems: MutableMap<Int, JSONObject> = linkedMapOf(),
-        val responsesLiveEmittedOutputIndexes: MutableSet<Int> = mutableSetOf()
     )
 
     /**
@@ -1927,7 +1921,7 @@ open class OpenAIProvider(
                 val toolTagName = state.toolCallState.getTagName(index)
                 val toolStartTag = if (state.toolCallState.emitted[index] != true) {
                     state.toolCallState.emitted[index] = true
-                    "\n<$toolTagName name=\"$name\">"
+                    toolCallStartTag(toolTagName, name, accumulated.optString("id"))
                 } else {
                     ""
                 }
@@ -2099,10 +2093,6 @@ open class OpenAIProvider(
         item: JSONObject,
         response: JSONObject? = null
     ): String? = null
-
-    protected open val bufferResponsesOutputTextUntilItemDone: Boolean = false
-
-    protected open fun isResponsesCommentaryMessage(item: JSONObject): Boolean = false
 
     protected data class ResponsesWebSearchSource(
         val type: String,
@@ -2587,6 +2577,64 @@ open class OpenAIProvider(
     ) {
         val eventType = jsonResponse.optString("type", "")
 
+        // Parallel Responses calls can interleave. Only complete function items are executable.
+        if (enableToolCall && providerType == ApiProviderType.OPENAI_CODEX) {
+            val item = jsonResponse.optJSONObject("item")
+            when (eventType) {
+                "response.output_item.added", "response.output_item.done" -> {
+                    if (item != null && item.optString("type") == "function_call") {
+                        emitter.deadline.output(item.optString("name"))
+                        val index = jsonResponse.optInt("output_index", -1)
+                        if (index < 0) throw IOException("Missing Codex tool output index")
+                        val previousName = state.codexCalls[index]?.optString("name")
+                        state.codexCalls[index] = item
+                        val name = item.optString("name")
+                        if (name.isNotBlank() && name != previousName) {
+                            // Presentation only. Never emit executable markup from partial arguments.
+                            val names = state.codexCalls.values.joinToString(", ", limit = 4) {
+                                it.optString("name").take(64)
+                            }
+                            currentCoroutineContext()[CodexRequestSession]?.onToolPreview?.invoke(names)
+                            AppLogger.d("CodexModel", "Tool preview index=$index")
+                        }
+                        return
+                    }
+                }
+                "response.function_call_arguments.delta" -> return
+                "response.function_call_arguments.done" -> {
+                    val index = jsonResponse.optInt("output_index", -1)
+                    if (jsonResponse.has("arguments")) {
+                        state.codexCalls[index]?.put("arguments", jsonResponse.getString("arguments"))
+                    }
+                    return
+                }
+                "response.completed" -> {
+                    val output = jsonResponse.optJSONObject("response")?.optJSONArray("output")
+                    if (output != null) {
+                        for (index in 0 until output.length()) {
+                            val completed = output.optJSONObject(index) ?: continue
+                            if (completed.optString("type") == "function_call") state.codexCalls[index] = completed
+                        }
+                    }
+                    if (state.codexCalls.isNotEmpty()) {
+                        closeReasoningModeIfOpen(state, emitter)
+                        val calls = JSONArray()
+                        val ids = mutableSetOf<String>()
+                        for (entry in state.codexCalls.values) {
+                            val id = entry.optString("call_id")
+                            val args = entry.optString("arguments")
+                            if (entry.optString("name").isBlank() || !codexCallIdPattern.matches(id) || !ids.add(id) ||
+                                runCatching { JSONObject(args) }.isFailure
+                            ) throw IOException("Invalid or incomplete Codex tool call")
+                            calls.put(OpenAIResponsesPayloadAdapter.convertFunctionCallItemToChatToolCall(entry))
+                        }
+                        emitter.emitContent(convertToolCallsToXml(calls))
+                        state.codexCalls.clear()
+                    }
+                }
+            }
+        }
+
         if (eventType.startsWith("response.image_generation_call.")) {
             val normalized = JSONObject(jsonResponse.toString())
             normalized.put(
@@ -2602,16 +2650,7 @@ open class OpenAIProvider(
             "response.output_text.delta" -> {
                 val delta = jsonResponse.optString("delta", "")
                 if (delta.isNotEmpty()) {
-                    val outputIndex = jsonResponse.optInt("output_index", -1)
-                    if (bufferResponsesOutputTextUntilItemDone && outputIndex >= 0) {
-                        // Keep a buffer for commentary metadata. Visible final text is emitted
-                        // live once output_item.added has shown this item is not commentary.
-                        state.responsesOutputTextBuffers.getOrPut(outputIndex) { StringBuilder() }
-                            .append(delta)
-                        emitLiveResponsesOutputText(outputIndex, delta, state, emitter)
-                    } else {
-                        processResponsesRegularContentDelta(delta, state, emitter)
-                    }
+                    processResponsesRegularContentDelta(delta, state, emitter)
                 }
             }
 
@@ -2663,45 +2702,6 @@ open class OpenAIProvider(
                         // Responses output item 的顺序是 reasoning -> web search -> message。
                         // 消息边界只负责把已完成的搜索来源放到正文之前。
                         emitResponsesWebSearchDisplayFromResponse(context, null, state, emitter)
-                        if (bufferResponsesOutputTextUntilItemDone && outputIndex >= 0) {
-                            state.responsesMessageItems[outputIndex] = JSONObject(item.toString())
-                            val pendingText =
-                                state.responsesOutputTextBuffers[outputIndex]?.toString().orEmpty()
-                            if (pendingText.isNotEmpty() &&
-                                outputIndex !in state.responsesLiveEmittedOutputIndexes
-                            ) {
-                                emitLiveResponsesOutputText(
-                                    outputIndex,
-                                    pendingText,
-                                    state,
-                                    emitter
-                                )
-                            }
-                        }
-                    } else if (eventType == "response.output_item.done") {
-                        val bufferedText =
-                            if (outputIndex >= 0) {
-                                state.responsesOutputTextBuffers[outputIndex]?.toString().orEmpty()
-                            } else {
-                                ""
-                            }
-                        if (bufferResponsesOutputTextUntilItemDone) {
-                            if (outputIndex in state.responsesLiveEmittedOutputIndexes) {
-                                state.responsesOutputTextBuffers.remove(outputIndex)
-                            } else {
-                                emitBufferedResponsesMessageItemContent(
-                                    item,
-                                    outputIndex,
-                                    state,
-                                    emitter
-                                )
-                            }
-                        }
-                        // Some Responses providers attach opaque continuation state to a completed
-                        // message item. The provider-specific hook owns both the encoding and replay.
-                        createResponsesMessageMetadataTag(item, bufferedText)?.let { metadataTag ->
-                            emitter.emitMetadataTag(metadataTag)
-                        }
                     }
                     return
                 }
@@ -2743,7 +2743,11 @@ open class OpenAIProvider(
 
                 val deltaCall = JSONObject().apply {
                     put("index", outputIndex)
-                    val callId = item.optString("call_id", item.optString("id", ""))
+                    val callId = if (providerType == ApiProviderType.OPENAI_CODEX) {
+                        item.optString("call_id")
+                    } else {
+                        item.optString("call_id", item.optString("id", ""))
+                    }
                     if (callId.isNotEmpty()) {
                         put("id", callId)
                     }
@@ -2800,6 +2804,7 @@ open class OpenAIProvider(
 
             "response.completed", "response.incomplete" -> {
                 val responseObj = jsonResponse.optJSONObject("response")
+                logCodexResponseModel(responseObj)
                 val usage = responseObj?.optJSONObject("usage")
                 val reasoningTokens =
                     usage
@@ -2987,48 +2992,6 @@ open class OpenAIProvider(
         processContentDelta("", regularContent, state, emitter)
     }
 
-    private suspend fun emitLiveResponsesOutputText(
-        outputIndex: Int,
-        text: String,
-        state: StreamingState,
-        emitter: StreamEmitter
-    ) {
-        if (text.isEmpty() || outputIndex < 0) {
-            return
-        }
-        val item = state.responsesMessageItems[outputIndex] ?: return
-        if (isResponsesCommentaryMessage(item)) {
-            return
-        }
-        processResponsesRegularContentDelta(text, state, emitter)
-        state.responsesLiveEmittedOutputIndexes.add(outputIndex)
-    }
-
-    private suspend fun emitBufferedResponsesMessageItemContent(
-        item: JSONObject,
-        outputIndex: Int,
-        state: StreamingState,
-        emitter: StreamEmitter
-    ) {
-        val bufferedText =
-            if (outputIndex >= 0) {
-                state.responsesOutputTextBuffers.remove(outputIndex)?.toString().orEmpty()
-            } else {
-                ""
-            }
-        if (bufferedText.isEmpty()) {
-            return
-        }
-
-        if (isResponsesCommentaryMessage(item)) {
-            // DeepSeek commentary is persisted as hidden metadata on output_item.done.
-            // Emitting it as think would show a second thinking block next to the reasoning item.
-            state.reasoningObserved = true
-        } else {
-            processResponsesRegularContentDelta(bufferedText, state, emitter)
-        }
-    }
-
     /**
      * 处理单个响应块
      */
@@ -3105,7 +3068,7 @@ open class OpenAIProvider(
      * 处理 OpenAI 流式响应
      */
     private suspend fun processStreamingResponse(
-        reader: java.io.BufferedReader,
+        nextData: suspend () -> String?,
         emitter: StreamEmitter,
         onTokensUpdated: suspend (input: Long, cachedInput: Long, output: Long) -> Unit,
         context: Context,
@@ -3117,13 +3080,7 @@ open class OpenAIProvider(
         try {
             // 使用 while 循环读取流式响应
             while (true) {
-                val line = reader.readLine() ?: break
-
-                if (!line.startsWith("data:")) {
-                    continue
-                }
-                
-                val data = line.substring(5).trim()
+                val data = nextData() ?: break
                 if (data == "[DONE]") {
                     flushImageBuffers(state, emitter)
                     closeAllOpenToolCalls(state, emitter)
@@ -3196,11 +3153,6 @@ open class OpenAIProvider(
             }
         } finally {
             runCatching { flushImageBuffers(state, emitter) }
-            // 确保 reader 被关闭
-            try {
-                reader.close()
-            } catch (ignored: Exception) {
-            }
         }
     }
 
@@ -3235,6 +3187,15 @@ open class OpenAIProvider(
                 "【发送消息】开始处理sendMessage请求，历史记录数量: ${chatHistory.size}，最后一条长度: ${chatHistory.lastOrNull()?.content?.length ?: 0}"
             )
 
+            val codexSession = if (providerType == ApiProviderType.OPENAI_CODEX) {
+                val auth = com.ai.assistance.operit.data.api.CodexAuthManager.getInstance(context)
+                if (CodexCatalog.models.value.isEmpty()) CodexCatalog.load(auth)
+                else CodexCatalog.refreshIfDue(auth)
+                // Resolve it once so every HTTP attempt belongs to the same model request.
+                currentCoroutineContext()[CodexRequestSession] ?: CodexRequestSession(chatId = null)
+            } else {
+                null
+            }
             val maxRetries = LlmRetryPolicy.MAX_RETRY_ATTEMPTS
             var retryCount = 0
             var lastException: Exception? = null
@@ -3263,7 +3224,7 @@ open class OpenAIProvider(
                     "AIService",
                     "【发送消息】准备构建请求体，模型参数数量: ${modelParameters.size}，已启用参数: ${modelParameters.count { it.isEnabled }}"
                 )
-                // 直接传递原始历史记录给createRequestBody，让具体的Provider决定如何处理（例如Deepseek需要保留<think>标签）
+                // 直接传递原始历史记录给createRequestBody，让具体的Provider决定如何处理
                 val requestBody = createRequestBody(
                     context,
                     currentHistory,
@@ -3271,7 +3232,8 @@ open class OpenAIProvider(
                     enableThinking,
                     stream,
                     availableTools,
-                    preserveThinkInHistory
+                    preserveThinkInHistory,
+                    codexSessionId = codexSession?.id
                 )
                 onTokensUpdated(
                     tokenCacheManager.totalInputTokenCount,
@@ -3280,7 +3242,7 @@ open class OpenAIProvider(
                 )
                 val attemptNumber = retryCount + 1
                 val requestTraceId = "llm_${attemptNumber}_${UUID.randomUUID().toString().substring(0, 8)}"
-                val request = createRequest(requestBody, requestTraceId, stream, attemptNumber)
+                val request = createRequest(requestBody, requestTraceId, stream, attemptNumber, codexSession?.id)
                 AppLogger.d(
                     "AIService",
                     "[req=$requestTraceId] 【发送消息】请求体构建完成，目标模型: $modelName，API端点: $apiEndpoint"
@@ -3288,15 +3250,28 @@ open class OpenAIProvider(
 
                 AppLogger.d("AIService", "[req=$requestTraceId] 【发送消息】准备连接到AI服务...")
 
-                // 创建Call对象并保存到activeCall中，以便可以取消
-                val call = client.newCall(request)
-                activeCall = call
-
-                AppLogger.d("AIService", "[req=$requestTraceId] 【发送消息】正在建立连接到服务器...")
-
                 // 确保在IO线程执行网络请求和响应体读取
                 AppLogger.d("AIService", "[req=$requestTraceId] 【发送消息】切换到IO线程执行网络请求")
-                withContext(Dispatchers.IO) {
+                val call = client.newCall(request)
+                emitter.deadline = FirstOutputDeadline()
+                emitter.deadline.runAttempt(call, context.getString(R.string.first_output_timeout)) {
+                    val codexSocket = codexSession?.webSocket
+                    if (stream && codexSocket != null) {
+                        activeCodexSocket = codexSocket
+                        val streamed = try {
+                            codexSocket.stream(client, request, onResponseStarted = {
+                                codexSession?.onResponseStarted?.invoke()
+                            }) { nextData ->
+                                processStreamingResponse(nextData, emitter, onTokensUpdated, context, onUsageReported, attemptNumber)
+                            }
+                        } finally {
+                            activeCodexSocket = null
+                        }
+                        if (streamed) return@runAttempt
+                    }
+
+                    activeCall = call
+                    AppLogger.d("AIService", "[req=$requestTraceId] 【发送消息】正在建立连接到服务器...")
                     val executeStartNs = System.nanoTime()
                     AppLogger.d("AIService", "[req=$requestTraceId] 【发送消息】进入 call.execute()，开始等待响应头")
                     val response = call.execute()
@@ -3329,20 +3304,22 @@ open class OpenAIProvider(
                             "AIService",
                             "[req=$requestTraceId] 【发送消息】连接成功(状态码: ${response.code})，准备处理响应..."
                         )
+                        codexSession?.onResponseStarted?.invoke()
                         val responseBody = response.body ?: throw IOException(context.getString(R.string.openai_error_response_empty))
 
                         // 根据stream参数处理响应
                         if (stream) {
                             AppLogger.d("AIService", "[req=$requestTraceId] 【发送消息】开始读取流式响应")
-                            val reader = responseBody.charStream().buffered()
-                            processStreamingResponse(
-                                reader,
-                                emitter,
-                                onTokensUpdated,
-                                context,
-                                onUsageReported,
-                                attemptNumber
-                            )
+                            responseBody.charStream().buffered().use { reader ->
+                                val events = reader.lineSequence()
+                                    .filter { it.startsWith("data:") }
+                                    .map { it.substring(5).trim() }
+                                    .iterator()
+                                processStreamingResponse(
+                                    { if (events.hasNext()) events.next() else null },
+                                    emitter, onTokensUpdated, context, onUsageReported, attemptNumber
+                                )
+                            }
                         } else {
                             AppLogger.d("AIService", "[req=$requestTraceId] 【发送消息】开始读取非流式响应")
                             val responseText = responseBody.string()
@@ -3356,6 +3333,7 @@ open class OpenAIProvider(
                                 val handledImages = tryHandleOpenAiImageResponse(jsonResponse, emitter, null)
 
                                 if (useResponsesApi) {
+                                    logCodexResponseModel(jsonResponse)
                                     val parsed = parseResponsesNonStreamingResponse(jsonResponse)
                                     val responseDisplayState = StreamingState()
 
@@ -3467,6 +3445,10 @@ open class OpenAIProvider(
                     "【发送消息】请求成功完成，输入token: ${tokenCacheManager.totalInputTokenCount}(缓存:${tokenCacheManager.cachedInputTokenCount})，输出token: ${tokenCacheManager.outputTokenCount}"
                 )
                 return@stream
+            } catch (e: FirstOutputTimeout) {
+                activeCall = null
+                activeResponse = null
+                throw e
             } catch (e: Exception) {
                 lastException = e
                 retryCount = handleRetryableError(

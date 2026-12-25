@@ -1,6 +1,7 @@
 package com.ai.assistance.operit.core.tools.defaultTool.standard
 
 import android.content.Context
+import com.ai.assistance.operit.api.chat.enhance.ToolExecutionManager
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.util.AppLogger
 import com.ai.assistance.operit.core.tools.*
@@ -20,7 +21,18 @@ class StandardTerminalCommandExecutor(private val context: Context) {
 
     private val TAG = "TerminalCommandExecutor"
 
+    private class Pending(
+        val owner: ToolExecutionManager.ToolRuntimeContext,
+        val key: String,
+        val result: Deferred<ToolResult>,
+        var offset: Int = 0
+    )
+
     companion object {
+        private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        private val pending = mutableMapOf<String, Pending>()
+        private const val WAIT_MS = 20_000L
+
         // 用于将会话名称映射到会话ID
         private val sessionNameToIdMap = ConcurrentHashMap<String, String>()
         private const val COMMAND_CANCEL_SETTLE_TIMEOUT_MS = 3_000L
@@ -339,12 +351,83 @@ class StandardTerminalCommandExecutor(private val context: Context) {
     }
 
     /** 在隐藏终端执行器中执行命令 */
+    private fun failure(tool: AITool, message: String) =
+        ToolResult(toolName = tool.name, success = false, result = StringResultData(""), error = message)
+
+    private fun owner() = ToolExecutionManager.currentToolRuntimeContext()
+        ?.takeIf { it.allowTerminalWait && !it.chatId.isNullOrBlank() }
+
+    private fun receive(tool: AITool, id: String, task: Pending): ToolResult = runBlocking {
+        val result = withTimeoutOrNull(WAIT_MS) { task.result.await() }
+        if (result == null) {
+            ToolResult(
+                toolName = tool.name, success = true,
+                result = StringResultData("RUNNING task_id=$id. Do not repeat the command. Call wait_hidden_terminal with this task_id to collect the result.")
+            )
+        } else {
+            synchronized(pending) {
+                if (pending[id] !== task) return@synchronized failure(tool, "Task already collected or expired")
+                val data = result.result as? HiddenTerminalCommandResultData
+                if (data == null || !result.success) {
+                    pending.remove(id)
+                    return@synchronized result.copy(toolName = tool.name)
+                }
+                // Keep the command in the original call only. Page stdout without restarting it.
+                val text = data.output
+                val start = task.offset
+                var end = minOf(start + 12_000, text.length)
+                if (end < text.length && text[end - 1].isHighSurrogate()) end--
+                val more = end < text.length
+                if (!more) pending.remove(id)
+                task.offset = end
+                val page = if (more || start > 0) " task_id=$id offset=$start has_more_output=$more" else ""
+                val header = "exit_code=" + data.exitCode + page
+                result.copy(toolName = tool.name, result = StringResultData(header + "\n" + text.substring(start, end)))
+            }
+        }
+    }
+
+    fun waitHiddenTerminal(tool: AITool): ToolResult {
+        val id = tool.parameters.firstOrNull { it.name == "task_id" }?.value?.trim().orEmpty()
+        val task = synchronized(pending) { pending[id] }
+        if (task == null || task.owner != owner()) return failure(tool, "Unknown or expired terminal task")
+        return receive(tool, id, task)
+    }
+
     fun executeHiddenCommand(tool: AITool): ToolResult {
-        return runBlocking {
+        // Direct plugin calls without a chat have no way to collect a deferred receipt.
+        val chat = owner() ?: return runBlocking { runHidden(tool) }
+        val key = tool.parameters.firstOrNull { it.name == "executor_key" }?.value?.trim().orEmpty().ifBlank { "default" }
+        val id = java.util.UUID.randomUUID().toString()
+        val task = synchronized(pending) {
+            val busy = pending.entries.firstOrNull { it.value.key == key && !it.value.result.isCompleted }
+            if (busy != null) {
+                val hint = if (busy.value.owner == chat) " Call wait_hidden_terminal with task_id=" + busy.key else ""
+                return failure(tool, "Executor busy. Command was not started." + hint)
+            }
+            if (pending.size >= 32) return failure(tool, "Collect previous terminal tasks before starting more")
+            Pending(chat, key, background.async { runHidden(tool) }).also { pending[id] = it }
+        }
+        try {
+            return receive(tool, id, task)
+        } finally {
+            if (synchronized(pending) { pending.containsKey(id) }) {
+                task.result.invokeOnCompletion {
+                    background.launch {
+                        delay(300_000L)
+                        synchronized(pending) { pending.remove(id) }
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun runHidden(tool: AITool): ToolResult {
+        return coroutineScope {
             try {
                 val command = tool.parameters.find { it.name == "command" }?.value ?: ""
                 if (command.isBlank()) {
-                    return@runBlocking ToolResult(
+                    return@coroutineScope ToolResult(
                         toolName = tool.name,
                         success = false,
                         result = StringResultData(""),
@@ -366,18 +449,26 @@ class StandardTerminalCommandExecutor(private val context: Context) {
                         ?.toLongOrNull()
                         ?: 120000L
 
-                val terminal = Terminal.getInstance(context)
-                val hiddenResult =
-                    terminal.executeHiddenCommand(
+                // Include environment initialization and shell acquisition in the tool's deadline.
+                val hiddenResult = withTimeoutOrNull(timeoutMs) {
+                    Terminal.getInstance(context).executeHiddenCommand(
                         command = command,
                         executorKey = executorKey,
                         timeoutMs = timeoutMs
                     )
+                } ?: HiddenExecResult(
+                    output = "",
+                    exitCode = -1,
+                    state = HiddenExecResult.State.TIMEOUT,
+                    error = "Hidden terminal call exceeded ${timeoutMs}ms"
+                ).also {
+                    AppLogger.w(TAG, "Hidden terminal deadline exceeded: key=$executorKey timeoutMs=$timeoutMs")
+                }
                 val output = extractHiddenExecOutput(hiddenResult)
                 val didTimeout = hiddenResult.state == HiddenExecResult.State.TIMEOUT
                 val errorMessage =
                     when {
-                        didTimeout -> null
+                        didTimeout -> "Hidden terminal execution timed out after ${timeoutMs}ms. Verify side effects before retrying."
                         !hiddenResult.isOk ->
                             context.getString(
                                 R.string.terminal_error_execute_hidden_command,

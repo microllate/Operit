@@ -20,13 +20,13 @@ class OpenAIResponsesWebSearchSourceTest {
                   "status": "completed",
                   "action": {
                     "type": "search",
-                    "query": "deepseek responses web search",
+                    "query": "google responses web search",
                     "sources": [
                       {
                         "type": "url",
-                        "title": "DeepSeek Docs",
-                        "url": "https://api-docs.deepseek.com/guides/responses_api",
-                        "site_name": "DeepSeek"
+                        "title": "Google Docs",
+                        "url": "https://api-docs.google.com/guides/responses_api",
+                        "site_name": "Google"
                       }
                     ]
                   }
@@ -61,8 +61,8 @@ class OpenAIResponsesWebSearchSourceTest {
 
         val xml = SearchSourceProbeProvider().sourceXml(response)
 
-        assertTrue(xml.contains("""site_name="DeepSeek""""))
-        assertTrue(xml.contains("""url="https://api-docs.deepseek.com/guides/responses_api""""))
+        assertTrue(xml.contains("""site_name="Google""""))
+        assertTrue(xml.contains("""url="https://api-docs.google.com/guides/responses_api""""))
         assertTrue(xml.contains("""type="url_citation""""))
         assertTrue(xml.contains("""start_index="0""""))
         assertTrue(xml.contains("""end_index="6""""))
@@ -124,7 +124,7 @@ class OpenAIResponsesWebSearchSourceTest {
     }
 
     @Test
-    fun `collects deepseek web search queries without source urls`() {
+    fun `collects google web search queries without source urls`() {
         val item = JSONObject(
             """
             {
@@ -162,7 +162,7 @@ class OpenAIResponsesWebSearchSourceTest {
                 "type": "open_page",
                 "url": "https://example.com/news",
                 "name": "Example News",
-                "pattern": "DeepSeek"
+                "pattern": "Google"
               }
             }
             """.trimIndent()
@@ -173,7 +173,7 @@ class OpenAIResponsesWebSearchSourceTest {
         assertTrue(xml.contains("""type="open_page""""))
         assertTrue(xml.contains("""url="https://example.com/news""""))
         assertTrue(xml.contains("""name="Example News""""))
-        assertTrue(xml.contains("""pattern="DeepSeek""""))
+        assertTrue(xml.contains("""pattern="Google""""))
     }
 
     private class SearchSourceProbeProvider : OpenAIProvider(

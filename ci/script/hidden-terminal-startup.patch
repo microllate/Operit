@@ -1,0 +1,56 @@
+diff --git a/src/main/java/com/ai/assistance/operit/terminal/provider/type/LocalTerminalProvider.kt b/src/main/java/com/ai/assistance/operit/terminal/provider/type/LocalTerminalProvider.kt
+index a38dd4f..a65d356 100644
+--- a/src/main/java/com/ai/assistance/operit/terminal/provider/type/LocalTerminalProvider.kt
++++ b/src/main/java/com/ai/assistance/operit/terminal/provider/type/LocalTerminalProvider.kt
+@@ -12,2 +12,3 @@ import kotlinx.coroutines.CoroutineScope
+ import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.NonCancellable
+ import kotlinx.coroutines.SupervisorJob
+@@ -248,12 +249,17 @@ class LocalTerminalProvider(
+
+-        val readyResult = awaitHiddenExecReady(shell)
+-        if (!readyResult.isOk) {
+-            closeHiddenExecShell(executorKey)
+-            throw IllegalStateException(
++        var ready = false
++        try {
++            val readyResult = awaitHiddenExecReady(shell)
++            check(readyResult.isOk) {
+                 readyResult.error.ifBlank { "Hidden exec shell did not become ready" }
+-            )
++            }
++            ready = true
++            Log.d(TAG, "Created hidden exec shell: $executorKey")
++            return shell
++        } finally {
++            // The shell is registered only after it emits the ready marker.
++            if (!ready) {
++                withContext(NonCancellable) { disposeHiddenExecShell(shell) }
++            }
+         }
+-
+-        Log.d(TAG, "Created hidden exec shell: $executorKey")
+-        return shell
+     }
+@@ -483,11 +489,13 @@ class LocalTerminalProvider(
+     private suspend fun closeHiddenExecShell(executorKey: String) {
+-        hiddenExecShells.remove(executorKey)?.let { shell ->
+-            withContext(Dispatchers.IO) {
+-                runCatching { shell.writer.close() }
+-                runCatching { shell.process.destroy() }
+-                runCatching { shell.readJob.cancel() }
+-                runCatching { shell.outputChannel.close() }
+-            }
+-            Log.d(TAG, "Closed hidden exec shell: $executorKey")
++        hiddenExecShells.remove(executorKey)?.let { disposeHiddenExecShell(it) }
++    }
++
++    private suspend fun disposeHiddenExecShell(shell: HiddenExecShell) {
++        withContext(Dispatchers.IO) {
++            runCatching { shell.process.destroy() }
++            shell.readJob.cancel()
++            shell.outputChannel.close()
++            runCatching { shell.writer.close() }
+         }
++        Log.d(TAG, "Closed hidden exec shell: ${shell.key}")
+     }

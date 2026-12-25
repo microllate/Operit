@@ -53,39 +53,32 @@ open class OpenAIResponsesProvider(
         enableThinking: Boolean,
         stream: Boolean,
         availableTools: List<ToolPrompt>?,
-        preserveThinkInHistory: Boolean
+        preserveThinkInHistory: Boolean,
+        codexSessionId: String?
     ): RequestBody {
         val requestChatHistory =
-            if (enableThinking) {
+            if (responsesProviderType == ApiProviderType.OPENAI_CODEX || enableThinking) {
                 chatHistory
             } else {
                 ChatUtils.stripOpenAiResponsesReasoningMetaTurns(chatHistory)
             }
-        val baseRequestBodyJson = super.createRequestBodyInternal(
+        val jsonObject = super.createRequestBodyInternal(
             context,
             requestChatHistory,
             modelParameters,
             stream,
             availableTools,
-            preserveThinkInHistory
+            preserveThinkInHistory,
         )
-        val jsonObject = JSONObject(baseRequestBodyJson)
 
         applyResponsesReasoningEffort(context, jsonObject, enableThinking)
 
-        val logJson = JSONObject(jsonObject.toString())
-        if (logJson.has("tools")) {
-            val toolsArray = logJson.getJSONArray("tools")
-            logJson.put("tools", "[${toolsArray.length()} tools omitted for brevity]")
+        if (responsesProviderType == ApiProviderType.OPENAI_CODEX && codexSessionId != null &&
+            !jsonObject.has("prompt_cache_key")
+        ) {
+            jsonObject.put("prompt_cache_key", codexSessionId)
         }
-        val sanitizedLogJson = sanitizeImageDataForLogging(logJson)
-        logLargeString(
-            "OpenAIResponsesProvider",
-            sanitizedLogJson.toString(4),
-            "Final Responses request body: "
-        )
-
-        return createJsonRequestBody(jsonObject.toString())
+        return createJsonRequestBody(jsonObject.toString(), context)
     }
 
     override fun customizeFinalRequestObject(
@@ -767,7 +760,7 @@ object OpenAIResponsesPayloadAdapter {
         input.put(JSONObject(metadata.toString()))
     }
 
-    private fun convertFunctionCallItemToChatToolCall(item: JSONObject): JSONObject? {
+    internal fun convertFunctionCallItemToChatToolCall(item: JSONObject): JSONObject? {
         val name = item.optString("name", "")
         if (name.isEmpty()) return null
 

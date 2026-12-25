@@ -230,10 +230,15 @@ export namespace System {
     }
 
     /**
-     * Execute an shell command (requires root access)
+     * Execute an Android shell command or use the Termux environment with Root.
      * @param command The shell command to execute
      */
-    function shell(command: string): Promise<ADBResultData>;
+    function shell(command: string, options?: {
+        environment: "termux";
+        workdir?: string;
+        /** Comma-separated program names checked before the command starts. */
+        requires?: string;
+    }): Promise<ADBResultData>;
 
     /**
      * Execute an Intent

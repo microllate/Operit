@@ -16,10 +16,10 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Api
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Info
@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,11 +47,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.VisualTransformation
 import com.ai.assistance.operit.R
+import com.ai.assistance.operit.api.chat.llmprovider.FirstRequestCapture
 import com.ai.assistance.operit.api.chat.llmprovider.EndpointCompleter
 import com.ai.assistance.operit.api.chat.EnhancedAIService
-import com.ai.assistance.operit.api.chat.llmprovider.AIServiceFactory
-import com.ai.assistance.operit.api.chat.llmprovider.CodexModelListFetcher
-import com.ai.assistance.operit.api.chat.llmprovider.LlamaProvider
+import com.ai.assistance.operit.ui.features.chat.components.style.input.common.CodexChoice
+import com.ai.assistance.operit.api.chat.llmprovider.CodexEffort
+import com.ai.assistance.operit.api.chat.llmprovider.CodexCatalog
 import com.ai.assistance.operit.api.chat.llmprovider.ModelListFetcher
 import com.ai.assistance.operit.data.api.CodexAuthManager
 import com.ai.assistance.operit.data.api.CodexUsageSnapshot
@@ -61,7 +63,6 @@ import com.ai.assistance.operit.data.model.ModelConfigData
 import com.ai.assistance.operit.data.model.ModelOption
 import com.ai.assistance.operit.data.preferences.CodexAuthState
 import com.ai.assistance.operit.data.preferences.ModelConfigManager
-import com.ai.assistance.operit.plugins.toolpkg.ToolPkgAiProviderRegistry
 import com.ai.assistance.operit.ui.common.input.bringIntoViewOnImeFocus
 import com.ai.assistance.operit.ui.features.settings.DebouncedModelConfigAutoSaveEffect
 import com.ai.assistance.operit.ui.features.settings.ModelConfigSaveCoordinator
@@ -119,14 +120,6 @@ private data class ProviderSelectionGroup(
     val providers: List<ProviderSelectionOption>
 )
 
-private val genericCompatibleProviderOrder =
-    listOf(
-        ApiProviderType.OPENAI_GENERIC,
-        ApiProviderType.OPENAI_RESPONSES_GENERIC,
-        ApiProviderType.GEMINI_GENERIC,
-        ApiProviderType.ANTHROPIC_GENERIC
-    )
-
 @Composable
 @SuppressLint("MissingPermission")
 fun ModelApiSettingsSection(
@@ -134,13 +127,15 @@ fun ModelApiSettingsSection(
         configManager: ModelConfigManager,
         saveCoordinator: ModelConfigSaveCoordinator,
         showNotification: (String) -> Unit,
-        navigateToMnnModelDownload: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
+    var captureNextRequest by remember { mutableStateOf(FirstRequestCapture.isArmed(context)) }
     val scope = rememberCoroutineScope()
     val codexAuthManager = remember { CodexAuthManager.getInstance(context) }
     val codexAuthState by codexAuthManager.authState.collectAsState()
     val persistedCodexUsage by codexAuthManager.usageSnapshotFlow.collectAsState(initial = null)
+    var accountExpanded by rememberSaveable(config.id) { mutableStateOf(false) }
+    var toolsExpanded by rememberSaveable(config.id) { mutableStateOf(false) }
     var showCodexLoginDialog by remember(config.id) { mutableStateOf(false) }
     var codexUsageLoading by remember(config.id) { mutableStateOf(false) }
     var codexUsageError by remember(config.id) { mutableStateOf(false) }
@@ -160,20 +155,34 @@ fun ModelApiSettingsSection(
             ?.map { it.endpoint to it.label }
     }
 
-    // 检查当前模型名称是否是某个提供商的默认值
-    fun isDefaultModelName(modelName: String): Boolean {
-        return ApiProviderConfigs.isDefaultModelName(modelName)
-    }
-
     // API编辑状态
     var apiEndpointInput by remember(config.id) { mutableStateOf(config.apiEndpoint) }
     var apiKeyInput by remember(config.id) { mutableStateOf(config.apiKey) }
     var modelNameInput by remember(config.id) { mutableStateOf(config.modelName) }
+    var codexEffort by remember(config.id, config.thinkingOptionId) {
+        mutableStateOf(config.thinkingOptionId.ifBlank { CodexEffort.DEFAULT })
+    }
+    var editCustomModel by remember(config.id) { mutableStateOf(false) }
     var selectedProviderTypeId by remember(config.id) { mutableStateOf(config.apiProviderTypeId) }
     var hasInitializedProviderEndpointSync by remember(config.id) { mutableStateOf(false) }
     var previousProviderTypeId by remember(config.id) { mutableStateOf(config.apiProviderTypeId) }
     val selectedApiProvider = ApiProviderType.fromProviderTypeId(selectedProviderTypeId)
     val isCodexProvider = selectedApiProvider == ApiProviderType.OPENAI_CODEX
+    val catalog by CodexCatalog.models.collectAsState()
+    var refreshingCatalog by remember { mutableStateOf(false) }
+    suspend fun refreshCatalog(force: Boolean) {
+        refreshingCatalog = true
+        try {
+            CodexCatalog.load(codexAuthManager, force).onFailure {
+                showNotification(context.getString(R.string.get_models_list_failed, it.message.orEmpty()))
+            }
+        } finally {
+            refreshingCatalog = false
+        }
+    }
+    LaunchedEffect(isCodexProvider, codexAuthState?.accountId) {
+        if (isCodexProvider && codexAuthState != null) refreshCatalog(false)
+    }
     val codexUsage = persistedCodexUsage
         ?.takeIf { it.accountId == codexAuthState?.accountId }
         ?.usage
@@ -182,8 +191,8 @@ fun ModelApiSettingsSection(
         codexUsageError = false
     }
 
-    LaunchedEffect(codexUsage) {
-        while (isActive && codexUsage != null) {
+    LaunchedEffect(codexUsage, accountExpanded) {
+        while (isActive && accountExpanded && codexUsage != null) {
             codexUsageNow = System.currentTimeMillis() / 1000L
             delay(60_000L)
         }
@@ -203,15 +212,6 @@ fun ModelApiSettingsSection(
         }
     }
 
-    // MNN特定配置状态
-    var mnnForwardTypeInput by remember(config.id) { mutableStateOf(config.mnnForwardType) }
-    var mnnThreadCountInput by remember(config.id) { mutableStateOf(config.mnnThreadCount.toString()) }
-
-    // llama.cpp 常用配置状态
-    var llamaThreadCountInput by remember(config.id) { mutableStateOf(config.llamaThreadCount.toString()) }
-    var llamaContextSizeInput by remember(config.id) { mutableStateOf(config.llamaContextSize.toString()) }
-    var llamaGpuLayersInput by remember(config.id) { mutableStateOf(config.llamaGpuLayers.toString()) }
-
     // 图片处理配置状态
     var enableDirectImageProcessingInput by remember(config.id) { mutableStateOf(config.enableDirectImageProcessing) }
 
@@ -222,19 +222,10 @@ fun ModelApiSettingsSection(
     // Google Search Grounding 配置状态 (仅Gemini)
     var enableGoogleSearchInput by remember(config.id) { mutableStateOf(config.enableGoogleSearch) }
 
-    var enableDeepSeekWebSearchInput by remember(config.id) {
-        mutableStateOf(config.enableDeepSeekWebSearch)
-    }
-
     var enableCodexWebSearchInput by remember(config.id) {
         mutableStateOf(config.enableCodexWebSearch)
     }
 
-    // Claude 1小时提示缓存配置状态 (仅Claude)
-    var enableClaude1hPromptCacheInput by remember(config.id) {
-        mutableStateOf(config.enableClaude1hPromptCache)
-    }
-    
     // Tool Call配置状态
     var enableToolCallInput by remember(config.id) { mutableStateOf(config.enableToolCall) }
 
@@ -251,20 +242,14 @@ fun ModelApiSettingsSection(
         val apiEndpoint: String,
         val apiKey: String,
         val modelName: String,
+        val codexEffort: String?,
         val providerTypeId: String,
         val provider: ApiProviderType,
-        val mnnForwardType: Int,
-        val mnnThreadCount: Int,
-        val llamaThreadCount: Int,
-        val llamaContextSize: Int,
-        val llamaGpuLayers: Int,
         val enableDirectImageProcessing: Boolean,
         val enableDirectAudioProcessing: Boolean,
         val enableDirectVideoProcessing: Boolean,
         val enableGoogleSearch: Boolean,
-        val enableDeepSeekWebSearch: Boolean,
         val enableCodexWebSearch: Boolean,
-        val enableClaude1hPromptCache: Boolean,
         val enableToolCall: Boolean,
     )
 
@@ -277,20 +262,14 @@ fun ModelApiSettingsSection(
                     apiKey = state.apiKey,
                     apiEndpoint = state.apiEndpoint,
                     modelName = state.modelName,
+                    codexEffort = state.codexEffort,
                     apiProviderType = state.provider,
                     apiProviderTypeId = state.providerTypeId,
-                    mnnForwardType = state.mnnForwardType,
-                    mnnThreadCount = state.mnnThreadCount,
-                    llamaThreadCount = state.llamaThreadCount,
-                    llamaContextSize = state.llamaContextSize,
-                    llamaGpuLayers = state.llamaGpuLayers,
                     enableDirectImageProcessing = state.enableDirectImageProcessing,
                     enableDirectAudioProcessing = state.enableDirectAudioProcessing,
                     enableDirectVideoProcessing = state.enableDirectVideoProcessing,
                     enableGoogleSearch = state.enableGoogleSearch,
-                    enableDeepSeekWebSearch = state.enableDeepSeekWebSearch,
                     enableCodexWebSearch = state.enableCodexWebSearch,
-                    enableClaude1hPromptCache = state.enableClaude1hPromptCache,
                     enableToolCall = state.enableToolCall,
                 )
 
@@ -306,20 +285,14 @@ fun ModelApiSettingsSection(
             apiEndpoint = apiEndpointInput,
             apiKey = apiKeyInput,
             modelName = modelNameInput,
+            codexEffort = if (isCodexProvider) codexEffort else null,
             providerTypeId = selectedProviderTypeId,
-            provider = selectedApiProvider ?: ApiProviderType.OTHER,
-            mnnForwardType = mnnForwardTypeInput,
-            mnnThreadCount = mnnThreadCountInput.toIntOrNull() ?: 4,
-            llamaThreadCount = llamaThreadCountInput.toIntOrNull()?.coerceAtLeast(1) ?: 4,
-            llamaContextSize = llamaContextSizeInput.toIntOrNull()?.coerceAtLeast(1) ?: 2048,
-            llamaGpuLayers = llamaGpuLayersInput.toIntOrNull()?.coerceAtLeast(0) ?: 0,
+            provider = requireNotNull(selectedApiProvider),
             enableDirectImageProcessing = enableDirectImageProcessingInput,
             enableDirectAudioProcessing = enableDirectAudioProcessingInput,
             enableDirectVideoProcessing = enableDirectVideoProcessingInput,
             enableGoogleSearch = enableGoogleSearchInput,
-            enableDeepSeekWebSearch = enableDeepSeekWebSearchInput,
             enableCodexWebSearch = enableCodexWebSearchInput,
-            enableClaude1hPromptCache = enableClaude1hPromptCacheInput,
             enableToolCall = enableToolCallInput,
         )
     }
@@ -369,23 +342,6 @@ fun ModelApiSettingsSection(
     // 添加一个函数检查当前API端点是否为某个提供商的默认端点
     fun isDefaultApiEndpoint(endpoint: String): Boolean {
         return ApiProviderConfigs.isDefaultApiEndpoint(endpoint)
-    }
-
-    fun syncMoonshotModelForEndpoint(endpoint: String) {
-        if (selectedApiProvider != ApiProviderType.MOONSHOT) {
-            return
-        }
-
-        val moonshotDefaultModel = getDefaultModelName(ApiProviderType.MOONSHOT.name)
-        val isKimiCodeEndpoint = endpoint.contains("api.kimi.com/coding/v1", ignoreCase = true)
-
-        if (isKimiCodeEndpoint) {
-            if (modelNameInput.isEmpty() || modelNameInput == moonshotDefaultModel) {
-                modelNameInput = "kimi-for-coding"
-            }
-        } else if (modelNameInput == "kimi-for-coding") {
-            modelNameInput = moonshotDefaultModel
-        }
     }
 
     // 当API提供商改变时更新端点
@@ -450,17 +406,10 @@ fun ModelApiSettingsSection(
     val isUsingDefaultApiKey = apiKeyInput.isBlank()
     val providerRequiresApiKey =
         ApiProviderConfigs.requiresApiKey(selectedProviderTypeId, apiEndpointInput)
-    val isMnnProvider = selectedApiProvider == ApiProviderType.MNN
-    val isLlamaProvider = selectedApiProvider == ApiProviderType.LLAMA_CPP
-    val isToolPkgProvider = selectedApiProvider == null
-    val canUseKeylessModelUi = isToolPkgProvider || !providerRequiresApiKey
-    val canEditModelName =
-        !isMnnProvider &&
-            !isLlamaProvider &&
-            (canUseKeylessModelUi || !isUsingDefaultApiKey)
+    val canUseKeylessModelUi = !providerRequiresApiKey
+    val canEditModelName = canUseKeylessModelUi || !isUsingDefaultApiKey
     val canRequestModelList = when {
         isCodexProvider -> codexAuthState != null && apiEndpointInput.isNotBlank()
-        isToolPkgProvider || isMnnProvider || isLlamaProvider -> true
         else ->
             apiEndpointInput.isNotBlank() &&
                 (!providerRequiresApiKey || (!isUsingDefaultApiKey && apiKeyInput.isNotBlank()))
@@ -482,44 +431,13 @@ fun ModelApiSettingsSection(
 
     suspend fun fetchAvailableModels(): Result<List<ModelOption>> {
         return when {
-            isCodexProvider -> CodexModelListFetcher.getModelsList()
-            isMnnProvider -> ModelListFetcher.getMnnLocalModels(context)
-            isLlamaProvider -> ModelListFetcher.getLlamaLocalModels(context)
-            isToolPkgProvider -> runCatching {
-                val service =
-                    AIServiceFactory.createService(
-                        config =
-                            config.copy(
-                                apiKey = apiKeyInput,
-                                apiEndpoint = apiEndpointInput,
-                                modelName = modelNameInput,
-                                apiProviderType = ApiProviderType.OTHER,
-                                apiProviderTypeId = selectedProviderTypeId,
-                                enableDirectImageProcessing = enableDirectImageProcessingInput,
-                                enableDirectAudioProcessing = enableDirectAudioProcessingInput,
-                                enableDirectVideoProcessing = enableDirectVideoProcessingInput,
-                                enableGoogleSearch = enableGoogleSearchInput,
-                                enableDeepSeekWebSearch = enableDeepSeekWebSearchInput,
-                                enableCodexWebSearch = enableCodexWebSearchInput,
-                                enableClaude1hPromptCache = enableClaude1hPromptCacheInput,
-                                enableToolCall = enableToolCallInput
-                            ),
-                        modelConfigManager = configManager,
-                        context = context
-                    )
-                try {
-                    service.getModelsList(context).getOrThrow()
-                } finally {
-                    service.release()
-                }
-            }
-
+            isCodexProvider -> CodexCatalog.load(codexAuthManager, force = true)
             else ->
                 ModelListFetcher.getModelsList(
                     context,
                     apiKeyInput,
                     apiEndpointInput,
-                    selectedApiProvider ?: ApiProviderType.OPENAI_GENERIC
+                    requireNotNull(selectedApiProvider)
                 )
         }
     }
@@ -537,35 +455,23 @@ fun ModelApiSettingsSection(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            SettingsSectionHeader(
-                    icon = Icons.Default.Api,
-                    title = stringResource(R.string.api_settings)
-            )
-
             var showApiProviderDialog by remember { mutableStateOf(false) }
-
             SettingsSelectorRow(
-                    title = stringResource(R.string.api_provider),
-                    subtitle = stringResource(R.string.select_api_provider),
-                    value = getProviderDisplayName(selectedProviderTypeId, context),
-                    onClick = { showApiProviderDialog = true }
+                title = stringResource(R.string.api_provider),
+                value = getProviderDisplayName(selectedProviderTypeId, context),
+                onClick = { showApiProviderDialog = true }
             )
 
             if (showApiProviderDialog) {
                 ApiProviderDialog(
                         onDismissRequest = { showApiProviderDialog = false },
                         onProviderSelected = { provider ->
-                            selectedProviderTypeId = provider.id
-
-                            // 对有默认模型名的供应商，视为“有强制内容”：切换时总是重置为该供应商默认模型名
-                            val hasForcedModelName = getDefaultModelName(provider.id).isNotEmpty()
-                            if (hasForcedModelName) {
+                            if (provider.id != selectedProviderTypeId) {
+                                selectedProviderTypeId = provider.id
                                 modelNameInput = getDefaultModelName(provider.id)
-                            } else if (modelNameInput.isEmpty() || isDefaultModelName(modelNameInput)) {
-                                // 通用/无默认模型名的供应商仍沿用旧逻辑
-                                modelNameInput = getDefaultModelName(provider.id)
+                                codexEffort = CodexEffort.DEFAULT
+                                apiKeyInput = ""
                             }
-
                             showApiProviderDialog = false
                         }
                 )
@@ -575,69 +481,7 @@ fun ModelApiSettingsSection(
                 SettingsInfoBanner(text = stringResource(warningType.messageResource()))
             }
 
-            if (isMnnProvider) {
-                MnnSettingsBlock(
-                        mnnForwardTypeInput = mnnForwardTypeInput,
-                        onForwardTypeSelected = { mnnForwardTypeInput = it },
-                        mnnThreadCountInput = mnnThreadCountInput,
-                        onThreadCountChange = { input ->
-                            if (input.isEmpty() || input.toIntOrNull() != null) {
-                                mnnThreadCountInput = input
-                            }
-                        },
-                        navigateToMnnModelDownload = navigateToMnnModelDownload
-                )
-            } else if (isLlamaProvider) {
-                LlamaSettingsBlock(
-                    llamaThreadCountInput = llamaThreadCountInput,
-                    onThreadCountChange = { input ->
-                        if (input.isEmpty() || input.toIntOrNull() != null) {
-                            llamaThreadCountInput = input
-                        }
-                    },
-                    llamaContextSizeInput = llamaContextSizeInput,
-                    onContextSizeChange = { input ->
-                        if (input.isEmpty() || input.toIntOrNull() != null) {
-                            llamaContextSizeInput = input
-                        }
-                    },
-                    llamaGpuLayersInput = llamaGpuLayersInput,
-                    onGpuLayersChange = { input ->
-                        if (input.isEmpty() || input.toIntOrNull() != null) {
-                            llamaGpuLayersInput = input
-                        }
-                    }
-                )
-            } else if (isCodexProvider) {
-                CodexAuthSettingsBlock(
-                     authState = codexAuthState,
-                     usage = codexUsage,
-                     usageLoading = codexUsageLoading,
-                     usageError = codexUsageError,
-                     usageNowEpochSeconds = codexUsageNow,
-                     onLogin = { showCodexLoginDialog = true },
-                     onRefreshUsage = ::refreshCodexUsage,
-                     onLogout = {
-                         scope.launch {
-                             codexAuthManager.logout()
-                             codexUsageError = false
-                             EnhancedAIService.refreshAllServices(configManager.appContext)
-                             showNotification(context.getString(R.string.codex_logout_success))
-                         }
-                    },
-                )
-                SettingsTextField(
-                    title = stringResource(R.string.api_endpoint),
-                    subtitle = stringResource(R.string.codex_endpoint_fixed),
-                    value = apiEndpointInput,
-                    onValueChange = {},
-                    enabled = false,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Uri,
-                        imeAction = ImeAction.Next,
-                    ),
-                )
-            } else {
+            if (!isCodexProvider) {
                 SettingsTextField(
                         title = stringResource(R.string.api_endpoint),
                         subtitle = stringResource(R.string.api_endpoint_placeholder),
@@ -689,7 +533,6 @@ fun ModelApiSettingsSection(
                                                 .clip(RoundedCornerShape(8.dp))
                                                 .clickable {
                                                     apiEndpointInput = endpoint
-                                                    syncMoonshotModelForEndpoint(endpoint)
                                                     showEndpointDialog = false
                                                 }
                                                 .background(
@@ -762,176 +605,234 @@ fun ModelApiSettingsSection(
                          interactionSource = apiKeyInteractionSource
                  )
             }
-            SettingsTextField(
-                    title = stringResource(R.string.model_name),
-                    subtitle = when {
-                        isMnnProvider -> stringResource(R.string.mnn_select_downloaded_model)
-                        isLlamaProvider -> stringResource(R.string.llama_select_downloaded_model)
-                        else -> stringResource(R.string.model_name_placeholder) + stringResource(R.string.model_name_multiple_hint)
-                    },
-                        value = modelNameInput,
-                        onValueChange = {
-                        if (canEditModelName) {
-                                modelNameInput = it.replace("\n", "").replace("\r", "")
-                            }
-                        },
-                    enabled = !isMnnProvider && !isLlamaProvider && canEditModelName,
-                    trailingContent = {
-                IconButton(
-                        onClick = {
-                            AppLogger.d(
-                                    TAG,
-                                    "模型列表按钮被点击 - API端点: $apiEndpointInput, API类型: $selectedProviderTypeId"
-                            )
-                            val gettingModelsText = context.getString(R.string.getting_models_list)
-                            val unknownErrorText = context.getString(R.string.unknown_error)
-                            val getModelsFailedText = context.getString(R.string.get_models_list_failed)
-                            val defaultConfigNoModelsText = context.getString(R.string.default_config_no_models_list)
-                            val fillEndpointKeyText = context.getString(R.string.fill_endpoint_and_key)
-                            val modelsListSuccessText = context.getString(R.string.models_list_success)
-                            
-                            showNotification(gettingModelsText)
+            if (isCodexProvider) {
+                val choices = CodexEffort.choices(catalog).map { it.id }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) {
+                        CodexChoice(
+                            label = stringResource(R.string.codex_model_picker),
+                            value = modelNameInput,
+                            options = choices,
+                            onSelect = { model ->
+                                modelNameInput = model
+                                codexEffort = CodexEffort.selected(model, codexEffort, catalog)
+                                editCustomModel = false
+                            },
+                            footer = stringResource(R.string.codex_other_models),
+                            onFooter = { editCustomModel = !editCustomModel }
+                        )
+                    }
+                    IconButton(enabled = codexAuthState != null && !refreshingCatalog,
+                        onClick = { scope.launch { refreshCatalog(true) } }) {
+                        if (refreshingCatalog) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        else Icon(Icons.Default.Refresh, stringResource(R.string.get_models_list))
+                    }
+                }
+                CodexChoice(
+                    label = stringResource(R.string.thinking_quality),
+                    value = CodexEffort.selected(modelNameInput, codexEffort, catalog),
+                    options = CodexEffort.levels(modelNameInput, catalog),
+                    labels = CodexEffort.mapping(modelNameInput, catalog).options.associate { it.id to it.displayLabel },
+                    onSelect = { codexEffort = it }
+                )
+            }
+            if (!isCodexProvider || editCustomModel) {
+                SettingsTextField(
+                        title = stringResource(R.string.model_name),
+                        subtitle = stringResource(R.string.model_name_placeholder) + stringResource(R.string.model_name_multiple_hint),
+                            value = modelNameInput,
+                            onValueChange = {
+                            if (canEditModelName) {
+                                    modelNameInput = it.replace("\n", "").replace("\r", "")
+                                }
+                            },
+                        enabled = canEditModelName,
+                        trailingContent = {
+                    IconButton(
+                            onClick = {
+                                AppLogger.d(
+                                        TAG,
+                                        "模型列表按钮被点击 - API端点: $apiEndpointInput, API类型: $selectedProviderTypeId"
+                                )
+                                val gettingModelsText = context.getString(R.string.getting_models_list)
+                                val unknownErrorText = context.getString(R.string.unknown_error)
+                                val getModelsFailedText = context.getString(R.string.get_models_list_failed)
+                                val defaultConfigNoModelsText = context.getString(R.string.default_config_no_models_list)
+                                val fillEndpointKeyText = context.getString(R.string.fill_endpoint_and_key)
+                                val modelsListSuccessText = context.getString(R.string.models_list_success)
 
-                            scope.launch {
-                                if (canRequestModelList) {
-                                    isLoadingModels = true
-                                    modelLoadError = null
-                                    AppLogger.d(
-                                            TAG,
-                                            "开始获取模型列表: 端点=$apiEndpointInput, API类型=$selectedProviderTypeId"
-                                    )
+                                showNotification(gettingModelsText)
 
-                                    try {
-                                        val result = fetchAvailableModels()
-                                        if (result.isSuccess) {
-                                            val models = result.getOrThrow()
-                                            AppLogger.d(TAG, "模型列表获取成功，共 ${models.size} 个模型")
-                                            modelsList = models
-                                            showModelsDialog = true
-                                            showNotification(modelsListSuccessText.format(models.size))
-                                        } else {
-                                            val errorMsg =
-                                                    result.exceptionOrNull()?.message ?: unknownErrorText
-                                            AppLogger.e(TAG, "模型列表获取失败: $errorMsg")
-                                            modelLoadError = getModelsFailedText.format(errorMsg)
+                                scope.launch {
+                                    if (canRequestModelList) {
+                                        isLoadingModels = true
+                                        modelLoadError = null
+                                        AppLogger.d(
+                                                TAG,
+                                                "开始获取模型列表: 端点=$apiEndpointInput, API类型=$selectedProviderTypeId"
+                                        )
+
+                                        try {
+                                            val result = fetchAvailableModels()
+                                            if (result.isSuccess) {
+                                                val models = result.getOrThrow()
+                                                AppLogger.d(TAG, "模型列表获取成功，共 ${models.size} 个模型")
+                                                modelsList = models
+                                                showModelsDialog = true
+                                                showNotification(modelsListSuccessText.format(models.size))
+                                            } else {
+                                                val errorMsg =
+                                                        result.exceptionOrNull()?.message ?: unknownErrorText
+                                                AppLogger.e(TAG, "模型列表获取失败: $errorMsg")
+                                                modelLoadError = getModelsFailedText.format(errorMsg)
+                                                showNotification(modelLoadError ?: getModelsFailedText.format(""))
+                                            }
+                                        } catch (e: Exception) {
+                                            AppLogger.e(TAG, "获取模型列表发生异常", e)
+                                            modelLoadError = getModelsFailedText.format(e.message ?: "")
                                             showNotification(modelLoadError ?: getModelsFailedText.format(""))
+                                        } finally {
+                                            isLoadingModels = false
+                                            AppLogger.d(TAG, "模型列表获取流程完成")
                                         }
-                                    } catch (e: Exception) {
-                                        AppLogger.e(TAG, "获取模型列表发生异常", e)
-                                        modelLoadError = getModelsFailedText.format(e.message ?: "")
-                                        showNotification(modelLoadError ?: getModelsFailedText.format(""))
-                                    } finally {
-                                        isLoadingModels = false
-                                        AppLogger.d(TAG, "模型列表获取流程完成")
+                                    } else if (isUsingDefaultApiKey && providerRequiresApiKey) {
+                                        AppLogger.d(TAG, "使用默认配置，不获取模型列表")
+                                        showNotification(defaultConfigNoModelsText)
+                                    } else {
+                                        AppLogger.d(TAG, "API端点或密钥为空")
+                                        showNotification(fillEndpointKeyText)
                                     }
-                                } else if (!isToolPkgProvider && isUsingDefaultApiKey && providerRequiresApiKey) {
-                                    AppLogger.d(TAG, "使用默认配置，不获取模型列表")
-                                    showNotification(defaultConfigNoModelsText)
-                                } else {
-                                    AppLogger.d(TAG, "API端点或密钥为空")
-                                    showNotification(fillEndpointKeyText)
+                                }
+                            },
+                            modifier = Modifier.size(48.dp),
+                            colors =
+                                    IconButtonDefaults.iconButtonColors(
+                                            contentColor = MaterialTheme.colorScheme.primary
+                                    ),
+                                    enabled = canRequestModelList
+                    ) {
+                        if (isLoadingModels) {
+                            CircularProgressIndicator(
+                                    modifier = Modifier.size(24.dp),
+                                    strokeWidth = 2.dp
+                            )
+                        } else {
+                            Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.FormatListBulleted,
+                                    contentDescription = stringResource(R.string.get_models_list),
+                                    tint =
+                                                    if (!canRequestModelList)
+                                                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                                    else MaterialTheme.colorScheme.primary
+                                    )
                                 }
                             }
-                        },
-                        modifier = Modifier.size(48.dp),
-                        colors =
-                                IconButtonDefaults.iconButtonColors(
-                                        contentColor = MaterialTheme.colorScheme.primary
-                                ),
-                                enabled = canRequestModelList
-                ) {
-                    if (isLoadingModels) {
-                        CircularProgressIndicator(
-                                modifier = Modifier.size(24.dp),
-                                strokeWidth = 2.dp
-                        )
-                    } else {
-                        Icon(
-                                imageVector = Icons.AutoMirrored.Filled.FormatListBulleted,
-                                contentDescription = stringResource(R.string.get_models_list),
-                                tint =
-                                                if (!canRequestModelList && !isToolPkgProvider)
-                                                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                                                else MaterialTheme.colorScheme.primary
-                                )
-                            }
                         }
-                    }
-            )
-
-             if (isCodexProvider) {
-                 SettingsSwitchRow(
-                     title = stringResource(R.string.codex_direct_media_processing),
-                     subtitle = stringResource(R.string.codex_direct_media_processing_desc),
-                     checked = enableDirectImageProcessingInput,
-                     onCheckedChange = { enableDirectImageProcessingInput = it }
-                 )
-                 SettingsSwitchRow(
-                     title = stringResource(R.string.enable_codex_web_search),
-                     subtitle = stringResource(R.string.enable_codex_web_search_desc),
-                     checked = enableCodexWebSearchInput,
-                     onCheckedChange = { enableCodexWebSearchInput = it }
-                 )
-             } else {
-                 SettingsSwitchRow(
-                     title = stringResource(R.string.enable_direct_image_processing),
-                     subtitle = stringResource(R.string.enable_direct_image_processing_desc),
-                     checked = enableDirectImageProcessingInput,
-                     onCheckedChange = { enableDirectImageProcessingInput = it }
-                 )
-
-                 SettingsSwitchRow(
-                     title = stringResource(R.string.enable_direct_audio_processing),
-                     subtitle = stringResource(R.string.enable_direct_audio_processing_desc),
-                     checked = enableDirectAudioProcessingInput,
-                     onCheckedChange = { enableDirectAudioProcessingInput = it }
-                 )
-                 SettingsSwitchRow(
-                     title = stringResource(R.string.enable_direct_video_processing),
-                     subtitle = stringResource(R.string.enable_direct_video_processing_desc),
-                     checked = enableDirectVideoProcessingInput,
-                     onCheckedChange = { enableDirectVideoProcessingInput = it }
-                 )
-             }
-            
-            // Google Search Grounding 开关 (仅Gemini支持)
-            if (selectedApiProvider == ApiProviderType.GOOGLE ||
-                selectedApiProvider == ApiProviderType.GEMINI_GENERIC) {
-                SettingsSwitchRow(
-                        title = stringResource(R.string.enable_google_search),
-                        subtitle = stringResource(R.string.enable_google_search_desc),
-                            checked = enableGoogleSearchInput,
-                            onCheckedChange = { enableGoogleSearchInput = it }
-                    )
-            }
-
-            if (selectedApiProvider == ApiProviderType.DEEPSEEK) {
-                SettingsSwitchRow(
-                    title = stringResource(R.string.enable_deepseek_web_search),
-                    subtitle = stringResource(R.string.enable_deepseek_web_search_desc),
-                    checked = enableDeepSeekWebSearchInput,
-                    onCheckedChange = { enableDeepSeekWebSearchInput = it }
                 )
             }
 
-            // Claude 1小时提示缓存开关 (仅Claude支持)
-            if (selectedApiProvider == ApiProviderType.ANTHROPIC ||
-                selectedApiProvider == ApiProviderType.ANTHROPIC_GENERIC) {
+            if (isCodexProvider) {
                 SettingsSwitchRow(
-                        title = stringResource(R.string.enable_claude_1h_prompt_cache),
-                        subtitle = stringResource(R.string.enable_claude_1h_prompt_cache_desc),
-                        checked = enableClaude1hPromptCacheInput,
-                        onCheckedChange = { enableClaude1hPromptCacheInput = it }
+                    title = stringResource(R.string.enable_codex_web_search),
+                    subtitle = stringResource(R.string.enable_codex_web_search_desc),
+                    checked = enableCodexWebSearchInput,
+                    onCheckedChange = { enableCodexWebSearchInput = it }
+                )
+                if (codexAuthState != null) {
+                    SettingsSelectorRow(
+                        title = stringResource(R.string.codex_account_and_limits),
+                        value = formatCodexPlanType(codexUsage?.planType),
+                        expanded = accountExpanded,
+                        onClick = { accountExpanded = !accountExpanded }
                     )
+                }
+                if (codexAuthState == null || accountExpanded) {
+                    CodexAuthSettingsBlock(
+                         authState = codexAuthState,
+                         usage = codexUsage,
+                         usageLoading = codexUsageLoading,
+                         usageError = codexUsageError,
+                         usageNowEpochSeconds = codexUsageNow,
+                         onLogin = { showCodexLoginDialog = true },
+                         onRefreshUsage = ::refreshCodexUsage,
+                         onLogout = {
+                             scope.launch {
+                                 codexAuthManager.logout()
+                                 codexUsageError = false
+                                 EnhancedAIService.refreshAllServices(configManager.appContext)
+                                 showNotification(context.getString(R.string.codex_logout_success))
+                             }
+                        },
+                    )
+                }
+                SettingsSelectorRow(
+                    title = stringResource(R.string.codex_tool_options),
+                    value = stringResource(if (toolsExpanded) R.string.model_config_collapse else R.string.model_config_expand),
+                    expanded = toolsExpanded,
+                    onClick = { toolsExpanded = !toolsExpanded }
+                )
             }
-            
-            // Tool Call 开关
-            SettingsSwitchRow(
-                title = stringResource(R.string.enable_tool_call),
-                subtitle = stringResource(R.string.enable_tool_call_desc),
-                checked = enableToolCallInput,
-                onCheckedChange = { enableToolCallInput = it }
-            )
+            if (!isCodexProvider || toolsExpanded) {
+                if (isCodexProvider) {
+                     SettingsSwitchRow(
+                         title = stringResource(R.string.codex_direct_media_processing),
+                         subtitle = stringResource(R.string.codex_direct_media_processing_desc),
+                         checked = enableDirectImageProcessingInput,
+                         onCheckedChange = { enableDirectImageProcessingInput = it }
+                     )
+                 } else {
+                     SettingsSwitchRow(
+                         title = stringResource(R.string.enable_direct_image_processing),
+                         subtitle = stringResource(R.string.enable_direct_image_processing_desc),
+                         checked = enableDirectImageProcessingInput,
+                         onCheckedChange = { enableDirectImageProcessingInput = it }
+                     )
+
+                     SettingsSwitchRow(
+                         title = stringResource(R.string.enable_direct_audio_processing),
+                         subtitle = stringResource(R.string.enable_direct_audio_processing_desc),
+                         checked = enableDirectAudioProcessingInput,
+                         onCheckedChange = { enableDirectAudioProcessingInput = it }
+                     )
+                     SettingsSwitchRow(
+                         title = stringResource(R.string.enable_direct_video_processing),
+                         subtitle = stringResource(R.string.enable_direct_video_processing_desc),
+                         checked = enableDirectVideoProcessingInput,
+                         onCheckedChange = { enableDirectVideoProcessingInput = it }
+                     )
+                 }
+
+                // Google Search Grounding 开关 (仅Gemini支持)
+                if (selectedApiProvider == ApiProviderType.GOOGLE) {
+                    SettingsSwitchRow(
+                            title = stringResource(R.string.enable_google_search),
+                            subtitle = stringResource(R.string.enable_google_search_desc),
+                                checked = enableGoogleSearchInput,
+                                onCheckedChange = { enableGoogleSearchInput = it }
+                        )
+                }
+
+                SettingsSwitchRow(
+                    title = "抓取下一次请求 JSON（一次性）",
+                    subtitle = "开启后保存下一次 Codex 请求到 Download/Operit/post_summary_request.json；保存成功后自动关闭。文件可能包含完整对话内容。",
+                    checked = captureNextRequest,
+                    onCheckedChange = {
+                        FirstRequestCapture.setArmed(context, it)
+                        captureNextRequest = FirstRequestCapture.isArmed(context)
+                    }
+                )
+
+                // Tool Call 开关
+                SettingsSwitchRow(
+                    title = stringResource(R.string.enable_tool_call),
+                    subtitle = stringResource(R.string.enable_tool_call_desc),
+                    checked = enableToolCallInput,
+                    onCheckedChange = { enableToolCallInput = it }
+                )
+            }
+            if (isCodexProvider) {
+                RequestQueueSettings(config, configManager, showNotification, visible = toolsExpanded)
+            }
 
         }
     }
@@ -1205,9 +1106,6 @@ fun ModelApiSettingsSection(
                                     val orderedSelection = modelsList.map { it.id }
                                         .filter { selectedModels.value.contains(it) }
                                     modelNameInput = orderedSelection.joinToString(",")
-                                    if (selectedApiProvider == ApiProviderType.MNN) {
-                                        AppLogger.d(TAG, "选择MNN模型: $modelNameInput")
-                                    }
                                     showModelsDialog = false
                                 },
                                 modifier = Modifier.height(36.dp),
@@ -1241,11 +1139,6 @@ private fun CodexAuthSettingsBlock(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(
-            text = stringResource(R.string.codex_auth_title),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-        )
         if (authState == null) {
             Text(
                 text = stringResource(R.string.codex_auth_not_logged_in),
@@ -1421,44 +1314,9 @@ private fun formatCodexResetCountdown(resetAtEpochSeconds: Long, nowEpochSeconds
 
 private fun getBuiltInProviderDisplayName(provider: ApiProviderType, context: android.content.Context): String {
     return when (provider) {
-        ApiProviderType.OPENAI -> context.getString(R.string.provider_openai)
-        ApiProviderType.XAI -> context.getString(R.string.provider_xai)
-        ApiProviderType.OPENAI_RESPONSES -> context.getString(R.string.provider_openai_responses)
         ApiProviderType.OPENAI_CODEX -> context.getString(R.string.provider_openai_codex)
-        ApiProviderType.OPENAI_RESPONSES_GENERIC -> context.getString(R.string.provider_openai_responses_generic)
-        ApiProviderType.OPENAI_GENERIC -> context.getString(R.string.provider_openai_generic)
-        ApiProviderType.ANTHROPIC -> context.getString(R.string.provider_anthropic)
-        ApiProviderType.ANTHROPIC_GENERIC -> context.getString(R.string.provider_anthropic_generic)
         ApiProviderType.GOOGLE -> context.getString(R.string.provider_google)
-        ApiProviderType.GEMINI_GENERIC -> context.getString(R.string.provider_gemini_generic)
-        ApiProviderType.BAIDU -> context.getString(R.string.provider_baidu)
-        ApiProviderType.ALIYUN -> context.getString(R.string.provider_aliyun)
-        ApiProviderType.XUNFEI -> context.getString(R.string.provider_xunfei)
-        ApiProviderType.ZHIPU -> context.getString(R.string.provider_zhipu)
-        ApiProviderType.BAICHUAN -> context.getString(R.string.provider_baichuan)
-        ApiProviderType.MOONSHOT -> context.getString(R.string.provider_moonshot)
-        ApiProviderType.MIMO -> context.getString(R.string.provider_mimo)
-        ApiProviderType.DEEPSEEK -> context.getString(R.string.provider_deepseek)
-        ApiProviderType.MISTRAL -> context.getString(R.string.provider_mistral)
-        ApiProviderType.SILICONFLOW -> context.getString(R.string.provider_siliconflow)
-        ApiProviderType.IFLOW -> context.getString(R.string.provider_iflow)
-        ApiProviderType.OPENROUTER -> context.getString(R.string.provider_openrouter)
-        ApiProviderType.OPENCODE -> context.getString(R.string.provider_opencode)
-        ApiProviderType.FOUR_ROUTER -> context.getString(R.string.provider_4router)
-        ApiProviderType.NOUS_PORTAL -> context.getString(R.string.provider_nous_portal)
-        ApiProviderType.INFINIAI -> context.getString(R.string.provider_infiniai)
-        ApiProviderType.ALIPAY_BAILING -> context.getString(R.string.provider_alipay_bailing)
-        ApiProviderType.DOUBAO -> context.getString(R.string.provider_doubao)
-        ApiProviderType.NVIDIA -> context.getString(R.string.provider_nvidia)
-        ApiProviderType.LMSTUDIO -> context.getString(R.string.provider_lmstudio)
-        ApiProviderType.OLLAMA -> context.getString(R.string.provider_ollama)
-        ApiProviderType.OPENAI_LOCAL -> context.getString(R.string.provider_openai_local)
-        ApiProviderType.MNN -> context.getString(R.string.provider_mnn)
-        ApiProviderType.LLAMA_CPP -> context.getString(R.string.provider_llama_cpp)
-        ApiProviderType.PPINFRA -> context.getString(R.string.provider_ppinfra)
-        ApiProviderType.NOVITA -> context.getString(R.string.provider_novita)
-        ApiProviderType.MINIMAX -> context.getString(R.string.provider_minimax)
-        ApiProviderType.OTHER -> context.getString(R.string.provider_other)
+        else -> provider.name
     }
 }
 
@@ -1467,45 +1325,17 @@ private fun getProviderDisplayName(providerTypeId: String, context: android.cont
     if (builtInProvider != null) {
         return getBuiltInProviderDisplayName(builtInProvider, context)
     }
-    return ToolPkgAiProviderRegistry.get(providerTypeId)?.displayName ?: providerTypeId
+    return providerTypeId
 }
 
 private fun getProviderSelectionGroups(context: android.content.Context): List<ProviderSelectionGroup> {
-    val genericProviderSet = genericCompatibleProviderOrder.toSet()
-    val genericProviders =
-        genericCompatibleProviderOrder.map { provider ->
-            ProviderSelectionOption(
-                id = provider.name,
-                displayName = getBuiltInProviderDisplayName(provider, context)
-            )
-        }
-
-    val dedicatedBuiltInProviders =
-        ApiProviderType.values()
-            .filter { provider -> provider !in genericProviderSet }
-            .map { provider ->
-                ProviderSelectionOption(
-                    id = provider.name,
-                    displayName = getBuiltInProviderDisplayName(provider, context)
-                )
-            }
-
-    val toolPkgProviders =
-        ToolPkgAiProviderRegistry.list().map { provider ->
-            ProviderSelectionOption(
-                id = provider.providerId,
-                displayName = provider.displayName
-            )
-        }
 
     return listOf(
         ProviderSelectionGroup(
-            titleResId = R.string.provider_section_generic_compatible,
-            providers = genericProviders
-        ),
-        ProviderSelectionGroup(
             titleResId = R.string.provider_section_proprietary,
-            providers = dedicatedBuiltInProviders + toolPkgProviders
+            providers = ApiProviderType.chatProviders.map { provider ->
+                ProviderSelectionOption(provider.name, getBuiltInProviderDisplayName(provider, context))
+            }
         )
     )
 }
@@ -1699,8 +1529,8 @@ internal fun SettingsTextField(
 @Composable
 private fun SettingsSelectorRow(
         title: String,
-        subtitle: String,
         value: String,
+        expanded: Boolean = false,
         onClick: () -> Unit
 ) {
     Surface(
@@ -1711,23 +1541,15 @@ private fun SettingsSelectorRow(
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
     ) {
         Row(
-                modifier = Modifier.padding(16.dp),
+                modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                        text = title,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            Text(
+                text = title,
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.labelLarge
+            )
             Spacer(modifier = Modifier.width(12.dp))
             Text(
                     text = value,
@@ -1740,7 +1562,7 @@ private fun SettingsSelectorRow(
                     overflow = TextOverflow.Ellipsis
             )
             Icon(
-                    imageVector = Icons.Default.KeyboardArrowDown,
+                    imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary
             )
@@ -1784,182 +1606,6 @@ internal fun SettingsSwitchRow(
             }
             Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
         }
-    }
-}
-
-@Composable
-private fun MnnSettingsBlock(
-        mnnForwardTypeInput: Int,
-        onForwardTypeSelected: (Int) -> Unit,
-        mnnThreadCountInput: String,
-        onThreadCountChange: (String) -> Unit,
-        navigateToMnnModelDownload: (() -> Unit)?
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SettingsInfoBanner(text = stringResource(R.string.mnn_local_model_tip))
-
-        navigateToMnnModelDownload?.let { navigate ->
-            Button(
-                    onClick = navigate,
-                    modifier = Modifier.fillMaxWidth(),
-                    colors =
-                            ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-            ) {
-                Icon(
-                        imageVector = Icons.Default.Download,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(text = stringResource(R.string.mnn_model_download))
-            }
-        }
-
-        var showForwardTypeDialog by remember { mutableStateOf(false) }
-
-        SettingsSelectorRow(
-                title = stringResource(R.string.mnn_forward_type),
-                subtitle = stringResource(R.string.select),
-                value = forwardTypeName(mnnForwardTypeInput),
-                onClick = { showForwardTypeDialog = true }
-        )
-
-        if (showForwardTypeDialog) {
-            Dialog(onDismissRequest = { showForwardTypeDialog = false }) {
-                Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surface
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                                text = stringResource(R.string.mnn_forward_type),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(bottom = 12.dp)
-                        )
-                        listOf(
-                                0 to "CPU",
-                                3 to "OpenCL",
-                                4 to "Auto",
-                                6 to "OpenGL",
-                                7 to "Vulkan"
-                        ).forEach { (type, name) ->
-                            Surface(
-                                    modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 4.dp)
-                                            .clickable {
-                                                onForwardTypeSelected(type)
-                                                showForwardTypeDialog = false
-                                            },
-                                    shape = RoundedCornerShape(8.dp),
-                                    color =
-                                            if (mnnForwardTypeInput == type)
-                                                    MaterialTheme.colorScheme.primaryContainer
-                                            else MaterialTheme.colorScheme.surface
-                            ) {
-                                Text(
-                                        text = name,
-                                        modifier = Modifier.padding(14.dp),
-                                        style = MaterialTheme.typography.bodyLarge
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        SettingsTextField(
-                title = stringResource(R.string.mnn_thread_count),
-                value = mnnThreadCountInput,
-                onValueChange = onThreadCountChange,
-                placeholder = "4",
-                keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Number,
-                        imeAction = ImeAction.Next
-                ),
-                valueFilter = { input -> input.filter { it.isDigit() } }
-        )
-    }
-}
-
-@Composable
-private fun LlamaSettingsBlock(
-        llamaThreadCountInput: String,
-        onThreadCountChange: (String) -> Unit,
-        llamaContextSizeInput: String,
-        onContextSizeChange: (String) -> Unit,
-        llamaGpuLayersInput: String,
-        onGpuLayersChange: (String) -> Unit
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SettingsInfoBanner(text = stringResource(R.string.llama_local_model_tip))
-
-        SettingsInfoBanner(
-            text =
-                stringResource(R.string.llama_local_model_download_tip) +
-                    "\n" +
-                    stringResource(
-                        R.string.llama_local_model_dir,
-                        LlamaProvider.getModelsDir().absolutePath
-                    )
-        )
-
-        SettingsTextField(
-                title = stringResource(R.string.llama_thread_count),
-                value = llamaThreadCountInput,
-                onValueChange = onThreadCountChange,
-                placeholder = "4",
-                keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Number,
-                        imeAction = ImeAction.Next
-                ),
-                valueFilter = { input -> input.filter { it.isDigit() } }
-        )
-
-        SettingsTextField(
-                title = stringResource(R.string.llama_context_size),
-                subtitle = stringResource(R.string.llama_context_size_subtitle),
-                value = llamaContextSizeInput,
-                onValueChange = onContextSizeChange,
-                placeholder = "2048",
-                keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Number,
-                        imeAction = ImeAction.Next
-                ),
-                valueFilter = { input -> input.filter { it.isDigit() } }
-        )
-
-        SettingsTextField(
-                title = stringResource(R.string.llama_gpu_layers),
-                subtitle = stringResource(R.string.llama_gpu_layers_subtitle),
-                value = llamaGpuLayersInput,
-                onValueChange = onGpuLayersChange,
-                placeholder = "0",
-                keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Number,
-                        imeAction = ImeAction.Next
-                ),
-                valueFilter = { input -> input.filter { it.isDigit() } }
-        )
-
-        SettingsInfoBanner(text = stringResource(R.string.llama_auto_config_tip))
-    }
-}
-
-private fun forwardTypeName(type: Int): String {
-    return when (type) {
-        0 -> "CPU"
-        3 -> "OpenCL"
-        4 -> "Auto"
-        6 -> "OpenGL"
-        7 -> "Vulkan"
-        else -> "CPU"
     }
 }
 
@@ -2155,43 +1801,8 @@ private fun getProviderColor(providerTypeId: String): androidx.compose.ui.graphi
         return palette[paletteIndex]
     }
     return when (provider) {
-        ApiProviderType.OPENAI -> MaterialTheme.colorScheme.primary
-        ApiProviderType.XAI -> MaterialTheme.colorScheme.primary.copy(alpha = 0.94f)
-        ApiProviderType.OPENAI_RESPONSES -> MaterialTheme.colorScheme.primary.copy(alpha = 0.92f)
         ApiProviderType.OPENAI_CODEX -> MaterialTheme.colorScheme.primary.copy(alpha = 0.98f)
-        ApiProviderType.OPENAI_RESPONSES_GENERIC -> MaterialTheme.colorScheme.primary.copy(alpha = 0.88f)
-        ApiProviderType.OPENAI_GENERIC -> MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
-        ApiProviderType.ANTHROPIC -> MaterialTheme.colorScheme.tertiary
-        ApiProviderType.ANTHROPIC_GENERIC -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.85f)
         ApiProviderType.GOOGLE -> MaterialTheme.colorScheme.secondary
-        ApiProviderType.GEMINI_GENERIC -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.9f)
-        ApiProviderType.BAIDU -> MaterialTheme.colorScheme.primary.copy(alpha = 0.8f)
-        ApiProviderType.ALIYUN -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.8f)
-        ApiProviderType.XUNFEI -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.8f)
-        ApiProviderType.ZHIPU -> MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
-        ApiProviderType.BAICHUAN -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.7f)
-        ApiProviderType.MOONSHOT -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.7f)
-        ApiProviderType.MIMO -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.66f)
-        ApiProviderType.DEEPSEEK -> MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
-        ApiProviderType.MISTRAL -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.65f)
-        ApiProviderType.SILICONFLOW -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.6f)
-        ApiProviderType.IFLOW -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.55f)
-        ApiProviderType.OPENROUTER -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.6f)
-        ApiProviderType.OPENCODE -> MaterialTheme.colorScheme.primary.copy(alpha = 0.68f)
-        ApiProviderType.FOUR_ROUTER -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.56f)
-        ApiProviderType.NOUS_PORTAL -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.52f)
-        ApiProviderType.INFINIAI -> MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
-        ApiProviderType.ALIPAY_BAILING -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f)
-        ApiProviderType.DOUBAO -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.4f)
-        ApiProviderType.NVIDIA -> MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)
-        ApiProviderType.LMSTUDIO -> MaterialTheme.colorScheme.tertiary
-        ApiProviderType.OLLAMA -> MaterialTheme.colorScheme.primary.copy(alpha = 0.78f)
-        ApiProviderType.OPENAI_LOCAL -> MaterialTheme.colorScheme.primary.copy(alpha = 0.82f)
-        ApiProviderType.MNN -> MaterialTheme.colorScheme.secondary
-        ApiProviderType.LLAMA_CPP -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.9f)
-        ApiProviderType.PPINFRA -> MaterialTheme.colorScheme.primaryContainer
-        ApiProviderType.NOVITA -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.75f)
-        ApiProviderType.MINIMAX -> MaterialTheme.colorScheme.primary.copy(alpha = 0.78f)
-        ApiProviderType.OTHER -> MaterialTheme.colorScheme.surfaceVariant
+        else -> MaterialTheme.colorScheme.surfaceVariant
     }
 }

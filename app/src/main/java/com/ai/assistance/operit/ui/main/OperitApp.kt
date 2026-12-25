@@ -234,7 +234,7 @@ fun OperitApp(
     // 当currentScreen改变时，检查是否需要清空TopBarActions
     // 这是为了解决从有action的屏幕导航到无action的屏幕时，action残留的问题
     LaunchedEffect(currentScreen) {
-        if (currentScreen !is Screen.AiChat && currentScreen !is Screen.TokenConfig) {
+        if (currentScreen !is Screen.AiChat) {
             topBarActions = {}
         }
         topBarTitleContent = null
@@ -330,10 +330,6 @@ fun OperitApp(
         }
     }
 
-    // Function to navigate to TokenConfig, treated as sub-navigation.
-    fun navigateToTokenConfig() {
-        navigateTo(Screen.TokenConfig)
-    }
 
     BackHandler(enabled = currentScreen !is Screen.AiChat, onBack = { requestGoBack() })
 
@@ -534,7 +530,6 @@ fun OperitApp(
                     onToggleSidebar = {
                         isTabletSidebarExpanded = !isTabletSidebarExpanded
                     },
-                    navigateToTokenConfig = ::navigateToTokenConfig,
                     canGoBack = canGoBack,
                     onGoBack = ::requestGoBack,
                     isNavigatingBack = isNavigatingBack,
@@ -566,7 +561,6 @@ fun OperitApp(
                         navigateTo(screen, fromDrawer = true)
                     },
                     onNavigationEntrySelected = ::navigateToNavigationEntry,
-                    navigateToTokenConfig = ::navigateToTokenConfig,
                     canGoBack = canGoBack,
                     onGoBack = ::requestGoBack,
                     isNavigatingBack = isNavigatingBack,

@@ -44,7 +44,7 @@ class MessageCopyTextTest {
         val content =
             "answer" +
                 "<meta provider=\"openai:responses_output_item\">payload</meta>" +
-                "<search provider=\"deepseek\"><query>q</query></search>"
+                "<search provider=\"google\"><query>q</query></search>"
 
         assertEquals("answer", cleanMessageContentForCopy(content))
     }

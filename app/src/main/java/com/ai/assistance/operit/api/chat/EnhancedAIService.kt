@@ -1,5 +1,6 @@
 package com.ai.assistance.operit.api.chat
 
+import kotlinx.coroutines.ensureActive
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -12,6 +13,9 @@ import com.ai.assistance.operit.api.chat.enhance.FileBindingService
 import com.ai.assistance.operit.api.chat.enhance.MultiServiceManager
 import com.ai.assistance.operit.api.chat.enhance.ToolExecutionManager
 import com.ai.assistance.operit.api.chat.llmprovider.AIService
+import com.ai.assistance.operit.api.chat.llmprovider.CodexRequestSession
+import com.ai.assistance.operit.api.chat.llmprovider.CodexWebSocketTransport
+import com.ai.assistance.operit.core.chat.AIMessageManager
 import com.ai.assistance.operit.core.chat.logMessageTiming
 import com.ai.assistance.operit.core.chat.messageTimingNow
 import com.ai.assistance.operit.core.chat.hooks.PromptHookContext
@@ -41,6 +45,7 @@ import com.ai.assistance.operit.data.model.ConversationSummaryConfig
 import com.ai.assistance.operit.data.preferences.ApiPreferences
 import com.ai.assistance.operit.data.preferences.ExternalHttpApiPreferences
 import com.ai.assistance.operit.data.preferences.WakeWordPreferences
+import com.ai.assistance.operit.data.repository.ChatHistoryManager
 import com.ai.assistance.operit.util.stream.MutableSharedStream
 import com.ai.assistance.operit.util.stream.Stream
 import com.ai.assistance.operit.util.stream.StreamCollector
@@ -56,18 +61,20 @@ import com.ai.assistance.operit.R
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.cancelChildren
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -83,7 +90,7 @@ import com.ai.assistance.operit.data.preferences.CharacterCardManager
 import com.ai.assistance.operit.data.preferences.CharacterCardToolAccessResolver
 import com.ai.assistance.operit.data.preferences.UserPreferencesManager
 import com.ai.assistance.operit.data.preferences.preferencesManager
-import com.ai.assistance.operit.data.repository.MemoryAutoSaveCandidateRepository
+import com.ai.assistance.operit.api.chat.library.MemoryLibrary
 import com.ai.assistance.operit.core.config.SystemToolPrompts
 import com.ai.assistance.operit.data.model.ToolPrompt
 import com.ai.assistance.operit.data.model.ToolParameterSchema
@@ -107,7 +114,6 @@ class EnhancedAIService private constructor(private val context: Context) {
         @Volatile private var INSTANCE: EnhancedAIService? = null
 
         private val CHAT_INSTANCES = ConcurrentHashMap<String, EnhancedAIService>()
-
         private val FOREGROUND_REF_COUNT = AtomicInteger(0)
 
         /**
@@ -351,7 +357,8 @@ class EnhancedAIService private constructor(private val context: Context) {
         var chatModelIndexOverride: Int? = null,
         var memorySpaceIdOverride: String? = null,
         var stream: Boolean = true,
-        var disableWarning: Boolean = false
+        var disableWarning: Boolean = false,
+        var internalSummary: Boolean = false
     )
 
     // MultiServiceManager 管理不同功能的 AIService 实例
@@ -423,18 +430,40 @@ class EnhancedAIService private constructor(private val context: Context) {
             get() = lease.modelParameters
     }
 
+    internal fun interface PendingUpdates {
+        suspend fun deliver(emit: suspend (String) -> Unit)
+    }
+
     private data class MessageExecutionContext(
         val executionId: Int,
+        val updateChatId: String?,
+        val pendingUpdates: AtomicReference<PendingUpdates?> = AtomicReference(null),
+        val codexRequestSession: CodexRequestSession,
         val streamBuffer: StringBuilder = StringBuilder(),
         val roundManager: ConversationRoundManager = ConversationRoundManager(),
         val isConversationActive: AtomicBoolean = AtomicBoolean(true),
         val conversationHistory: MutableList<PromptTurn>,
+        val windowCache: WindowCache = WindowCache(),
+        var normalizedThrough: Int = 0,
         val eventChannel: MutableSharedStream<TextStreamEvent>,
         var modelExecutionSnapshot: ModelExecutionSnapshot? = null
     )
 
     private val activeExecutionContexts = ConcurrentHashMap<Int, MessageExecutionContext>()
     private val nextExecutionContextId = AtomicInteger(0)
+    private val foregroundCodexSocket = AtomicReference<CodexWebSocketTransport?>(null)
+
+    // Bind only to this execution. A completed turn must never claim the next turn's draft.
+    internal fun attachPendingUpdates(
+        chatId: String,
+        deliver: PendingUpdates
+    ): Boolean {
+        val execution = activeExecutionContexts.values.singleOrNull {
+            it.updateChatId == chatId && isExecutionContextActive(it)
+        } ?: return false
+        execution.pendingUpdates.set(deliver)
+        return true
+    }
 
     private fun registerExecutionContext(context: MessageExecutionContext) {
         activeExecutionContexts[context.executionId] = context
@@ -570,7 +599,7 @@ class EnhancedAIService private constructor(private val context: Context) {
     /**
      * 获取指定功能类型的provider和model信息
      * @param functionType 功能类型
-     * @return Pair<provider, modelName>，例如 Pair("DEEPSEEK", "deepseek-chat")
+     * @return Pair<provider, modelName>，例如 Pair("GOOGLE", "gemini-2.5-flash")
      */
     suspend fun getProviderAndModelForFunction(functionType: FunctionType): Pair<String, String> {
         return getProviderAndModelForFunction(
@@ -693,6 +722,65 @@ class EnhancedAIService private constructor(private val context: Context) {
         return output.toString()
     }
 
+    data class WindowBreakdown(
+        val system: Long, val tools: Long, val files: Long, val results: Long, val conversation: Long
+    )
+
+    private val _breakdown = MutableStateFlow<WindowBreakdown?>(null)
+    val breakdown = _breakdown.asStateFlow()
+    private val attachmentBlock = Regex("""<attachment\b[^>]*>.*?</attachment>""", RegexOption.DOT_MATCHES_ALL)
+
+    private class WindowCache {
+        val history = mutableListOf<PromptTurn>()
+        var counts = WindowBreakdown(0, 0, 0, 0, 0)
+        var schemas: List<ToolPrompt> = emptyList()
+        var schemaTokens = 0L
+    }
+
+    private fun estimateBreakdown(
+        history: List<PromptTurn>, tools: List<ToolPrompt>?, cache: WindowCache
+    ): WindowBreakdown {
+        // Normalization can rewrite an old turn. Reuse counts only for an unchanged prefix.
+        if (cache.schemas.isEmpty() != tools.isNullOrEmpty() || cache.history.size > history.size ||
+            cache.history.indices.any { cache.history[it] != history[it] }
+        ) {
+            cache.history.clear()
+            cache.counts = WindowBreakdown(0, 0, 0, 0, 0)
+        }
+        if (cache.schemas != tools.orEmpty()) {
+            cache.schemas = tools.orEmpty().toList()
+            cache.schemaTokens = cache.schemas.sumOf { ChatUtils.estimateTokenCount(it.toString()) }
+        }
+        var (system, declarations, files, results, conversation) = cache.counts
+        for (index in cache.history.size until history.size) {
+            val turn = history[index]
+            val text = turn.content
+            val tokens = ChatUtils.estimateTokenCount(text)
+            when (turn.kind) {
+                PromptTurnKind.SYSTEM -> {
+                    // XML mode renders ToolPrompt lines inside the system turn.
+                    val embedded = if (tools.isNullOrEmpty()) text.lineSequence()
+                        .filter { it.startsWith("- ") && it.contains(" Parameters: ") }
+                        .sumOf { ChatUtils.estimateTokenCount(it) } else 0L
+                    system += tokens - embedded
+                    declarations += embedded
+                }
+                PromptTurnKind.TOOL_CALL -> declarations += tokens
+                PromptTurnKind.TOOL_RESULT -> results += tokens
+                PromptTurnKind.USER -> {
+                    val attached = if ("<attachment" in text) attachmentBlock.findAll(text)
+                        .sumOf { ChatUtils.estimateTokenCount(it.value) } else 0L
+                    files += attached
+                    conversation += tokens - attached
+                }
+                else -> conversation += tokens
+            }
+        }
+        cache.history.addAll(history.subList(cache.history.size, history.size))
+        cache.counts = WindowBreakdown(system, declarations, files, results, conversation)
+        return cache.counts.copy(tools = declarations + cache.schemaTokens)
+    }
+
     private fun publishRequestWindowEstimate(windowSize: Long) {
         _requestWindowEstimate.value = windowSize
     }
@@ -701,7 +789,8 @@ class EnhancedAIService private constructor(private val context: Context) {
         serviceForFunction: AIService,
         preparedHistory: List<PromptTurn>,
         availableTools: List<ToolPrompt>?,
-        publishEstimate: Boolean
+        publishEstimate: Boolean,
+        windowCache: WindowCache = WindowCache()
     ): Long {
         val windowSize =
             serviceForFunction.calculateInputTokens(
@@ -709,6 +798,7 @@ class EnhancedAIService private constructor(private val context: Context) {
                 availableTools = availableTools
             )
         if (publishEstimate) {
+            _breakdown.value = if (windowSize > 0) estimateBreakdown(preparedHistory, availableTools, windowCache) else null
             publishRequestWindowEstimate(windowSize)
         }
         return windowSize
@@ -899,6 +989,44 @@ class EnhancedAIService private constructor(private val context: Context) {
         )
     }
 
+    // A send may arrive before the UI has started its handshake. Give that turn its own
+    // transport, detached from the UI and released at the end of the whole tool chain.
+    private fun acquireCodexTurn(chatId: String): CodexWebSocketTransport {
+        foregroundCodexSocket.get()?.acquireTurn(chatId)?.let { return it }
+        val socket = CodexWebSocketTransport(chatId)
+        checkNotNull(socket.acquireTurn(chatId))
+        socket.retire()
+        return socket
+    }
+
+    internal suspend fun keepCodexConnected(
+        chatId: String,
+        configId: String?,
+        modelIndex: Int?,
+    ): Unit = withContext(Dispatchers.IO) {
+        val service = multiServiceManager.createCodexPreconnectService(configId, modelIndex)
+            ?: return@withContext
+        val socket = CodexWebSocketTransport(chatId)
+        foregroundCodexSocket.getAndSet(socket)?.retire()
+        try {
+            try {
+                withContext(CodexRequestSession(chatId, socket)) {
+                    service.preconnectCodex()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLogger.w(TAG, "Codex foreground handshake did not complete", e)
+            } finally {
+                withContext(NonCancellable) { service.release() }
+            }
+            awaitCancellation()
+        } finally {
+            foregroundCodexSocket.compareAndSet(socket, null)
+            socket.retire()
+        }
+    }
+
     /** Send a message to the AI service */
     suspend fun sendMessage(
         options: SendMessageOptions
@@ -929,6 +1057,7 @@ class EnhancedAIService private constructor(private val context: Context) {
         val memorySpaceIdOverride = options.memorySpaceIdOverride
         val stream = options.stream
         val disableWarning = options.disableWarning
+        val internalSummary = options.internalSummary
         val onNonFatalError: suspend (error: String) -> Unit = { error ->
             options.onNonFatalError(error)
             callbacks?.onNonFatalError(error)
@@ -962,9 +1091,43 @@ class EnhancedAIService private constructor(private val context: Context) {
 
         val eventChannel = MutableSharedStream<TextStreamEvent>(replay = Int.MAX_VALUE)
         val wrappedStream = stream {
+            val conversationId = chatId.takeIf {
+                functionType == FunctionType.CHAT && !internalSummary && !isSubTask
+            }
             val execContext =
                 MessageExecutionContext(
                     executionId = nextExecutionContextId.incrementAndGet(),
+                    updateChatId = conversationId?.takeIf {
+                        !enableGroupOrchestrationHint && promptFunctionType == PromptFunctionType.CHAT
+                    },
+                    codexRequestSession = CodexRequestSession(
+                        chatId = conversationId,
+                        webSocket = conversationId?.takeIf { it.isNotBlank() }?.let {
+                            acquireCodexTurn(it)
+                        },
+                        onToolPreview = { names ->
+                            if (conversationId != null) {
+                                _inputProcessingState.update { state ->
+                                    if (state is InputProcessingState.Connecting || state is InputProcessingState.Receiving) {
+                                        InputProcessingState.Receiving(context.getString(R.string.codex_preparing_tools, names))
+                                    } else state
+                                }
+                            }
+                        },
+                        onResponseStarted = {
+                            if (!isSubTask && !internalSummary) {
+                                _inputProcessingState.update { state ->
+                                    if (state is InputProcessingState.Connecting) {
+                                        InputProcessingState.Receiving(
+                                            context.getString(R.string.enhanced_waiting_model_output)
+                                        )
+                                    } else {
+                                        state
+                                    }
+                                }
+                            }
+                        }
+                    ),
                     conversationHistory = chatHistory.toMutableList(),
                     eventChannel = eventChannel
                 )
@@ -975,12 +1138,12 @@ class EnhancedAIService private constructor(private val context: Context) {
                 // 确保所有操作都在IO线程上执行
                 withContext(Dispatchers.IO) {
                     // 仅当会话首次启动时开启服务，并更新前台通知为“运行中”
-                    if (!isSubTask) {
+                    if (!isSubTask && !internalSummary) {
                         startAiService(characterName, avatarUri)
                     }
 
                     // Update state to show we're processing
-                    if (!isSubTask) {
+                    if (!isSubTask && !internalSummary) {
                     withContext(Dispatchers.Main) {
                         _inputProcessingState.value = InputProcessingState.Processing(context.getString(R.string.enhanced_processing_message))
                         }
@@ -1045,7 +1208,7 @@ class EnhancedAIService private constructor(private val context: Context) {
                     currentRequestCachedInputTokenCount = 0L
 
                     // 获取工具列表（如果启用Tool Call）
-                    val availableTools = getAvailableToolsForFunction(
+                    val availableTools = if (internalSummary) null else getAvailableToolsForFunction(
                         functionType = functionType,
                         chatId = chatId,
                         promptFunctionType = promptFunctionType,
@@ -1108,11 +1271,13 @@ class EnhancedAIService private constructor(private val context: Context) {
                         }
                     execContext.conversationHistory.clear()
                     execContext.conversationHistory.addAll(requestHistory)
+                    execContext.normalizedThrough = 0
                     estimatePreparedRequestWindow(
                         serviceForFunction = serviceForFunction,
                         preparedHistory = requestHistory,
                         availableTools = availableTools,
-                        publishEstimate = true
+                        publishEstimate = true,
+                        windowCache = execContext.windowCache
                     )
                     
                     // 使用新的Stream API
@@ -1150,7 +1315,7 @@ class EnhancedAIService private constructor(private val context: Context) {
                     var lastLogTime = messageTimingNow()
 
                     providerStreamCollectionStarted = true
-                    coroutineScope {
+                    withContext(execContext.codexRequestSession) {
                         val revisionJob =
                             revisableStream?.let { carrier ->
                                 launch {
@@ -1181,7 +1346,7 @@ class EnhancedAIService private constructor(private val context: Context) {
                             responseStream.collect { content ->
                                 // 第一次收到响应，更新状态
                                 if (isFirstChunk) {
-                                    if (!isSubTask) {
+                                    if (!isSubTask && !internalSummary) {
                                     withContext(Dispatchers.Main) {
                                         _inputProcessingState.value =
                                                 InputProcessingState.Receiving(context.getString(R.string.enhanced_receiving_response))
@@ -1263,7 +1428,7 @@ class EnhancedAIService private constructor(private val context: Context) {
                     hadFatalError = true
                     // Handle any exceptions
                     AppLogger.e(TAG, "发送消息时发生错误: ${e.message}", e)
-                    if (!providerStreamCollectionStarted) {
+                    if (!providerStreamCollectionStarted && !internalSummary) {
                         withContext(Dispatchers.Main) {
                             _inputProcessingState.value =
                                     InputProcessingState.Error(message = context.getString(R.string.enhanced_error_with_message, e.message ?: ""))
@@ -1273,7 +1438,7 @@ class EnhancedAIService private constructor(private val context: Context) {
 
                 // 发生无法处理的错误时，也应停止服务，但用户取消除外
                 if (!isSocketClosed) {
-                    if (!isSubTask) stopAiService()
+                    if (!isSubTask && !internalSummary) stopAiService()
                     if (!providerStreamCollectionStarted) {
                         throw e
                     }
@@ -1281,7 +1446,7 @@ class EnhancedAIService private constructor(private val context: Context) {
             } finally {
                 try {
                     // 确保流处理完成后调用；如果本轮已被取消，则不能再继续跑完成逻辑。
-                    if (!hadFatalError && isExecutionContextActive(execContext)) {
+                    if (!internalSummary && !hadFatalError && isExecutionContextActive(execContext)) {
                         val collector = this
                         withContext(Dispatchers.IO) {
                             processStreamCompletion(
@@ -1317,6 +1482,7 @@ class EnhancedAIService private constructor(private val context: Context) {
                         )
                     }
                 } finally {
+                    execContext.codexRequestSession.webSocket?.releaseTurn()
                     unregisterExecutionContext(execContext)
                     withContext(NonCancellable) {
                         releaseModelExecutionSnapshot(execContext)
@@ -1750,13 +1916,9 @@ class EnhancedAIService private constructor(private val context: Context) {
                 AppLogger.d(TAG, "Stream content is empty. Finalizing conversation state.")
                 finalizeAssistantResponse(
                     context = context,
-                    content = content,
-                    enableMemoryAutoUpdate = enableMemoryAutoUpdate,
-                    onNonFatalError = onNonFatalError,
                     isSubTask = isSubTask,
                     chatId = chatId,
-                    notifyReplyOverride = notifyReplyOverride,
-                    memorySpaceIdOverride = memorySpaceIdOverride
+                    notifyReplyOverride = notifyReplyOverride
                 )
                 return
             }
@@ -1773,15 +1935,11 @@ class EnhancedAIService private constructor(private val context: Context) {
                     AppLogger.w(TAG, "检测到纯思考输出，disableWarning=true，直接结束本轮而不注入警告")
                     finalizeAssistantResponse(
                         context = context,
-                        content = context.roundManager.getDisplayContent(),
-                        enableMemoryAutoUpdate = enableMemoryAutoUpdate,
-                        onNonFatalError = onNonFatalError,
                         isSubTask = isSubTask,
                         chatId = chatId,
                         characterName = characterName,
                         avatarUri = avatarUri,
-                        notifyReplyOverride = notifyReplyOverride,
-                        memorySpaceIdOverride = memorySpaceIdOverride
+                        notifyReplyOverride = notifyReplyOverride
                     )
                     return
                 }
@@ -1891,15 +2049,11 @@ class EnhancedAIService private constructor(private val context: Context) {
                     )
                     finalizeAssistantResponse(
                         context = context,
-                        content = context.roundManager.getDisplayContent(),
-                        enableMemoryAutoUpdate = enableMemoryAutoUpdate,
-                        onNonFatalError = onNonFatalError,
                         isSubTask = isSubTask,
                         chatId = chatId,
                         characterName = characterName,
                         avatarUri = avatarUri,
-                        notifyReplyOverride = notifyReplyOverride,
-                        memorySpaceIdOverride = memorySpaceIdOverride
+                        notifyReplyOverride = notifyReplyOverride
                     )
                     return
                 }
@@ -1984,15 +2138,11 @@ class EnhancedAIService private constructor(private val context: Context) {
 
             finalizeAssistantResponse(
                 context = context,
-                content = context.roundManager.getDisplayContent(),
-                enableMemoryAutoUpdate = enableMemoryAutoUpdate,
-                onNonFatalError = onNonFatalError,
                 isSubTask = isSubTask,
                 chatId = chatId,
                 characterName = characterName,
                 avatarUri = avatarUri,
-                notifyReplyOverride = notifyReplyOverride,
-                memorySpaceIdOverride = memorySpaceIdOverride
+                notifyReplyOverride = notifyReplyOverride
             )
             logMessageTiming(
                 stage = "enhanced.processStreamCompletion.complete",
@@ -2010,15 +2160,11 @@ class EnhancedAIService private constructor(private val context: Context) {
     /** Finalize an assistant response without relying on status-tag control flow. */
     private suspend fun finalizeAssistantResponse(
         context: MessageExecutionContext,
-        content: String,
-        enableMemoryAutoUpdate: Boolean,
-        onNonFatalError: suspend (error: String) -> Unit,
         isSubTask: Boolean,
         chatId: String? = null,
         characterName: String? = null,
         avatarUri: String? = null,
-        notifyReplyOverride: Boolean? = null,
-        memorySpaceIdOverride: String? = null
+        notifyReplyOverride: Boolean? = null
     ) {
         // Mark conversation as complete
         context.isConversationActive.set(false)
@@ -2033,32 +2179,6 @@ class EnhancedAIService private constructor(private val context: Context) {
         if (!isSubTask) {
             withContext(Dispatchers.Main) {
                 _inputProcessingState.value = InputProcessingState.Completed
-            }
-        }
-
-        if (enableMemoryAutoUpdate && !isSubTask && content.isNotBlank()) {
-            runCatching {
-                val currentChatId = chatId?.takeIf { it.isNotBlank() }
-                val profileId =
-                    memorySpaceIdOverride?.takeIf { it.isNotBlank() }
-                        ?: preferencesManager.activeMemorySpaceIdFlow.first()
-                if (currentChatId.isNullOrBlank()) {
-                    AppLogger.w(TAG, "自动保存长期记忆入队跳过：chatId为空")
-                } else {
-                    MemoryAutoSaveCandidateRepository(this@EnhancedAIService.context, profileId)
-                        .enqueue(
-                            chatId = currentChatId,
-                            triggerMessageTimestamp = System.currentTimeMillis()
-                        )
-                }
-            }.onFailure { e ->
-                AppLogger.e(TAG, "自动保存长期记忆候选入队失败", e)
-                onNonFatalError(
-                    this@EnhancedAIService.context.getString(
-                        R.string.chat_auto_update_memory_failed,
-                        e.message ?: ""
-                    )
-                )
             }
         }
 
@@ -2254,10 +2374,10 @@ class EnhancedAIService private constructor(private val context: Context) {
             )
         )
 
-        val normalizedChatHistory =
-            conversationService.normalizeConversationHistoryForModel(context.conversationHistory)
-        context.conversationHistory.clear()
-        context.conversationHistory.addAll(normalizedChatHistory)
+        val newTurns = context.conversationHistory.subList(context.normalizedThrough, context.conversationHistory.size)
+        val normalized = conversationService.normalizeConversationHistoryForModel(newTurns)
+        normalized.forEachIndexed { index, turn -> newTurns[index] = turn }
+        context.normalizedThrough = context.conversationHistory.size
 
         // Get current conversation history is now just the normalized context history
         val currentChatHistory = context.conversationHistory
@@ -2299,26 +2419,35 @@ class EnhancedAIService private constructor(private val context: Context) {
             modelConfig = modelSnapshot.config
         )
  
+        // Keep every parallel tool result adjacent to its call before adding user input.
+        // The same status block is persisted in the stream and replayed as a USER turn.
+        if (results.isNotEmpty() && isExecutionContextActive(context)) {
+            context.pendingUpdates.getAndSet(null)?.deliver { text ->
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                if (!isExecutionContextActive(context)) throw kotlinx.coroutines.CancellationException()
+                val update = ConversationMarkupManager.userUpdate(text)
+                collector.emit("\n" + update + "\n")
+                currentChatHistory.add(PromptTurn(kind = PromptTurnKind.USER, content = update))
+                context.normalizedThrough = currentChatHistory.size
+                AppLogger.d(TAG, "Applied user update after tool batch, execution=" + context.executionId)
+            }
+        }
+
+        if (!isExecutionContextActive(context)) return
         val currentTokens = estimatePreparedRequestWindow(
             serviceForFunction = serviceForFunction,
             preparedHistory = currentChatHistory,
             availableTools = availableTools,
-            publishEstimate = true
+            publishEstimate = true,
+            windowCache = context.windowCache
         )
 
-        // After a tool call, check if token usage exceeds the threshold
-        if (maxTokens > 0) {
+        // 普通总结阈值只用于任务结束后的总结判断，不得在工具循环中打断任务。
+        // ChatServiceCore.onTurnComplete 会在完整回合结束后触发自动总结。
+        if (maxTokens > 0 && tokenUsageThreshold > 0.0) {
             val usageRatio = currentTokens.toDouble() / maxTokens.toDouble()
-
             if (usageRatio >= tokenUsageThreshold) {
-                AppLogger.w(TAG, "Token usage ($usageRatio) exceeds threshold ($tokenUsageThreshold) after tool call. Triggering summary.")
-                onTokenLimitExceeded?.invoke()
-                context.isConversationActive.set(false)
-                if (!isSubTask) {
-                    stopAiService(characterName, avatarUri)
-                }
-                // 关键修复：在触发总结后，直接返回，因为后续流程将由回调处理
-                return
+                AppLogger.d(TAG, "Token usage ($usageRatio) reached summary threshold ($tokenUsageThreshold); defer summary until turn completion.")
             }
         }
 
@@ -2367,7 +2496,7 @@ class EnhancedAIService private constructor(private val context: Context) {
                 val revisionTracker = TextStreamRevisionTracker()
                 val revisionMutex = Mutex()
 
-                coroutineScope {
+                withContext(context.codexRequestSession) {
                     val revisionJob =
                         revisableStream?.let { carrier ->
                             launch {
@@ -2586,12 +2715,16 @@ class EnhancedAIService private constructor(private val context: Context) {
             previousSummary: String?,
             summaryConfig: ConversationSummaryConfig = ConversationSummaryConfig(),
             recordTokenUsage: Boolean = true,
+            chatModelConfigIdOverride: String? = null,
+            chatModelIndexOverride: Int? = null,
     ): String {
         return generateSummaryFromPromptTurns(
             messages.toPromptTurns(),
             previousSummary,
             summaryConfig,
             recordTokenUsage,
+            chatModelConfigIdOverride,
+            chatModelIndexOverride,
         )
     }
 
@@ -2600,14 +2733,18 @@ class EnhancedAIService private constructor(private val context: Context) {
             previousSummary: String?,
             summaryConfig: ConversationSummaryConfig = ConversationSummaryConfig(),
             recordTokenUsage: Boolean = true,
+            chatModelConfigIdOverride: String? = null,
+            chatModelIndexOverride: Int? = null,
     ): String {
-        // 调用ConversationService中的方法
+        // 总结默认沿用当前聊天的模型配置和模型索引。
         return conversationService.generateSummaryFromPromptTurns(
             messages,
             previousSummary,
             multiServiceManager,
             summaryConfig,
             recordTokenUsage,
+            chatModelConfigIdOverride,
+            chatModelIndexOverride,
         )
     }
 

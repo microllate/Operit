@@ -7,6 +7,7 @@ import com.ai.assistance.operit.api.chat.llmprovider.AIServiceFactory
 import com.ai.assistance.operit.api.chat.llmprovider.RateLimitedAIService
 import com.ai.assistance.operit.api.chat.llmprovider.RateLimiterRegistry
 import com.ai.assistance.operit.api.chat.llmprovider.RequestConcurrencyRegistry
+import com.ai.assistance.operit.data.model.ApiProviderType
 import com.ai.assistance.operit.data.model.FunctionType
 import com.ai.assistance.operit.data.model.ModelConfigData
 import com.ai.assistance.operit.data.model.ModelParameter
@@ -123,6 +124,13 @@ class MultiServiceManager(private val context: Context) {
             modelConfig = managedService.modelConfig,
             modelParameters = modelParameters
         )
+    }
+
+    internal suspend fun createCodexPreconnectService(configId: String?, modelIndex: Int?): AIService? {
+        val mapping = functionalConfigManager.getConfigMappingForFunction(FunctionType.CHAT)
+        val config = modelConfigManager.getModelConfigFlow(configId ?: mapping.configId).first()
+        if (config.apiProviderType != ApiProviderType.OPENAI_CODEX) return null
+        return createServiceFromConfig(config, modelIndex ?: mapping.modelIndex)
     }
 
     private suspend fun getOrCreateServiceForFunctionLocked(functionType: FunctionType): ManagedService {

@@ -15,7 +15,7 @@ class OpenAIProviderContentFieldTest {
         val content =
             "<meta provider=\"openai:responses_reasoning\">reasoning</meta>" +
                 "<meta provider=\"openai:responses_output_item\">web-search</meta>" +
-                "<search provider=\"deepseek\"><query>q</query></search>" +
+                "<search provider=\"google\"><query>q</query></search>" +
                 "answer"
 
         assertEquals("answer", provider.buildContentField(context, content, role = "assistant"))
@@ -27,7 +27,7 @@ class OpenAIProviderContentFieldTest {
         val context = mock<Context>()
         val content =
             "<meta provider=\"openai:responses_output_item\">web-search</meta>" +
-                "<search provider=\"deepseek\"><query>q</query></search>" +
+                "<search provider=\"google\"><query>q</query></search>" +
                 "answer"
 
         assertEquals(content, provider.buildContentField(context, content, role = "assistant"))

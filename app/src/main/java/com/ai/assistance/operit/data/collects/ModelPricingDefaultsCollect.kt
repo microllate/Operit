@@ -21,7 +21,6 @@ data class ModelPricingDefaults(
 
 object DefaultModelPricingCollect {
     private val domesticProviders = setOf(
-        "DEEPSEEK",
         "BAIDU",
         "ALIYUN",
         "XUNFEI",
@@ -168,7 +167,6 @@ object DefaultModelPricingCollect {
         "NOUS_PORTAL" to zeroPricing(PricingCurrency.USD),
         "OTHER" to zeroPricing(PricingCurrency.USD),
         "OPENAI_LOCAL" to zeroPricing(PricingCurrency.CNY),
-        "DEEPSEEK" to zeroPricing(PricingCurrency.CNY),
         "BAIDU" to zeroPricing(PricingCurrency.CNY),
         "ALIYUN" to zeroPricing(PricingCurrency.CNY),
         "XUNFEI" to zeroPricing(PricingCurrency.CNY),

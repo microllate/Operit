@@ -1,0 +1,218 @@
+diff --git a/build.gradle.kts b/build.gradle.kts
+index 06bb1e6..da42332 100644
+--- a/build.gradle.kts
++++ b/build.gradle.kts
+@@ -8,6 +8,12 @@ plugins {
+     alias(libs.plugins.kotlin.serialization)
+ }
+ 
++val terminalAssetsDir = layout.buildDirectory.dir("generated/terminalAssets")
++val terminalAssets = tasks.register<Sync>("syncTerminalAssets") {
++    from("src/main/assets") { exclude("ubuntu-*.tar.xz") }
++    into(terminalAssetsDir)
++}
++
+ android {
+     namespace = "com.ai.assistance.operit.terminal"
+     compileSdk = 36
+@@ -30,6 +36,7 @@ android {
+ 
+     sourceSets {
+         getByName("main") {
++            assets.setSrcDirs(listOf(terminalAssetsDir.get().asFile))
+             jniLibs.srcDirs("src/main/jniLibs")
+         }
+     }
+@@ -69,6 +76,11 @@ android {
+     }
+ }
+ 
++tasks.named("preBuild") { dependsOn(terminalAssets) }
++tasks.matching { it.name.matches(Regex("(merge|package).*Assets")) }.configureEach {
++    dependsOn(terminalAssets)
++}
++
+ kotlin {
+     compilerOptions {
+         jvmTarget = JvmTarget.JVM_17
+diff --git a/src/main/java/com/ai/assistance/operit/terminal/TerminalManager.kt b/src/main/java/com/ai/assistance/operit/terminal/TerminalManager.kt
+index 7fb3485..d65a213 100644
+--- a/src/main/java/com/ai/assistance/operit/terminal/TerminalManager.kt
++++ b/src/main/java/com/ai/assistance/operit/terminal/TerminalManager.kt
+@@ -162,12 +162,10 @@ class TerminalManager private constructor(
+             TerminalType.LOCAL
+         }
+         
++        // Image acquisition on a fresh installation must not consume the shell startup timeout.
++        if (!initializeEnvironment()) throw IOException("Terminal environment initialization failed")
+         val newSession = sessionManager.createNewSession(title, terminalType)
+-
+-        // 异步初始化会话
+-        coroutineScope.launch {
+-            initializeSession(newSession.id)
+-        }
++        startSession(newSession.id)
+ 
+         // 等待会话初始化完成
+         val success = withTimeoutOrNull(30000) { // 30秒超时
+@@ -421,15 +419,6 @@ class TerminalManager private constructor(
+         }
+     }
+ 
+-    private fun initializeSession(sessionId: String) {
+-        coroutineScope.launch {
+-            val success = initializeEnvironment()
+-            if (success) {
+-                startSession(sessionId)
+-            }
+-        }
+-    }
+-
+     private fun startSession(sessionId: String) {
+         coroutineScope.launch(Dispatchers.IO) {
+             try {
+@@ -725,43 +714,89 @@ class TerminalManager private constructor(
+     }
+ 
+     private fun extractAssets() {
+-        try {
+-            val assets = listOf(
+-                UBUNTU_FILENAME,
+-                "setup_fake_sysdata.sh"
++        val script = "setup_fake_sysdata.sh"
++        context.assets.open(script).bufferedReader().use {
++            File(filesDir, script).writeText(
++                it.readText().removePrefix("\uFEFF").replace("\r\n", "\n").replace("\r", "\n")
+             )
+-            assets.forEach { assetName ->
+-                val assetFile = File(filesDir, assetName)
+-                // 强制更新脚本文件，大文件只在不存在时提取
+-                val shouldExtract = !assetFile.exists() || assetName == "setup_fake_sysdata.sh"
+-
+-                if (shouldExtract) {
+-                    if (assetName.endsWith(".sh")) {
+-                        context.assets.open(assetName).use { input ->
+-                            val raw = input.readBytes()
+-                            val text = raw.toString(Charsets.UTF_8)
+-                            val normalized =
+-                                text
+-                                    .removePrefix("\uFEFF")
+-                                    .replace("\r\n", "\n")
+-                                    .replace("\r", "\n")
+-                            assetFile.writeText(normalized, Charsets.UTF_8)
+-                        }
+-                    } else {
+-                        context.assets.open(assetName).use { input ->
+-                            assetFile.outputStream().use { output ->
+-                                input.copyTo(output)
+-                            }
+-                        }
++        }
++        // Match the two installed-state checks in install_ubuntu before doing any network I/O.
++        val root = File(usrDir, "var/lib/proot-distro/installed-rootfs/ubuntu")
++        if (File(root, ".operit_installed_ok").isFile || File(root, "etc/issue.net").isFile) return
++        try {
++            prepareUbuntuArchive()
++        } catch (error: IOException) {
++            showArchiveNotice(R.string.ubuntu_archive_failed)
++            throw error
++        }
++    }
++
++    private fun showArchiveNotice(message: Int) {
++        android.os.Handler(android.os.Looper.getMainLooper()).post {
++            android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_LONG).show()
++        }
++    }
++
++    // Called under envInitMutex on Dispatchers.IO. Only publish verified, complete archives.
++    private fun prepareUbuntuArchive() {
++        val archive = File(filesDir, UBUNTU_FILENAME)
++        val expectedSize = 64_133_552L
++        val sha256 = "91acaa786b8e2fbba56a9fd0f8a1188cee482b5c7baeed707b29ddaa9a294daa"
++        fun valid(file: File): Boolean {
++            if (!file.isFile || file.length() != expectedSize) return false
++            val digest = java.security.MessageDigest.getInstance("SHA-256")
++            file.inputStream().use { input ->
++                val buffer = ByteArray(65536)
++                while (true) {
++                    val count = input.read(buffer)
++                    if (count < 0) break
++                    digest.update(buffer, 0, count)
++                }
++            }
++            return digest.digest().joinToString("") { "%02x".format(it) } == sha256
++        }
++        if (valid(archive)) return
++        val offline = context.getExternalFilesDir(null)?.let { File(it, UBUNTU_FILENAME) }
++        val part = File(filesDir, "$UBUNTU_FILENAME.part")
++        fun receive(input: java.io.InputStream) {
++            input.use {
++                part.outputStream().use { out ->
++                    val buffer = ByteArray(65536)
++                    var total = 0L
++                    while (true) {
++                        val count = it.read(buffer)
++                        if (count < 0) break
++                        total += count
++                        if (total > expectedSize) throw IOException("Oversized Ubuntu image")
++                        out.write(buffer, 0, count)
+                     }
+-                    Log.d(TAG, "Extracted $assetName")
+-                } else {
+-                    Log.d(TAG, "Asset $assetName already exists.")
++                    out.fd.sync()
++                }
++            }
++        }
++        try {
++            if (offline != null && offline.isFile) {
++                receive(offline.inputStream())
++            } else {
++                showArchiveNotice(R.string.ubuntu_archive_downloading)
++                val url = java.net.URL(
++                    "https://raw.githubusercontent.com/AAswordman/OperitTerminalCore/" +
++                        "045868988e4091d613cb34b2941057703899b96e/src/main/assets/$UBUNTU_FILENAME"
++                )
++                val connection = url.openConnection() as javax.net.ssl.HttpsURLConnection
++                try {
++                    connection.connectTimeout = 15_000
++                    connection.readTimeout = 30_000
++                    if (connection.responseCode != 200) throw IOException("Ubuntu HTTP " + connection.responseCode)
++                    receive(connection.inputStream)
++                } finally {
++                    connection.disconnect()
+                 }
+             }
+-        } catch (e: IOException) {
+-            Log.e(TAG, "Failed to extract assets", e)
+-            throw e
++            if (!valid(part)) throw IOException("Invalid Ubuntu archive size or SHA-256")
++            Files.move(part.toPath(), archive.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE)
++        } finally {
++            part.delete()
+         }
+     }
+ 
+diff --git a/src/main/res/values-en/strings.xml b/src/main/res/values-en/strings.xml
+index 0ebf848..315fa0b 100644
+--- a/src/main/res/values-en/strings.xml
++++ b/src/main/res/values-en/strings.xml
+@@ -232,4 +232,6 @@
+     <string name="terminal_accessibility_session_tab">Session "%1$s"</string>
+     <string name="terminal_accessibility_current_session_tab">Current session "%1$s"</string>
+     <string name="terminal_accessibility_close_session_tab">Close session "%1$s"</string>
++    <string name="ubuntu_archive_downloading">Preparing terminal. Downloading Ubuntu (61 MB)…</string>
++    <string name="ubuntu_archive_failed">Ubuntu download or verification failed. Check the connection or offline image and reopen the terminal.</string>
+ </resources> 
+diff --git a/src/main/res/values/strings.xml b/src/main/res/values/strings.xml
+index 1d95974..56009b9 100644
+--- a/src/main/res/values/strings.xml
++++ b/src/main/res/values/strings.xml
+@@ -232,4 +232,6 @@
+     <string name="terminal_accessibility_session_tab">会话“%1$s”</string>
+     <string name="terminal_accessibility_current_session_tab">当前会话“%1$s”</string>
+     <string name="terminal_accessibility_close_session_tab">关闭会话“%1$s”</string>
++    <string name="ubuntu_archive_downloading">正在准备终端，下载 Ubuntu 镜像（61 MB）…</string>
++    <string name="ubuntu_archive_failed">Ubuntu 下载或校验失败，请检查网络或离线镜像后重新打开终端。</string>
+ </resources> 

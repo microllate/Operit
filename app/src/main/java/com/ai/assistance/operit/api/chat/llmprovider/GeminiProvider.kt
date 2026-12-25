@@ -975,52 +975,7 @@ open class GeminiProvider(
             AppLogger.d(TAG, "${prefix.trimEnd()}[empty]")
             return
         }
-        logLargeString(TAG, finalOutput, prefix)
-    }
-
-    private fun sanitizeImageDataForLogging(json: JSONObject): JSONObject {
-        fun sanitizeObject(obj: JSONObject) {
-            fun sanitizeArray(arr: JSONArray) {
-                for (i in 0 until arr.length()) {
-                    val value = arr.get(i)
-                    when (value) {
-                        is JSONObject -> sanitizeObject(value)
-                        is JSONArray -> sanitizeArray(value)
-                        is String -> {
-                            if (value.startsWith("data:") && value.contains(";base64,")) {
-                                arr.put(i, "[image base64 omitted, length=${value.length}]")
-                            }
-                        }
-                    }
-                }
-            }
-
-            val maybeMimeType = obj.optString("mime_type", obj.optString("mimeType", ""))
-            if (maybeMimeType.startsWith("image/", ignoreCase = true) && obj.has("data")) {
-                val dataValue = obj.opt("data")
-                if (dataValue is String) {
-                    obj.put("data", "[image base64 omitted, length=${dataValue.length}]")
-                }
-            }
-
-            val keys = obj.keys()
-            while (keys.hasNext()) {
-                val key = keys.next()
-                val value = obj.get(key)
-                when (value) {
-                    is JSONObject -> sanitizeObject(value)
-                    is JSONArray -> sanitizeArray(value)
-                    is String -> {
-                        if (value.startsWith("data:") && value.contains(";base64,")) {
-                            obj.put(key, "[image base64 omitted, length=${value.length}]")
-                        }
-                    }
-                }
-            }
-        }
-
-        sanitizeObject(json)
-        return json
+        AppLogger.d(TAG, "${prefix.trimEnd()} chars=${finalOutput.length}")
     }
 
      private fun getOutputImagesDir(): File {
@@ -1210,7 +1165,7 @@ open class GeminiProvider(
         }
 
         // 捕获stream collector的引用
-        val streamCollector = this
+        val downstream = this
 
         // 状态更新函数 - 在Stream中我们使用emit来传递连接状态
         val emitConnectionStatus: (String) -> Unit = { status ->
@@ -1250,7 +1205,14 @@ open class GeminiProvider(
                 emitConnectionStatus(context.getString(R.string.gemini_connecting))
 
                 val startTime = System.currentTimeMillis()
-                withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val deadline = FirstOutputDeadline()
+                val streamCollector = object : StreamCollector<String> {
+                    override suspend fun emit(value: String) {
+                        deadline.output(value)
+                        downstream.emit(value)
+                    }
+                }
+                deadline.runAttempt(call, context.getString(R.string.first_output_timeout)) {
                     val response = call.execute()
                     activeResponse = response
                     try {
@@ -1315,6 +1277,10 @@ open class GeminiProvider(
                 }
                 onUsageFinalized?.invoke(retryCount + 1)
                 return@stream
+            } catch (e: FirstOutputTimeout) {
+                activeCall = null
+                activeResponse = null
+                throw e
             } catch (e: Exception) {
                 lastException = e
                 retryCount = handleRetryableError(
@@ -1460,15 +1426,7 @@ open class GeminiProvider(
         )
 
         val jsonString = json.toString()
-        // 使用分块日志函数记录请求体（省略过长的tools字段）
-        val logJson = JSONObject(jsonString)
-        if (logJson.has("tools")) {
-            val toolsArray = logJson.getJSONArray("tools")
-            logJson.put("tools", "[${toolsArray.length()} tools omitted for brevity]")
-        }
-        sanitizeImageDataForLogging(logJson)
-        logLargeString(TAG, logJson.toString(4), context.getString(R.string.gemini_request_body_json))
-
+        logDebug("Gemini request: chars=${jsonString.length}, tools=${tools.length()}")
         return jsonString.toByteArray(Charsets.UTF_8).toRequestBody(JSON)
     }
 

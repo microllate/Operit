@@ -6,15 +6,19 @@ on:
       gradle_task:
         description: Gradle task to run
         required: true
-        default: assembleDebug
+        default: ':app:assembleRelease'
         type: choice
         options:
+          - ':app:assembleRelease'
           - assembleDebug
           - ':app:assembleNightly'
           - ':app:assembleClone'
-          - ':app:bundleRelease'
+      bundle_toolpkgs:
+        description: Build and bundle example ToolPkg packages
+        type: boolean
+        default: false
   push:
-    branches: [main]
+    branches: [main, fix/task-completion-summary-context-auto]
     paths:
       - .github/workflows/android-build.yml
       - .gitmodules
@@ -40,6 +44,9 @@ on:
       - showerclient/**
       - terminal/**
       - terminal
+      - ci/script/hidden-terminal-startup.patch
+      - ci/script/terminal-archive.patch
+      - ci/script/terminal-provider.patch
       - tools/native_ripgrep/**
       - tools/packages_whitelist.txt
       - tools/example_packages/sync_example_packages.py
@@ -53,6 +60,8 @@ permissions:
   contents: read
 
 env:
+  ANDROID_DEPS_PROFILE: ${{ github.ref_name == 'fix/task-completion-summary-context-auto' && 'lean' || 'full' }}
+  PUSH_RELEASE: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[build-release]') }}
   JAVA_VERSION: '21'
   NODE_VERSION: '22'
   ANDROID_NDK_VERSION: '25.1.8937393'
@@ -88,6 +97,9 @@ jobs:
           git submodule sync -- terminal
           git submodule update --init --recursive --depth 1 terminal
           git submodule status -- terminal
+          git -C terminal apply ../ci/script/hidden-terminal-startup.patch
+          git -C terminal apply ../ci/script/terminal-archive.patch
+          git -C terminal apply ../ci/script/terminal-provider.patch
 
       - name: Set up JDK
         uses: actions/setup-java@03ad4de0992f5dab5e18fcb136590ce7c4a0ac95 # v5
@@ -131,7 +143,7 @@ jobs:
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: ${{ env.MANUAL_DEPS_DIR }}
-          key: android-full-deps-${{ runner.os }}-${{ hashFiles('ci/script/download_android_dependencies.sh', 'ci/script/prepare_android_dependencies.py') }}
+          key: android-${{ env.ANDROID_DEPS_PROFILE }}-deps-${{ runner.os }}-${{ hashFiles('ci/script/download_android_dependencies.sh', 'ci/script/prepare_android_dependencies.py') }}
 
       - name: Restore generated STT asset cache
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
@@ -141,12 +153,12 @@ jobs:
 
       - name: Download Android dependencies
         if: steps.cache-manual-deps.outputs.cache-hit != 'true'
-        run: bash ci/script/download_android_dependencies.sh full "$MANUAL_DEPS_DIR"
+        run: bash ci/script/download_android_dependencies.sh "$ANDROID_DEPS_PROFILE" "$MANUAL_DEPS_DIR"
 
       - name: Prepare Android dependencies
         run: |
           python3 ci/script/prepare_android_dependencies.py \
-            --profile full \
+            --profile "$ANDROID_DEPS_PROFILE" \
             --archives "$MANUAL_DEPS_DIR" \
             --repository "$GITHUB_WORKSPACE"
 
@@ -177,20 +189,20 @@ jobs:
             app/src/main/jniLibs/arm64-v8a/liboperit_ripgrep.so
           test -s app/src/main/jniLibs/arm64-v8a/liboperit_ripgrep.so
 
-      - name: Install JavaScript dependencies
-        shell: bash
-        run: |
-          set -euo pipefail
-          npm install -g pnpm@10.34.5
-          npm ci --no-audit --no-fund
-          npm --prefix web-chat ci --no-audit --no-fund
+      - name: Install WebChat dependencies
+        run: npm --prefix web-chat ci --no-audit --no-fund
 
       - name: Build WebChat assets
         run: |
           npm run build:webchat
 
       - name: Build bundled ToolPkg packages
+        if: ${{ inputs.bundle_toolpkgs }}
+        shell: bash
         run: |
+          set -euo pipefail
+          npm install -g pnpm@10.34.5
+          npm ci --no-audit --no-fund
           npm run build:examples:github
           python3 tools/example_packages/sync_example_packages.py --no-hot-reload
 
@@ -203,17 +215,48 @@ jobs:
       - name: Run Gradle build
         env:
           DISPATCH_GRADLE_TASK: ${{ inputs.gradle_task }}
+          ORG_GRADLE_PROJECT_operitDisableR8: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[no-r8]') }}
           EVENT_NAME: ${{ github.event_name }}
         shell: bash
         run: |
           set -euo pipefail
           case "$EVENT_NAME" in
-            push) gradle_task=assembleDebug ;;
+            push)
+              if [[ "$GITHUB_REF" == 'refs/heads/fix/task-completion-summary-context-auto' && "$PUSH_RELEASE" != 'true' ]]; then
+                gradle_task=':app:compileReleaseKotlin'
+              else
+                gradle_task=':app:assembleRelease'
+              fi
+              ;;
             workflow_dispatch) gradle_task="$DISPATCH_GRADLE_TASK" ;;
             *) echo "Unsupported workflow event: $EVENT_NAME" >&2; exit 2 ;;
           esac
           chmod +x ./gradlew
           ./gradlew "$gradle_task" --stacktrace --no-daemon
+
+      - name: Report APK size and check packaged assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          for apk in app/build/outputs/apk/*/*.apk; do
+            [[ -f "$apk" ]] || continue
+            size=$(stat -c %s "$apk")
+            echo "$apk — $size bytes (target < 100000000)" >> "$GITHUB_STEP_SUMMARY"
+            unzip -v "$apk" | awk '
+              $8 ~ /^classes[0-9]*[.]dex$/ { dex += $3 }
+              index($8, "lib/") == 1 { libs += $3 }
+              index($8, "assets/") == 1 { assets += $3 }
+              index($8, "res/") == 1 || $8 == "resources.arsc" { res += $3 }
+              END { printf "Compressed bytes: DEX %d, native %d, assets %d, resources %d\n", dex, libs, assets, res }
+            ' >> "$GITHUB_STEP_SUMMARY"
+            unzip -Z1 "$apk" > "$RUNNER_TEMP/operit-assets.txt"
+            if grep -Eq '^assets/(ubuntu-.*[.]tar[.]xz|desktop[.]apk|templates/flutter/android/tools/aapt2/aapt2-arm64-v8a)$' "$RUNNER_TEMP/operit-assets.txt"; then
+              echo "::error::Unexpected bundled asset"
+              exit 1
+            fi
+            grep -Fxq assets/setup_fake_sysdata.sh "$RUNNER_TEMP/operit-assets.txt"
+            grep -Fxq assets/templates/android/tools/aapt2/aapt2-arm64-v8a "$RUNNER_TEMP/operit-assets.txt"
+          done
 
       - name: Upload Android reports
         if: always()
@@ -222,12 +265,15 @@ jobs:
           name: operit-android-reports-${{ github.run_number }}
           path: |
             app/build/reports/**
+            app/build/outputs/mapping/release/missing_rules.txt
+            app/build/outputs/mapping/release/usage.txt
+            app/build/outputs/mapping/release/configuration.txt
             build/reports/**
           if-no-files-found: warn
           retention-days: 14
 
       - name: Upload successful Android outputs
-        if: success()
+        if: success() && (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || env.PUSH_RELEASE == 'true')
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: operit-android-${{ github.run_number }}

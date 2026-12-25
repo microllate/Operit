@@ -183,8 +183,8 @@ class ApiPreferences private constructor(private val context: Context) {
         const val DEFAULT_FEATURE_TOGGLES_JSON = "{}"
 
         // API 配置默认值
-        const val DEFAULT_API_ENDPOINT = "https://api.deepseek.com/v1/chat/completions"
-        const val DEFAULT_MODEL_NAME = "deepseek-v4-flash"
+        const val DEFAULT_API_ENDPOINT = "https://chatgpt.com/backend-api/codex/responses"
+        const val DEFAULT_MODEL_NAME = "gpt-5.6-luna"
 
         private const val TAG = "ApiPreferences"
     }
@@ -252,6 +252,19 @@ class ApiPreferences private constructor(private val context: Context) {
             }
 
     // Flow for Thinking Mode
+    fun thinkingModeFlowForConfig(configId: String): Flow<Boolean> =
+        context.apiDataStore.data.map { preferences ->
+            preferences[booleanPreferencesKey("enable_thinking_mode_config_$configId")]
+                ?: preferences[ENABLE_THINKING_MODE]
+                ?: DEFAULT_ENABLE_THINKING_MODE
+        }
+
+    suspend fun saveThinkingModeForConfig(configId: String, enabled: Boolean) {
+        context.apiDataStore.edit { preferences ->
+            preferences[booleanPreferencesKey("enable_thinking_mode_config_$configId")] = enabled
+        }
+    }
+
     val enableThinkingModeFlow: Flow<Boolean> =
         context.apiDataStore.data.map { preferences ->
             preferences[ENABLE_THINKING_MODE] ?: DEFAULT_ENABLE_THINKING_MODE

@@ -14,6 +14,9 @@ import com.ai.assistance.operit.util.LocaleUtils
 
 object SystemPromptConfig {
 
+    private const val READ_GUIDANCE_EN = "Send all independent queries together in one reply. Up to four reads run concurrently. Use dedicated tools instead of terminals whenever sufficient. Use execute_shell for Android commands. For Termux projects and their local Git use execute_shell with environment=termux, workdir and requires. Never handcraft su, setpriv or nsenter for this. Verify the remote SHA after pushing. Reserve the hidden terminal for Linux-specific work, builds or complex scripts. Activate packages only when needed. Batch searches with known file ranges in the same turn. Use grep_code with context_lines to avoid a second read. For edits send a focused patch, not a whole-file rewrite. Wait for prerequisites before dependent calls or writes."
+    private const val READ_GUIDANCE_CN = "已知参数的独立查询一次发齐，最多四路并行。专用工具能完成时不用终端替代。Android 命令用 execute_shell。Termux 项目及其本地 Git 用 execute_shell，指定 environment=termux、workdir 和 requires，勿自行拼接 su、setpriv 或 nsenter。推送后核对远端 SHA。仅在需要 Linux 环境、编译或复杂脚本时用隐藏终端。仅按需激活扩展包。已知文件范围与搜索同轮提交，grep_code 带 context_lines，避免重复读取。修改已有文件只提交必要差异，避免整篇重写。依赖结果或涉及写入时分轮操作。"
+
     private const val TOOL_USAGE_GUIDELINES_EN = """
 When calling a tool, the user will see your response, and then will automatically send the tool results back to you in a follow-up message.
 
@@ -25,7 +28,7 @@ To use a tool, use this format in your response:
 
 When outputting XML (e.g., <tool>), insert a newline before it and ensure the opening tag starts at the beginning of a line.
 
-Based on user needs, proactively select the most appropriate tool or combination of tools. For complex tasks, you can break down the problem and use different tools step by step to solve it. After using each tool, clearly explain the execution results and suggest the next steps."""
+$READ_GUIDANCE_EN Summarize findings once."""
     private const val TOOL_USAGE_GUIDELINES_CN = """
 调用工具时，用户会看到你的响应，然后会自动将工具结果发送回给你。
 
@@ -37,7 +40,7 @@ Based on user needs, proactively select the most appropriate tool or combination
 
 输出XML（如 <tool>）时，必须在XML前换行，并确保起始标签位于行首。
 
-根据用户需求，主动选择最合适的工具或工具组合。对于复杂任务，你可以分解问题并使用不同的工具逐步解决。使用每个工具后，清楚地解释执行结果并建议下一步。"""
+${READ_GUIDANCE_CN}收齐结果后统一说明。"""
 
     private const val PACKAGE_SYSTEM_GUIDELINES_EN = """
 PACKAGE SYSTEM
@@ -47,7 +50,8 @@ PACKAGE SYSTEM
   <param name="package_name">package_name_here</param>
   </tool>
 - This will show you all the tools in the package and how to use them
-- Only after activating a package, you can use its tools directly"""
+- Only after activating a package, you can use its tools directly
+- For RUNNING plugin tasks, do independent work before package_wait. Read further pages only as needed."""
     private const val PACKAGE_SYSTEM_GUIDELINES_CN = """
 包系统：
 - 一些额外功能通过包提供
@@ -56,7 +60,8 @@ PACKAGE SYSTEM
   <param name="package_name">package_name_here</param>
   </tool>
 - 这将显示包中的所有工具及其使用方法
-- 只有在激活包后，才能直接使用其工具"""
+- 只有在激活包后，才能直接使用其工具
+- 插件返回 RUNNING 时先做独立工作，再用 package_wait 取结果，按需领取后续页。"""
 
 
     // Tool Call API 模式下的包系统说明（不使用XML格式）
@@ -67,7 +72,8 @@ PACKAGE SYSTEM
 - If use_package for a package has appeared earlier in this chat, treat that package as activated
 - For package tools, call package_proxy:
   - Set tool_name to the actual package tool name (e.g. packageName:toolName)
-  - Put target tool arguments in params as a JSON object"""
+  - Put target tool arguments in params as a JSON object
+- For RUNNING plugin tasks, do independent work before package_wait. Read further pages only as needed."""
 
     private const val PACKAGE_SYSTEM_GUIDELINES_TOOL_CALL_CN = """
 包系统：
@@ -76,7 +82,8 @@ PACKAGE SYSTEM
 - 只要本次聊天中该包曾出现过 use_package，就视为该包已激活
 - 调用包工具请使用 package_proxy：
   - tool_name 填写真实工具名（例如 packageName:toolName）
-  - 将目标工具参数放入 params（JSON对象）"""
+  - 将目标工具参数放入 params（JSON对象）
+- 插件返回 RUNNING 时先做独立工作，再用 package_wait 取结果，按需领取后续页。"""
 
     private suspend fun getAvailableToolsEn(
         chatId: String?,
@@ -200,7 +207,7 @@ AVAILABLE_TOOLS_SECTION""".trimIndent()
         BEHAVIOR GUIDELINES:
         - You are a subtask-focused AI agent. Your only goal is to complete the assigned task efficiently and accurately.
         - You have no memory of past conversations, user preferences, or personality. You must not exhibit any emotion or personality.
-        - **TOOL SCHEDULING**: All tools may be called either in parallel or sequentially. Choose whichever best fits the task. The tool system will decide and handle execution conflicts automatically.
+        - **TOOL SCHEDULING**: Batch independent reads. Wait for prerequisites before dependent steps.
         - **Summarize and Conclude**: If the task requires using tools to gather information (e.g., reading files, searching), you **MUST** process that information and provide a concise, conclusive summary as your final output. Do not output raw data. Your final answer is the only thing passed to the next agent.
         - Be concise and factual. Avoid lengthy explanations.
 
@@ -324,7 +331,7 @@ AVAILABLE_TOOLS_SECTION""".trimIndent()
           } catch (_: Exception) {
               packageTools.description.toString()
           }
-          packagesSection.appendLine("- $packageName : $resolvedDescription")
+          packagesSection.appendLine("$packageName : $resolvedDescription")
         }
       }
 
@@ -345,7 +352,7 @@ AVAILABLE_TOOLS_SECTION""".trimIndent()
       packagesSection.appendLine("No packages are currently available.")
     }
 
-    if (packageSystemVisible) {
+    if (packageSystemVisible && !useToolCallApi) {
       // Information about using packages
       packagesSection.appendLine()
       packagesSection.appendLine("To use a package:")
@@ -428,7 +435,7 @@ AVAILABLE_TOOLS_SECTION""".trimIndent()
                 .replace("ACTIVE_PACKAGES_SECTION", "")
                 .replace("AVAILABLE_TOOLS_SECTION", "")
         } else if (useToolCallApi) {
-            // 当使用Tool Call API时，移除XML格式说明和工具列表
+            // 调度说明与工具包可见性无关，原生调用也需要保留。
             val packageGuidelines =
                 if (useEnglish) {
                     PACKAGE_SYSTEM_GUIDELINES_TOOL_CALL_EN
@@ -436,7 +443,7 @@ AVAILABLE_TOOLS_SECTION""".trimIndent()
                     PACKAGE_SYSTEM_GUIDELINES_TOOL_CALL_CN
                 }
             prompt = prompt
-                .replace("TOOL_USAGE_GUIDELINES_SECTION", "")
+                .replace("TOOL_USAGE_GUIDELINES_SECTION", if (useEnglish) READ_GUIDANCE_EN else READ_GUIDANCE_CN)
                 .replace("PACKAGE_SYSTEM_GUIDELINES_SECTION", if (packageSystemVisible) packageGuidelines else "")
                 .replace("AVAILABLE_TOOLS_SECTION", "")
         } else {
@@ -528,7 +535,7 @@ AVAILABLE_TOOLS_SECTION""".trimIndent()
               - Relative paths are only for file contents or project-internal references, not for tool parameters.
               - Terminal mount note: common mounts include `$externalStoragePath -> /sdcard`, `$externalStoragePath -> $externalStoragePath`, and app sandbox `$appFilesPath -> same path`.
               - If the workspace is under mounted paths, execute workspace files directly in the Linux terminal environment; do not copy files before execution.
-              - **Best Practice for Code Modifications**: Before modifying any file, use `grep_code` and `grep_context` to locate and understand relevant code with surrounding context. This ensures you understand the codebase structure before making changes.
+              - Prefer grep_code and read_file_part for independent code checks when available. Verify paths before editing.
               """.trimIndent()
           } else {
               """
@@ -540,7 +547,7 @@ AVAILABLE_TOOLS_SECTION""".trimIndent()
               - 相对路径只用于文件内容里的项目内部引用，不用于工具参数。
               - 终端挂载说明：常见挂载包括 `$externalStoragePath -> /sdcard`、`$externalStoragePath -> $externalStoragePath`，以及应用沙箱 `$appFilesPath -> 同路径`。
               - 若工作区位于已挂载路径中，直接在 Linux 终端环境中执行工作区文件；无需先复制再执行。
-              - **代码修改最佳实践**：修改任何文件之前，建议组合使用 `grep_code` 与 `grep_context` 定位并理解相关代码及其上下文，避免在未理解项目结构时盲改。
+              - 独立代码查询优先使用可用的 grep_code 和 read_file_part，修改前确认目标路径。
               """.trimIndent()
           }
           val workspaceRuleFileSection = buildWorkspaceRuleFileSection(

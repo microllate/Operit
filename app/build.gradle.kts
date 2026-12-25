@@ -27,6 +27,32 @@ if (localPropertiesFile.exists()) {
     localProperties.load(FileInputStream(localPropertiesFile))
 }
 
+// Release signing rotation is optional for fork CI builds. Without the original
+// signing materials, produce an installable APK signed with the local debug key.
+fun configuredPathExists(propertyName: String): Boolean {
+    val configured = localProperties.getProperty(propertyName)?.trim().orEmpty()
+    if (configured.isEmpty()) return false
+    val path = File(configured).let { if (it.isAbsolute) it else rootProject.file(configured) }
+    return path.isFile
+}
+
+val releaseRotationSigningConfigured = listOf(
+    "RELEASE_STORE_FILE",
+    "RELEASE_STORE_PASSWORD",
+    "RELEASE_KEY_ALIAS",
+    "RELEASE_KEY_PASSWORD",
+    "APK_ROTATION_NEW_STORE_FILE",
+    "APK_ROTATION_NEW_STORE_PASSWORD",
+    "APK_ROTATION_NEW_KEY_ALIAS",
+    "APK_ROTATION_NEW_KEY_PASSWORD",
+    "APK_ROTATION_LINEAGE_FILE",
+).all { propertyName ->
+    val value = localProperties.getProperty(propertyName)?.trim()
+    !value.isNullOrEmpty() &&
+        (propertyName !in setOf("RELEASE_STORE_FILE", "APK_ROTATION_NEW_STORE_FILE", "APK_ROTATION_LINEAGE_FILE") ||
+            configuredPathExists(propertyName))
+}
+
 data class SttModelAsset(
     val targetPath: String,
     val sourceUrl: String,
@@ -287,11 +313,12 @@ fun downloadSttModelAsset(asset: SttModelAsset, destination: File) {
 }
 
 val sttModelAssetsManifestFile = layout.projectDirectory.file("config/stt-model-assets.properties")
+val onDemandSttModelPrefix = "models/sherpa-ncnn-streaming-zipformer-bilingual-zh-en-2023-02-13/"
 val generatedSttModelAssetsDir = layout.buildDirectory.dir("generated/stt-model-assets")
 val generatedMainAssetsDir = layout.buildDirectory.dir("generated/main-assets")
 
 val syncSttModelAssets by tasks.registering {
-    description = "Downloads and verifies generated assets for local STT recognition."
+    description = "Downloads and verifies bundled assets for local STT recognition."
     group = "build setup"
 
     inputs.file(sttModelAssetsManifestFile)
@@ -301,6 +328,7 @@ val syncSttModelAssets by tasks.registering {
     doLast {
         val manifestFile = sttModelAssetsManifestFile.asFile
         val assets = parseSttModelAssetManifest(manifestFile)
+            .filterNot { it.targetPath.startsWith(onDemandSttModelPrefix) }
         val outputRoot = generatedSttModelAssetsDir.get().asFile
         outputRoot.mkdirs()
 
@@ -351,8 +379,15 @@ val syncMainAssets by tasks.registering(Sync::class) {
 
     from("src/main/assets") {
         exclude("models/**")
+        // 精简预装表情，保留各分类的小图，不限制用户导入。
+        eachFile {
+            if (path.startsWith("emoji/") && size > 32L * 1024) exclude()
+        }
+        exclude("desktop.apk", "desktop_version.txt")
+        exclude("templates/flutter/android/tools/aapt2/aapt2-arm64-v8a")
     }
     from(generatedSttModelAssetsDir)
+    from(sttModelAssetsManifestFile)
     into(generatedMainAssetsDir)
 }
 
@@ -422,20 +457,26 @@ android {
         val releaseSigningConfig = signingConfigs.findByName("release")
 
         release {
-            isMinifyEnabled = false
-            isShrinkResources = false
+            val useR8 = providers.gradleProperty("operitDisableR8").orNull != "true"
+            isMinifyEnabled = useR8
+            isShrinkResources = useR8
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
+                "proguard-rules.pro",
+                "r8-optional-references.pro"
             )
             if (releaseSigningConfig != null) {
                 signingConfig = releaseSigningConfig
+            } else {
+                // Fork CI has no access to the upstream release keystore.
+                // Debug signing keeps the generated Release APK installable,
+                // but it cannot update an upstream-signed installation.
+                signingConfig = signingConfigs.getByName("debug")
             }
         }
         debug {
-            applicationIdSuffix = ".debug"
+            // Keep the upstream application ID so this APK targets the same Android package.
             signingConfig = signingConfigs.getByName("debug")
-            resValue("string", "app_name", "Operit Debug")
         }
         create("clone") {
             initWith(getByName("debug"))
@@ -552,12 +593,14 @@ val signRotatedNightlyApk by tasks.registering {
     }
 }
 
-tasks.matching { it.name == "assembleRelease" }.configureEach {
-    finalizedBy(signRotatedReleaseApk)
-}
+if (releaseRotationSigningConfigured) {
+    tasks.matching { it.name == "assembleRelease" }.configureEach {
+        finalizedBy(signRotatedReleaseApk)
+    }
 
-tasks.matching { it.name == "assembleNightly" }.configureEach {
-    finalizedBy(signRotatedNightlyApk)
+    tasks.matching { it.name == "assembleNightly" }.configureEach {
+        finalizedBy(signRotatedNightlyApk)
+    }
 }
 
 tasks.named("preBuild") {
@@ -577,19 +620,10 @@ kotlin {
 
 dependencies {
     implementation("com.github.jelmerk:hnswlib-core:1.2.1")
-    implementation(project(":dragonbones"))
     implementation(project(":terminal"))
-    implementation(project(":mnn"))
-    implementation(project(":llama"))
-    implementation(project(":mmd"))
-    implementation(project(":fbx"))
     implementation(project(":showerclient"))
     implementation(project(":quickjs"))
 
-    // glTF runtime rendering (Filament)
-    implementation("com.google.android.filament:filament-android:1.69.2")
-    implementation("com.google.android.filament:gltfio-android:1.69.2")
-    implementation("com.google.android.filament:filament-utils-android:1.69.2")
     implementation(libs.androidx.ui.graphics.android)
     // The only vendored artifact is the custom FFmpegKit AAR.
     implementation(files("libs/ffmpeg-kit-local.aar"))
@@ -698,11 +732,7 @@ dependencies {
     // 向量搜索库 - 轻量级实现，适合Android
     implementation(libs.hnswlib.core)
     implementation(libs.hnswlib.utils)
-    
-    // 用于向量嵌入的TF Lite (如果需要自定义嵌入)
-    implementation(libs.tensorflow.lite)
-    implementation(libs.mediapipe.tasks.text)
-    
+
     // ONNX Runtime for Android - 支持更强大的多语言Embedding模型
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.17.1")
 

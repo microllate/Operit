@@ -39,7 +39,7 @@ import com.ai.assistance.operit.core.avatar.impl.factory.AvatarControllerFactory
 import com.ai.assistance.operit.ui.features.assistant.viewmodel.AssistantConfigViewModel
 import kotlinx.coroutines.launch
 
-/** 助手配置屏幕 提供DragonBones模型预览和相关配置 */
+/** 助手配置屏幕 提供WebP 和 MP4模型预览和相关配置 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AssistantConfigScreen() {
@@ -131,7 +131,7 @@ fun AssistantConfigScreen() {
         ) { result ->
             if (result.resultCode == Activity.RESULT_OK) {
                 result.data?.data?.let { uri ->
-                    // 导入选择的 zip / glb / gltf / mp4 文件
+                    // 导入选择的 zip 或 mp4 文件
                     viewModel.importAvatarFromZip(uri)
                 }
             }
@@ -148,11 +148,6 @@ fun AssistantConfigScreen() {
                     arrayOf(
                         "application/zip",
                         "application/x-zip-compressed",
-                        "model/vnd.autodesk.fbx",
-                        "model/fbx",
-                        "application/fbx",
-                        "model/gltf-binary",
-                        "model/gltf+json",
                         "video/mp4",
                         "application/octet-stream"
                     )
