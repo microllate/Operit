@@ -12,19 +12,7 @@ object SystemToolPromptsInternal {
                 categoryName = "Internal Tools",
                 tools =
                     listOf(
-                        ToolPrompt(
-                            name = "execute_shell",
-                            description = "Execute a device shell command.",
-                            parametersStructured =
-                                listOf(
-                                    ToolParameterSchema(
-                                        name = "command",
-                                        type = "string",
-                                        description = "shell command to execute",
-                                        required = true
-                                    )
-                                )
-                        ),
+                        shellToolPrompt(chinese = false),
                         ToolPrompt(
                             name = "apply_file",
                             description = "Applies edits to a file by finding and replacing/deleting a matched content block.",
@@ -2973,19 +2961,7 @@ object SystemToolPromptsInternal {
                 categoryName = "内部工具",
                 tools =
                     listOf(
-                        ToolPrompt(
-                            name = "execute_shell",
-                            description = "执行设备 Shell 命令。",
-                            parametersStructured =
-                                listOf(
-                                    ToolParameterSchema(
-                                        name = "command",
-                                        type = "string",
-                                        description = "要执行的命令",
-                                        required = true
-                                    )
-                                )
-                        ),
+                        shellToolPrompt(chinese = true),
                         ToolPrompt(
                             name = "apply_file",
                             description = "通过查找并替换/删除匹配的内容块来编辑文件。",

@@ -271,7 +271,12 @@ fun registerAllTools(handler: AIToolHandler, context: Context) {
             name = "execute_shell",
             descriptionGenerator = { tool ->
                 val command = tool.parameters.find { it.name == "command" }?.value ?: ""
-                s(R.string.toolreg_execute_shell_desc, command)
+                if (tool.parameters.any { it.name == "environment" && it.value.trim().equals("termux", true) }) {
+                    val dir = tool.parameters.firstOrNull { it.name == "workdir" }?.value.orEmpty()
+                    "Termux [" + dir.ifBlank { "~" } + "] " + command
+                } else {
+                    s(R.string.toolreg_execute_shell_desc, command)
+                }
             },
             executor = { tool ->
                 val adbTool = ToolGetter.getShellToolExecutor(context)

@@ -32,7 +32,21 @@ open class StandardShellToolExecutor(private val context: Context) {
         val command = tool.parameters.find { it.name == "command" }?.value ?: ""
 
         return try {
-            val result = runBlocking { AndroidShellExecutor.executeShellCommand(command) }
+            fun parameter(name: String) = tool.parameters.firstOrNull { it.name == name }?.value.orEmpty()
+            val environment = parameter("environment").trim().lowercase()
+            val workdir = parameter("workdir")
+            val requires = parameter("requires")
+            val shellCommand = when (environment) {
+                "", "android" -> {
+                    require(workdir.isBlank() && requires.isBlank()) {
+                        "workdir and requires need environment=termux"
+                    }
+                    command
+                }
+                "termux" -> TermuxShellEnvironment.prepare(context, command, workdir, requires)
+                else -> error("execute_shell environment must be android or termux")
+            }
+            val result = runBlocking { AndroidShellExecutor.executeShellCommand(shellCommand) }
 
             if (result.success) {
                 ToolResult(

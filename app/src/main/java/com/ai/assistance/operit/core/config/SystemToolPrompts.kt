@@ -42,13 +42,7 @@ object SystemToolPrompts {
     val basicTools = SystemToolPromptCategory(
         categoryName = "Available tools",
         tools = listOf(
-            ToolPrompt(
-                name = "execute_shell",
-                description = "Execute Android shell commands directly using configured Root/Shizuku permissions, without activating super_admin. Do not replace sufficient dedicated tools with shell calls.",
-                parametersStructured = listOf(
-                    ToolParameterSchema(name = "command", type = "string", description = "Android shell command", required = true)
-                )
-            ),
+            shellToolPrompt(chinese = false),
             ToolPrompt(
                 name = "wait_hidden_terminal",
                 description = "Wait up to 20s for a hidden command or fetch the next page. Reuse task_id for RUNNING or has_more_output=true. Never resubmit.",
@@ -86,13 +80,7 @@ object SystemToolPrompts {
     val basicToolsCn = SystemToolPromptCategory(
         categoryName = "可用工具",
         tools = listOf(
-            ToolPrompt(
-                name = "execute_shell",
-                description = "直接通过已配置的 Root/Shizuku 权限执行 Android Shell 命令，无需激活 super_admin。专用工具能完成时不要用 Shell 替代。",
-                parametersStructured = listOf(
-                    ToolParameterSchema(name = "command", type = "string", description = "Android Shell 命令", required = true)
-                )
-            ),
+            shellToolPrompt(chinese = true),
             ToolPrompt(
                 name = "wait_hidden_terminal",
                 description = "按 task_id 等待结果或取下一页。RUNNING 时最多等20秒，has_more_output=true 时按需续读，勿重跑。",
