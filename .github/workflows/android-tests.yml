@@ -30,6 +30,7 @@ on:
       - terminal/**
       - terminal
       - ci/script/hidden-terminal-startup.patch
+      - ci/script/terminal-archive.patch
       - tools/native_ripgrep/**
       - tools/packages_whitelist.txt
       - tools/example_packages/sync_example_packages.py
@@ -79,6 +80,7 @@ jobs:
           git submodule update --init --recursive --depth 1 terminal
           git submodule status -- terminal
           git -C terminal apply ../ci/script/hidden-terminal-startup.patch
+          git -C terminal apply ../ci/script/terminal-archive.patch
 
       - name: Set up JDK
         uses: actions/setup-java@03ad4de0992f5dab5e18fcb136590ce7c4a0ac95 # v5

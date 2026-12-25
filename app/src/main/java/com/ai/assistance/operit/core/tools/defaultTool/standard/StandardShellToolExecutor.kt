@@ -77,19 +77,11 @@ open class StandardShellToolExecutor(private val context: Context) {
     fun validateParameters(tool: AITool): ToolValidationResult {
         val command = tool.parameters.find { it.name == "command" }?.value
 
-        return when {
-            command.isNullOrBlank() -> {
-                ToolValidationResult(valid = false, errorMessage = "Command parameter is required")
-            }
-            command.contains("rm -rf") || command.contains("format") -> {
-                ToolValidationResult(
-                        valid = false,
-                        errorMessage = "Potentially dangerous command detected"
-                )
-            }
-            else -> {
-                ToolValidationResult(valid = true)
-            }
+        // Shell input can include quoted source code. Validate presence here, not script text.
+        return if (command.isNullOrBlank()) {
+            ToolValidationResult(valid = false, errorMessage = "Command parameter is required")
+        } else {
+            ToolValidationResult(valid = true)
         }
     }
 }

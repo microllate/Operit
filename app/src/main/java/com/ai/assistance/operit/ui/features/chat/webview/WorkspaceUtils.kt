@@ -685,6 +685,15 @@ private fun copyTemplateFiles(context: Context, workspaceDir: File, templateName
 
     try {
         val files = assetManager.list(templatePath) ?: return
+        // Both Android templates share one packaged AAPT2 binary.
+        if (templateName == "flutter") {
+            val relative = "android/tools/aapt2/aapt2-arm64-v8a"
+            val target = File(workspaceDir, relative)
+            target.parentFile?.mkdirs()
+            assetManager.open("templates/$relative").use { input ->
+                target.outputStream().use { output -> input.copyTo(output) }
+            }
+        }
 
         for (filename in files) {
             val sourcePath = "$templatePath/$filename"

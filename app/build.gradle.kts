@@ -379,6 +379,8 @@ val syncMainAssets by tasks.registering(Sync::class) {
 
     from("src/main/assets") {
         exclude("models/**")
+        exclude("desktop.apk", "desktop_version.txt")
+        exclude("templates/flutter/android/tools/aapt2/aapt2-arm64-v8a")
     }
     from(generatedSttModelAssetsDir)
     from(sttModelAssetsManifestFile)
@@ -451,8 +453,8 @@ android {
         val releaseSigningConfig = signingConfigs.findByName("release")
 
         release {
-            isMinifyEnabled = false
-            isShrinkResources = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

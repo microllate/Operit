@@ -45,6 +45,7 @@ on:
       - terminal/**
       - terminal
       - ci/script/hidden-terminal-startup.patch
+      - ci/script/terminal-archive.patch
       - tools/native_ripgrep/**
       - tools/packages_whitelist.txt
       - tools/example_packages/sync_example_packages.py
@@ -96,6 +97,7 @@ jobs:
           git submodule update --init --recursive --depth 1 terminal
           git submodule status -- terminal
           git -C terminal apply ../ci/script/hidden-terminal-startup.patch
+          git -C terminal apply ../ci/script/terminal-archive.patch
 
       - name: Set up JDK
         uses: actions/setup-java@03ad4de0992f5dab5e18fcb136590ce7c4a0ac95 # v5
@@ -229,6 +231,30 @@ jobs:
           chmod +x ./gradlew
           ./gradlew "$gradle_task" --stacktrace --no-daemon
 
+      - name: Report APK size and check packaged assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          for apk in app/build/outputs/apk/*/*.apk; do
+            [[ -f "$apk" ]] || continue
+            size=$(stat -c %s "$apk")
+            echo "$apk — $size bytes (target < 100000000)" >> "$GITHUB_STEP_SUMMARY"
+            unzip -v "$apk" | awk '
+              $8 ~ /^classes[0-9]*[.]dex$/ { dex += $3 }
+              index($8, "lib/") == 1 { libs += $3 }
+              index($8, "assets/") == 1 { assets += $3 }
+              index($8, "res/") == 1 || $8 == "resources.arsc" { res += $3 }
+              END { printf "Compressed bytes: DEX %d, native %d, assets %d, resources %d\n", dex, libs, assets, res }
+            ' >> "$GITHUB_STEP_SUMMARY"
+            unzip -Z1 "$apk" > "$RUNNER_TEMP/operit-assets.txt"
+            if grep -Eq '^assets/(ubuntu-.*[.]tar[.]xz|desktop[.]apk|templates/flutter/android/tools/aapt2/aapt2-arm64-v8a)$' "$RUNNER_TEMP/operit-assets.txt"; then
+              echo "::error::Unexpected bundled asset"
+              exit 1
+            fi
+            grep -Fxq assets/setup_fake_sysdata.sh "$RUNNER_TEMP/operit-assets.txt"
+            grep -Fxq assets/templates/android/tools/aapt2/aapt2-arm64-v8a "$RUNNER_TEMP/operit-assets.txt"
+          done
+
       - name: Upload Android reports
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
@@ -236,6 +262,9 @@ jobs:
           name: operit-android-reports-${{ github.run_number }}
           path: |
             app/build/reports/**
+            app/build/outputs/mapping/release/missing_rules.txt
+            app/build/outputs/mapping/release/usage.txt
+            app/build/outputs/mapping/release/configuration.txt
             build/reports/**
           if-no-files-found: warn
           retention-days: 14
