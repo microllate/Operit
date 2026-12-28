@@ -1841,9 +1841,6 @@ class ChatViewModel(private val context: Context) : ViewModel() {
         val currentText = currentMessage.text
         val newText = "$currentText $attachmentRef "
         updateUserMessage(TextFieldValue(newText, selection = TextRange(newText.length)))
-
-        // Show a toast to confirm insertion
-        uiStateDelegate.showToast(context.getString(R.string.chat_inserted_attachment_ref, attachment.fileName))
     }
 
     /** 隐藏 @ mention 建议面板 */

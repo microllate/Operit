@@ -170,9 +170,7 @@ class AttachmentDelegate(private val context: Context, private val toolHandler: 
                                         fileSize = tempFile.length()
                                 )
 
-                        val addedAttachment = appendAttachment(attachmentInfo)
-
-                        _toastEvent.emit(context.getString(R.string.attachment_photo_added, addedAttachment.fileName))
+                        appendAttachment(attachmentInfo)
                     } else {
                         AppLogger.e(TAG, "Failed to create temp file from camera URI")
                         _toastEvent.emit(context.getString(R.string.attachment_photo_process_failed))
@@ -261,9 +259,7 @@ class AttachmentDelegate(private val context: Context, private val toolHandler: 
                                     mimeType = resolvedMimeType,
                                     fileSize = tempFile.length()
                             )
-                    val addedAttachment = appendAttachment(attachmentInfo)
-
-                    _toastEvent.emit(context.getString(R.string.attachment_added, addedAttachment.fileName))
+                    appendAttachment(attachmentInfo)
                 } catch (e: Exception) {
                     _toastEvent.emit(context.getString(R.string.attachment_add_failed, e.message ?: ""))
                     AppLogger.e(TAG, "Error adding attachment", e)
@@ -286,17 +282,13 @@ class AttachmentDelegate(private val context: Context, private val toolHandler: 
                 val textFile = File.createTempFile("pasted_text_", ".txt", externalDir)
                 textFile.writeText(text, Charsets.UTF_8)
 
-                val addedAttachment =
-                    appendAttachment(
-                        AttachmentInfo(
-                            filePath = textFile.absolutePath,
-                            fileName = textFile.name,
-                            mimeType = "text/plain",
-                            fileSize = textFile.length(),
-                        )
+                appendAttachment(
+                    AttachmentInfo(
+                        filePath = textFile.absolutePath,
+                        fileName = textFile.name,
+                        mimeType = "text/plain",
+                        fileSize = textFile.length(),
                     )
-                _toastEvent.emit(
-                    context.getString(R.string.chat_pasted_text_attached, addedAttachment.fileName)
                 )
                 true
             } catch (e: Exception) {
@@ -383,7 +375,6 @@ class AttachmentDelegate(private val context: Context, private val toolHandler: 
                 content = packageContent
             )
         replaceAttachmentByPath(attachmentInfo)
-        _toastEvent.emit(context.getString(R.string.attachment_package_added, packageName))
     }
 
     fun removePackageAttachment(packageName: String) {
@@ -671,8 +662,6 @@ class AttachmentDelegate(private val context: Context, private val toolHandler: 
 
                     appendAttachment(attachmentInfo)
 
-                    _toastEvent.emit(context.getString(R.string.attachment_screen_content_added))
-
                     // 清理临时截图文件
                     try {
                         File(screenshotPath).delete()
@@ -717,8 +706,6 @@ class AttachmentDelegate(private val context: Context, private val toolHandler: 
                                 )
 
                         appendAttachment(attachmentInfo)
-
-                        _toastEvent.emit(context.getString(R.string.attachment_notifications_added))
                     } else {
                         _toastEvent.emit(context.getString(R.string.attachment_notifications_failed, result.error ?: context.getString(R.string.attachment_unknown_error)))
                     }
@@ -762,8 +749,6 @@ class AttachmentDelegate(private val context: Context, private val toolHandler: 
                                 )
 
                         appendAttachment(attachmentInfo)
-
-                        _toastEvent.emit(context.getString(R.string.attachment_location_added))
                     } else {
                         _toastEvent.emit(context.getString(R.string.attachment_location_failed, result.error ?: context.getString(R.string.attachment_unknown_error)))
                     }
@@ -792,8 +777,6 @@ class AttachmentDelegate(private val context: Context, private val toolHandler: 
                         )
 
                     appendAttachment(attachmentInfo)
-
-                    _toastEvent.emit(context.getString(R.string.attachment_time_added))
                 } catch (e: Exception) {
                     _toastEvent.emit(context.getString(R.string.attachment_time_failed, e.message ?: ""))
                     AppLogger.e(TAG, "Error capturing current time", e)
@@ -829,13 +812,6 @@ class AttachmentDelegate(private val context: Context, private val toolHandler: 
                             )
 
                     appendAttachment(attachmentInfo)
-
-                    val folderCountText = if (folderPaths.size == 1) {
-                        context.getString(R.string.attachment_memory_folder_added, folderPaths[0])
-                    } else {
-                        context.getString(R.string.attachment_memory_folders_added, folderPaths.size)
-                    }
-                    _toastEvent.emit(folderCountText)
                 } catch (e: Exception) {
                     _toastEvent.emit(context.getString(R.string.attachment_memory_folder_failed, e.message ?: ""))
                     AppLogger.e(TAG, "Error capturing memory folders", e)
