@@ -14,3 +14,9 @@ git -C terminal apply ../ci/script/hidden-terminal-startup.patch
 ```sh
 git -C terminal apply --reverse --check ../ci/script/hidden-terminal-startup.patch
 ```
+
+## 父进程退出联动
+
+隐藏终端通过 exec 替换登录 Bash。PRoot 退出时，Linux 通过父进程死亡信号结束常驻 Bash。命令启动时 fork 会清除这个信号，所以每个 setsid 命令也单独设置一次。两个阶段都会核对父 PID，避免在信号生效前父进程已经退出。只有常驻 Bash 确认父 PID 后才发出隐藏终端专用就绪标记。
+
+需要 Ubuntu 中的 util-linux 提供支持 --pdeathsig 的 /usr/bin/setpriv。该机制无需轮询，仅覆盖上述两层直接父子关系，不保证清理用户脚本自行派生的独立后台服务。可见终端和 Termux 命令环境不变。
