@@ -1504,11 +1504,18 @@ private fun MessageFooterBar(
             }
         }
     val messageTimeSummary =
-        remember(message.completedAt) {
-            context.getString(
+        remember(context, message.completedAt, message.cachedInputTokens, message.inputTokens) {
+            val timestamp = context.getString(
                 R.string.chat_message_timestamp_compact,
                 formatCompactTimestamp(message.completedAt),
             )
+            val label = context.getString(R.string.token_stats_cost_cache_hit)
+            val rate = if (message.inputTokens > 0L) {
+                formatCacheHitRate(message.cachedInputTokens, message.inputTokens)
+            } else {
+                "—"
+            }
+            "$timestamp · $label $rate"
         }
     val statsTextColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.68f)
 

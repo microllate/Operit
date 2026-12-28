@@ -1673,10 +1673,9 @@ private fun ChatInputBottomBar(
         val chatId = currentChatId ?: return
         if (latestQueueBlocked.value) {
             actualViewModel.prioritizePendingMessage(chatId, id)
-            val attached = attachToTurn(chatId)
-            actualViewModel.showToast(context.getString(
-                if (attached) R.string.chat_pending_update else R.string.chat_queue_added
-            ))
+            if (!attachToTurn(chatId)) {
+                actualViewModel.showToast(context.getString(R.string.chat_queue_added))
+            }
         } else {
             removePendingQueueMessageById(id)?.let { sendQueuedItemNow(chatId, it) }
         }
@@ -1713,10 +1712,9 @@ private fun ChatInputBottomBar(
             isQueueBlocked = isQueueBlocked,
         )
         actualViewModel.updateUserMessage(TextFieldValue(""))
-        val attached = attachToTurn(chatId)
-        actualViewModel.showToast(context.getString(
-            if (attached) R.string.chat_pending_update else R.string.chat_queue_added
-        ))
+        if (!attachToTurn(chatId)) {
+            actualViewModel.showToast(context.getString(R.string.chat_queue_added))
+        }
     }
 
     val sendMessage: () -> Unit = {
