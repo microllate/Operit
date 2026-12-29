@@ -568,8 +568,6 @@
     <string name="theme_chat_input_transparent_title">Configuración del cuadro de entrada</string>
     <string name="theme_chat_input_transparent">Cuadro de entrada transparente</string>
     <string name="theme_chat_input_transparent_desc">Cuando está activado, el cuadro de entrada de chat se volverá transparente</string>
-    <string name="theme_chat_input_floating">Cuadro de entrada flotante</string>
-    <string name="theme_chat_input_floating_desc">Cuando está activado, el cuadro de entrada flotará sobre el borde inferior como un rectángulo con esquinas totalmente redondeadas en ambos estilos</string>
     <string name="theme_chat_input_liquid_glass">Cuadro de entrada de cristal esmerilado</string>
     <string name="theme_chat_input_liquid_glass_desc">Cuando está activado, el cuadro de entrada transparente usará un efecto de cristal esmerilado estilo iOS</string>
     <string name="theme_chat_input_water_glass">Cuadro de entrada de cristal acuoso</string>
@@ -1614,7 +1612,6 @@
     <string name="colorpicker_select_pip_icon">Seleccionar color del icono de ventana flotante</string>
     <string name="colorpicker_select_cursor_user_bubble">Seleccionar color del cuadro de mensaje de usuario imperativo</string>
     <string name="colorpicker_select_bubble_user_bubble">Seleccionar color de burbuja de usuario en modo diálogo</string>
-    <string name="colorpicker_select_bubble_ai_bubble">Seleccionar color de burbuja de IA en modo diálogo</string>
     <string name="colorpicker_select_bubble_user_text">Seleccionar color de texto de usuario en modo diálogo</string>
     <string name="colorpicker_select_bubble_ai_text">Seleccionar color de texto de IA en modo diálogo</string>
     <string name="colorpicker_select_color">Seleccionar color</string>
@@ -3667,9 +3664,6 @@ Ahora puede usar el modo AutoGLM en la interfaz de conversación.</string>
     <string name="chat_style_bubble_image_render_mode_nine_patch">Modo .9</string>
     <string name="chat_style_bubble_image_render_mode_tiled">Mosaico de cuadrícula</string>
     <string name="chat_style_bubble_rounded_corners">Habilitar burbujas redondeadas</string>
-    <string name="chat_style_bubble_rounded_corners_desc">Al desactivar, las burbujas de mensajes usarán esquinas rectas</string>
-    <string name="chat_style_bubble_rounded_corners_user">Usuario</string>
-    <string name="chat_style_bubble_rounded_corners_ai">IA</string>
     <string name="chat_style_bubble_advanced_options">Opciones avanzadas</string>
     <string name="chat_style_bubble_padding_left">Relleno izquierdo</string>
     <string name="chat_style_bubble_padding_right">Relleno derecho</string>
@@ -3679,25 +3673,17 @@ Ahora puede usar el modo AutoGLM en la interfaz de conversación.</string>
     <string name="chat_style_bubble_user_bubble_liquid_glass_desc">Al activar, el fondo de la burbuja de usuario mostrará un efecto de vidrio esmerilado estilo iOS</string>
     <string name="chat_style_bubble_user_bubble_water_glass">Fondo de vidrio acuático para burbuja de usuario</string>
     <string name="chat_style_bubble_user_bubble_water_glass_desc">Al activar, el fondo de la burbuja de usuario mostrará un efecto de vidrio acuático</string>
-    <string name="chat_style_bubble_ai_bubble_liquid_glass">Fondo de vidrio esmerilado para burbuja de IA</string>
-    <string name="chat_style_bubble_ai_bubble_liquid_glass_desc">Al activar, el fondo de la burbuja de IA mostrará un efecto de vidrio esmerilado estilo iOS</string>
 
-    <string name="chat_style_bubble_ai_bubble_water_glass">Fondo de vidrio acuático para burbuja de IA</string>
-    <string name="chat_style_bubble_ai_bubble_water_glass_desc">Al activarlo, el fondo de las burbujas de IA mostrará un efecto de vidrio acuático</string>
     <string name="chat_style_cursor_user_bubble_color">Color de burbuja de mensaje de usuario imperativo</string>
-    <string name="chat_style_bubble_color_title">Color de burbuja de diálogo</string>
     <string name="chat_style_bubble_user_color">Burbuja de usuario</string>
-    <string name="chat_style_bubble_ai_color">Burbuja de IA</string>
     <string name="chat_style_bubble_text_style_title">Estilo de texto de diálogo</string>
     <string name="chat_style_bubble_user_text_color">Texto de usuario</string>
     <string name="chat_style_bubble_ai_text_color">Texto de IA</string>
     <string name="chat_style_bubble_user_font_title">Fuente de usuario</string>
     <string name="chat_style_bubble_ai_font_title">Fuente de IA</string>
     <string name="chat_style_bubble_user_image_title">Imagen de burbuja de usuario</string>
-    <string name="chat_style_bubble_ai_image_title">Imagen de burbuja de IA</string>
     <string name="chat_style_bubble_image_desc">Al activarlo, usa imágenes de burbuja y admite recorte y estiramiento repetido en la sección media</string>
     <string name="chat_style_bubble_user_image_disabled_by_glass">Actualmente tienes activado el fondo de vidrio esmerilado o vidrio acuático para la burbuja de usuario, la imagen de burbuja de usuario no tendrá efecto</string>
-    <string name="chat_style_bubble_ai_image_disabled_by_glass">Actualmente tienes activado el fondo de vidrio esmerilado o vidrio acuático para la burbuja de IA, la imagen de burbuja de IA no tendrá efecto</string>
     <string name="chat_style_bubble_pick_image">Seleccionar imagen</string>
     <string name="chat_style_bubble_clear_image">Limpiar imagen</string>
     <string name="chat_style_bubble_no_image_selected">Ninguna imagen seleccionada</string>
@@ -3717,7 +3703,6 @@ Ahora puede usar el modo AutoGLM en la interfaz de conversación.</string>
     <string name="chat_style_preview_user_message">Esta es una vista previa del mensaje de usuario</string>
     <string name="chat_style_preview_ai_message">Esta es una vista previa del mensaje de IA</string>
     <string name="chat_style_preview_user_source_title">Vista previa de cuadrícula de 9 imágenes original del usuario</string>
-    <string name="chat_style_preview_ai_source_title">Vista previa de cuadrícula de 9 imágenes original de IA</string>
     <string name="chat_style_bubble_image_saved">Imagen de burbuja guardada</string>
     <string name="show_chat_floating_dots_animation">Mostrar animación de puntos flotantes en el chat</string>
     <string name="show_chat_floating_dots_animation_desc">Muestra la animación de puntos flotantes en el área de chat mientras se carga la respuesta de IA</string>

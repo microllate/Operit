@@ -84,7 +84,6 @@
     <string name="colorpicker_select_pip_icon">Selecione a cor do ícone da janela flutuante</string>
     <string name="colorpicker_select_cursor_user_bubble">Selecione a cor da caixa de mensagem do usuário do comando</string>
     <string name="colorpicker_select_bubble_user_bubble">Escolha a cor do balão do usuário conversacional</string>
-    <string name="colorpicker_select_bubble_ai_bubble">Escolha a cor do balão de IA conversacional</string>
     <string name="colorpicker_select_bubble_user_text">Selecione a cor do texto conversacional do usuário</string>
     <string name="colorpicker_select_bubble_ai_text">Escolha a cor do texto da IA ​​conversacional</string>
     <string name="colorpicker_select_color">Escolha a cor</string>
@@ -713,8 +712,6 @@
     <string name="theme_chat_input_transparent_title">Configurações da caixa de entrada</string>
     <string name="theme_chat_input_transparent">Caixa de entrada transparente</string>
     <string name="theme_chat_input_transparent_desc">Quando ativado, a caixa de entrada do chat ficará transparente</string>
-    <string name="theme_chat_input_floating">caixa de entrada flutuante</string>
-    <string name="theme_chat_input_floating_desc">Depois de ativá-lo, a caixa de entrada mudará de um layout montado na parte inferior para um retângulo flutuante totalmente arredondado, e ambos os estilos de entrada entrarão em vigor.</string>
     <string name="theme_chat_input_liquid_glass">Caixa de entrada de vidro fosco</string>
     <string name="theme_chat_input_liquid_glass_desc">Quando ativada, a caixa de entrada transparente exibirá um efeito de vidro fosco no estilo iOS.</string>
     <string name="theme_chat_input_water_glass">Caixa de entrada de copo d\'água</string>
@@ -3216,9 +3213,6 @@ Agora é possível usar o modo AutoGLM na interface de diálogo.</string>
     <string name="chat_style_bubble_image_render_mode_nine_patch">modo .9</string>
     <string name="chat_style_bubble_image_render_mode_tiled">Ladrilho de nove quadrados</string>
     <string name="chat_style_bubble_rounded_corners">Ativar bolhas arredondadas</string>
-    <string name="chat_style_bubble_rounded_corners_desc">O balão de mensagem usa um retângulo à direita após fechar</string>
-    <string name="chat_style_bubble_rounded_corners_user">usuário</string>
-    <string name="chat_style_bubble_rounded_corners_ai">IA</string>
     <string name="chat_style_bubble_advanced_options">Opções avançadas</string>
     <string name="chat_style_bubble_padding_left">preenchimento esquerdo</string>
     <string name="chat_style_bubble_padding_right">preenchimento direito</string>
@@ -3229,16 +3223,13 @@ Agora é possível usar o modo AutoGLM na interface de diálogo.</string>
     <string name="chat_style_cursor_user_bubble_water_glass">Fundo imperativo do copo de água da mensagem do usuário</string>
     <string name="chat_style_cursor_user_bubble_water_glass_desc">Quando ativado, o plano de fundo das mensagens imperativas do usuário exibirá um efeito de copo d’água e é mutuamente exclusivo com o vidro fosco.</string>
     <string name="chat_style_cursor_user_bubble_color">Caixa de mensagem de usuário imperativa</string>
-    <string name="chat_style_bubble_color_title">Cor do balão de conversa</string>
     <string name="chat_style_bubble_user_color">Bolha do usuário</string>
-    <string name="chat_style_bubble_ai_color">Bolha de IA</string>
     <string name="chat_style_bubble_text_style_title">Estilo de texto conversacional</string>
     <string name="chat_style_bubble_user_text_color">texto do usuário</string>
     <string name="chat_style_bubble_ai_text_color">Texto de IA</string>
     <string name="chat_style_bubble_user_font_title">fonte do usuário</string>
     <string name="chat_style_bubble_ai_font_title">Fonte IA</string>
     <string name="chat_style_bubble_user_image_title">Imagem do balão do usuário</string>
-    <string name="chat_style_bubble_ai_image_title">Imagens de bolhas de IA</string>
     <string name="chat_style_bubble_image_desc">Use balões de imagem quando ativado e suporte para corte e alongamento repetido na seção intermediária.</string>
     <string name="chat_style_bubble_pick_image">Selecione a imagem</string>
     <string name="chat_style_bubble_clear_image">Limpar imagens</string>
@@ -3262,7 +3253,6 @@ Agora é possível usar o modo AutoGLM na interface de diálogo.</string>
     <string name="chat_style_preview_ai_name">Nome do personagem</string>
     <string name="chat_style_preview_ai_meta">Modelo de amostra por fornecedor de amostra</string>
     <string name="chat_style_preview_user_source_title">Visualização da grade de nove quadrados da imagem original do usuário</string>
-    <string name="chat_style_preview_ai_source_title">Pré-visualização da grade de nove quadrados da imagem original AI</string>
     <string name="chat_style_bubble_image_saved">Imagem de bolha salva</string>
     <string name="display_options_title">Mostrar opções</string>
     <string name="show_thinking_process">mostrar processo de pensamento</string>
@@ -6515,12 +6505,7 @@ Agora é possível usar o modo AutoGLM na interface de diálogo.</string>
     <string name="chat_style_bubble_user_bubble_liquid_glass_desc">Quando ativado, o fundo das mensagens de usuário em balão exibirá um efeito de vidro fosco estilo iOS</string>
     <string name="chat_style_bubble_user_bubble_water_glass">Fundo de vidro d\'água para mensagens de usuário em balão</string>
     <string name="chat_style_bubble_user_bubble_water_glass_desc">Quando ativado, o fundo das mensagens de usuário em balão exibirá um efeito de vidro d\'água</string>
-    <string name="chat_style_bubble_ai_bubble_liquid_glass">Fundo de vidro fosco para mensagens de IA em balão</string>
-    <string name="chat_style_bubble_ai_bubble_liquid_glass_desc">Quando ativado, o fundo das mensagens de IA em balão exibirá um efeito de vidro fosco estilo iOS</string>
-    <string name="chat_style_bubble_ai_bubble_water_glass">Fundo de vidro d\'água para mensagens de IA em balão</string>
-    <string name="chat_style_bubble_ai_bubble_water_glass_desc">Quando ativado, o fundo das mensagens de IA em balão exibirá um efeito de vidro d\'água</string>
     <string name="chat_style_bubble_user_image_disabled_by_glass">O fundo de vidro fosco ou vidro d\'água está ativado para o balão do usuário. A imagem de fundo do balão do usuário não será aplicada.</string>
-    <string name="chat_style_bubble_ai_image_disabled_by_glass">O fundo de vidro fosco ou vidro d\'água está ativado para o balão de IA. A imagem de fundo do balão de IA não será aplicada.</string>
     <string name="login_github_to_manage_scripts">Faça login no GitHub para publicar e gerenciar seus scripts</string>
     <string name="login_github_to_manage_packages">Faça login no GitHub para publicar e gerenciar seus pacotes de ferramentas</string>
     <string name="market_tab_artifact">Pacotes Sandbox</string>

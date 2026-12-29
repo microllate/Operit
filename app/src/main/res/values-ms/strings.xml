@@ -86,7 +86,6 @@
     <string name="colorpicker_select_pip_icon">Pilih warna ikon tetingkap terapung</string>
     <string name="colorpicker_select_cursor_user_bubble">Pilih warna gelembung mesej pengguna arahan</string>
     <string name="colorpicker_select_bubble_user_bubble">Pilih warna gelembung pengguna perbualan</string>
-    <string name="colorpicker_select_bubble_ai_bubble">Pilih warna gelembung AI perbualan</string>
     <string name="colorpicker_select_bubble_user_text">Pilih warna teks pengguna perbualan</string>
     <string name="colorpicker_select_bubble_ai_text">Pilih warna teks AI perbualan</string>
     <string name="colorpicker_select_color">Pilih warna</string>
@@ -977,8 +976,6 @@
     <string name="theme_chat_input_transparent_title">Tetapan Kotak Input</string>
     <string name="theme_chat_input_transparent">Kotak Input Telus</string>
     <string name="theme_chat_input_transparent_desc">Kotak input sembang akan menjadi telus selepas dihidupkan</string>
-    <string name="theme_chat_input_floating">Kotak Input Terapung</string>
-    <string name="theme_chat_input_floating_desc">Kotak input akan berubah daripada susunan melekap bawah kepada segi empat tepat sudut bulat penuh terapung selepas dihidupkan, kedua-dua gaya input akan berkesan</string>
 
     <string name="root_wizard_test_command">Uji Perintah Root</string>
     <string name="root_wizard_device_rooted_message">Peranti anda dikesan telah di-root, tetapi aplikasi belum mendapat kebenaran Root. Sila klik butang di bawah untuk memohon kebenaran daripada pengurus ROOT (seperti Magisk, SuperSU, dll.).</string>
@@ -3213,7 +3210,6 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="chat_style_preview_ai_name">Nama Watak</string>
     <string name="chat_style_preview_ai_meta">Model Contoh oleh Pembekal Contoh</string>
     <string name="chat_style_preview_user_source_title">Pratonton Grid 9 Gambar Asal Pengguna</string>
-    <string name="chat_style_preview_ai_source_title">Pratonton Grid 9 Gambar Asal AI</string>
     <string name="chat_style_bubble_image_saved">Imej Buih Disimpan</string>
     <string name="display_options_title">Pilihan Paparan</string>
     <string name="show_thinking_process">Tunjukkan Proses Pemikiran</string>
@@ -3377,9 +3373,6 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="chat_style_bubble_image_render_mode_nine_patch">Mod .9</string>
     <string name="chat_style_bubble_image_render_mode_tiled">Susunan petak sembilan petak</string>
     <string name="chat_style_bubble_rounded_corners">Hidupkan gelembung sudut bulat</string>
-    <string name="chat_style_bubble_rounded_corners_desc">Apabila dimatikan, gelembung mesej menggunakan segi empat tepat sudut tajam</string>
-    <string name="chat_style_bubble_rounded_corners_user">Pengguna</string>
-    <string name="chat_style_bubble_rounded_corners_ai">AI</string>
     <string name="chat_style_bubble_advanced_options">Pilihan lanjutan</string>
     <string name="chat_style_bubble_padding_left">Padding kiri</string>
     <string name="chat_style_bubble_padding_right">Padding kanan</string>
@@ -3434,24 +3427,16 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="chat_style_bubble_user_bubble_liquid_glass_desc">Apabila dihidupkan, latar belakang gelembung mesej pengguna akan memaparkan kesan kaca mati gaya iOS</string>
     <string name="chat_style_bubble_user_bubble_water_glass">Latar Belakang Kaca Air untuk Gelembung Mesej Pengguna</string>
     <string name="chat_style_bubble_user_bubble_water_glass_desc">Apabila dihidupkan, latar belakang gelembung mesej pengguna akan memaparkan kesan kaca air</string>
-    <string name="chat_style_bubble_ai_bubble_liquid_glass">Latar Belakang Kaca Mati untuk Gelembung Mesej AI</string>
-    <string name="chat_style_bubble_ai_bubble_liquid_glass_desc">Apabila dihidupkan, latar belakang gelembung mesej AI akan memaparkan kesan kaca mati gaya iOS</string>
-    <string name="chat_style_bubble_ai_bubble_water_glass">Latar Belakang Kaca Air untuk Gelembung Mesej AI</string>
-    <string name="chat_style_bubble_ai_bubble_water_glass_desc">Apabila dihidupkan, latar belakang gelembung mesej AI akan memaparkan kesan kaca air</string>
     <string name="chat_style_cursor_user_bubble_color">Kotak Mesej Pengguna Gaya Arahan</string>
-    <string name="chat_style_bubble_color_title">Warna Gelembung Gaya Perbualan</string>
     <string name="chat_style_bubble_user_color">Gelembung Pengguna</string>
-    <string name="chat_style_bubble_ai_color">Gelembung AI</string>
     <string name="chat_style_bubble_text_style_title">Gaya Teks Gaya Perbualan</string>
     <string name="chat_style_bubble_user_text_color">Teks Pengguna</string>
     <string name="chat_style_bubble_ai_text_color">Teks AI</string>
     <string name="chat_style_bubble_user_font_title">Fon Pengguna</string>
     <string name="chat_style_bubble_ai_font_title">Fon AI</string>
     <string name="chat_style_bubble_user_image_title">Imej Gelembung Pengguna</string>
-    <string name="chat_style_bubble_ai_image_title">Imej Gelembung AI</string>
     <string name="chat_style_bubble_image_desc">Apabila diaktifkan, gunakan gelembung imej dan sokong pemotongan serta regangan berulang bahagian tengah</string>
     <string name="chat_style_bubble_user_image_disabled_by_glass">Latar belakang kaca mati atau kaca air gelembung pengguna telah dihidupkan, imej gelembung pengguna tidak akan berkesan</string>
-    <string name="chat_style_bubble_ai_image_disabled_by_glass">Latar belakang kaca mati atau kaca air gelembung AI telah dihidupkan, imej gelembung AI tidak akan berkesan</string>
     <string name="chat_style_bubble_pick_image">Pilih Imej</string>
     <string name="chat_style_bubble_clear_image">Kosongkan Imej</string>
     <string name="chat_style_bubble_no_image_selected">Tiada Imej Dipilih</string>

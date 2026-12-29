@@ -87,7 +87,6 @@
     <string name="colorpicker_select_pip_icon">Pilih warna ikon jendela mengambang</string>
     <string name="colorpicker_select_cursor_user_bubble">Pilih warna balon pesan pengguna imperatif</string>
     <string name="colorpicker_select_bubble_user_bubble">Pilih warna balon percakapan pengguna</string>
-    <string name="colorpicker_select_bubble_ai_bubble">Pilih warna balon percakapan AI</string>
     <string name="colorpicker_select_bubble_user_text">Pilih warna teks percakapan pengguna</string>
     <string name="colorpicker_select_bubble_ai_text">Pilih warna teks percakapan AI</string>
     <string name="colorpicker_select_color">Pilih warna</string>
@@ -906,8 +905,6 @@
     <string name="theme_chat_input_transparent_title">Pengaturan Kotak Masukan</string>
     <string name="theme_chat_input_transparent">Kotak Masukan Transparan</string>
     <string name="theme_chat_input_transparent_desc">Aktifkan untuk membuat kotak masukan obrolan menjadi transparan</string>
-    <string name="theme_chat_input_floating">Kotak Masukan Mengambang</string>
-    <string name="theme_chat_input_floating_desc">Aktifkan untuk mengubah tata letak kotak masukan dari menempel di bawah menjadi persegi panjang dengan sudut membulat yang mengambang; kedua gaya masukan akan berlaku</string>
     <string name="theme_chat_input_liquid_glass">Kotak Masukan Kaca Buram</string>
     <string name="theme_chat_input_liquid_glass_desc">Aktifkan untuk menampilkan efek kaca buram bergaya iOS pada kotak masukan transparan</string>
     <string name="theme_chat_input_water_glass">Kotak Masukan Kaca Air</string>
@@ -3220,17 +3217,14 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="preferences_intro_template">Saya %1$s, %2$s. Saya sangat tertarik dengan %3$s. Dalam komunikasi, saya suka %4$s.</string>
 
     <string name="chat_style_bubble_user_color">Warna Bubble Pengguna</string>
-    <string name="chat_style_bubble_ai_color">Warna Bubble AI</string>
     <string name="chat_style_bubble_text_style_title">Gaya Teks Percakapan</string>
     <string name="chat_style_bubble_user_text_color">Warna Teks Pengguna</string>
     <string name="chat_style_bubble_ai_text_color">Warna Teks AI</string>
     <string name="chat_style_bubble_user_font_title">Font Pengguna</string>
     <string name="chat_style_bubble_ai_font_title">Font AI</string>
     <string name="chat_style_bubble_user_image_title">Gambar Bubble Pengguna</string>
-    <string name="chat_style_bubble_ai_image_title">Gambar Bubble AI</string>
     <string name="chat_style_bubble_image_desc">Saat diaktifkan, menggunakan bubble gambar dengan dukungan crop dan peregangan berulang di bagian tengah</string>
     <string name="chat_style_bubble_user_image_disabled_by_glass">Latar belakang kaca buram atau kaca air bubble pengguna sedang aktif, gambar bubble pengguna tidak akan berlaku</string>
-    <string name="chat_style_bubble_ai_image_disabled_by_glass">Latar belakang kaca buram atau kaca air bubble AI sedang aktif, gambar bubble AI tidak akan berlaku</string>
     <string name="chat_style_bubble_pick_image">Pilih Gambar</string>
     <string name="chat_style_bubble_clear_image">Hapus Gambar</string>
     <string name="chat_style_bubble_no_image_selected">Belum memilih gambar</string>
@@ -3253,7 +3247,6 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="chat_style_preview_ai_name">Nama Karakter</string>
     <string name="chat_style_preview_ai_meta">Model contoh oleh penyedia contoh</string>
     <string name="chat_style_preview_user_source_title">Pratinjau Grid 9 Gambar Asli Pengguna</string>
-    <string name="chat_style_preview_ai_source_title">Pratinjau Grid 9 Gambar Asli AI</string>
     <string name="chat_style_bubble_image_saved">Gambar bubble telah disimpan</string>
     <string name="display_options_title">Opsi Tampilan</string>
     <string name="show_thinking_process">Tampilkan Proses Berpikir</string>
@@ -3414,9 +3407,6 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="chat_style_bubble_image_render_mode_nine_patch">Mode .9</string>
     <string name="chat_style_bubble_image_render_mode_tiled">Ubin Sembilan Kotak</string>
     <string name="chat_style_bubble_rounded_corners">Aktifkan Gelembung Sudut Membulat</string>
-    <string name="chat_style_bubble_rounded_corners_desc">Setelah dinonaktifkan, gelembung pesan menggunakan persegi panjang sudut siku-siku</string>
-    <string name="chat_style_bubble_rounded_corners_user">Pengguna</string>
-    <string name="chat_style_bubble_rounded_corners_ai">AI</string>
     <string name="chat_style_bubble_advanced_options">Opsi Lanjutan</string>
     <string name="chat_style_bubble_padding_left">Padding Kiri</string>
     <string name="chat_style_bubble_padding_right">Padding Kanan</string>
@@ -3430,12 +3420,7 @@ Sekarang Anda dapat menggunakan mode AutoGLM di antarmuka percakapan.</string>
     <string name="chat_style_bubble_user_bubble_liquid_glass_desc">Setelah diaktifkan, latar belakang pesan pengguna gelembung akan menampilkan efek kaca buram gaya iOS</string>
     <string name="chat_style_bubble_user_bubble_water_glass">Latar Belakang Kaca Air Pesan Pengguna Gelembung</string>
     <string name="chat_style_bubble_user_bubble_water_glass_desc">Setelah diaktifkan, latar belakang pesan pengguna gelembung akan menampilkan efek kaca air</string>
-    <string name="chat_style_bubble_ai_bubble_liquid_glass">Latar Belakang Kaca Buram Pesan AI Gelembung</string>
-    <string name="chat_style_bubble_ai_bubble_liquid_glass_desc">Setelah diaktifkan, latar belakang pesan AI gelembung akan menampilkan efek kaca buram gaya iOS</string>
-    <string name="chat_style_bubble_ai_bubble_water_glass">Latar Belakang Kaca Air Pesan AI Gelembung</string>
-    <string name="chat_style_bubble_ai_bubble_water_glass_desc">Setelah diaktifkan, latar belakang pesan AI gelembung akan menampilkan efek kaca air</string>
     <string name="chat_style_cursor_user_bubble_color">Kotak Pesan Pengguna Perintah</string>
-    <string name="chat_style_bubble_color_title">Warna Gelembung Dialog</string>
 
     <string name="temperature_name">Suhu</string>
     <string name="temperature_description">Mengontrol keacakan output. Nilai lebih rendah lebih deterministik, nilai lebih tinggi lebih acak</string>
