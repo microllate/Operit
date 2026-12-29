@@ -101,6 +101,15 @@ fun BubbleAiMessageComposable(
     enableDialogs: Boolean = true,
     onAvatarLongPressMention: ((String) -> Unit)? = null,
 ) {
+    val plainReply = LocalChipTrace.current
+    val replyModifier = if (plainReply) {
+        Modifier.padding(vertical = 4.dp)
+    } else {
+        Modifier.padding(
+            start = bubbleContentPaddingLeft.dp, top = 12.dp,
+            end = bubbleContentPaddingRight.dp, bottom = 12.dp,
+        )
+    }
     val context = LocalContext.current
     val preferencesManager = remember { UserPreferencesManager.getInstance(context) }
     val displayPreferencesManager = remember { DisplayPreferencesManager.getInstance(context) }
@@ -368,7 +377,7 @@ fun BubbleAiMessageComposable(
                 } else {
                     val bubbleShape =
                         if (bubbleRoundedCornersEnabled) {
-                            if (LocalChipTrace.current) RoundedCornerShape(18.dp) else RoundedCornerShape(4.dp, 20.dp, 20.dp, 20.dp)
+                            RoundedCornerShape(4.dp, 20.dp, 20.dp, 20.dp)
                         } else {
                             RoundedCornerShape(0.dp)
                         }
@@ -389,13 +398,7 @@ fun BubbleAiMessageComposable(
                                     xmlRenderer = xmlRenderer,
                                     nodeGrouper = nodeGrouper,
                                     enableDialogs = enableDialogs,
-                                    modifier =
-                                        Modifier.padding(
-                                            start = bubbleContentPaddingLeft.dp,
-                                            top = 12.dp,
-                                            end = bubbleContentPaddingRight.dp,
-                                            bottom = 12.dp,
-                                    ),
+                                    modifier = replyModifier,
                                     state = rendererState,
                                     fillMaxWidth = shouldUseExpandedBubbleLayout,
                                 )
@@ -408,13 +411,7 @@ fun BubbleAiMessageComposable(
                                     xmlRenderer = xmlRenderer,
                                     nodeGrouper = nodeGrouper,
                                     enableDialogs = enableDialogs,
-                                    modifier =
-                                        Modifier.padding(
-                                            start = bubbleContentPaddingLeft.dp,
-                                            top = 12.dp,
-                                            end = bubbleContentPaddingRight.dp,
-                                            bottom = 12.dp,
-                                    ),
+                                    modifier = replyModifier,
                                     state = rendererState,
                                     fillMaxWidth = shouldUseExpandedBubbleLayout,
                                 )
@@ -422,7 +419,9 @@ fun BubbleAiMessageComposable(
                         }
                     }
 
-                    if (effectiveBubbleImageStyle != null) {
+                    if (plainReply) {
+                        renderContent()
+                    } else if (effectiveBubbleImageStyle != null) {
                         BubbleImageBackgroundSurface(
                             imageStyle = effectiveBubbleImageStyle,
                             shape = bubbleShape,
@@ -545,7 +544,7 @@ fun BubbleAiMessageComposable(
                     // Message bubble
                     val bubbleShape =
                         if (bubbleRoundedCornersEnabled) {
-                            if (LocalChipTrace.current) RoundedCornerShape(18.dp) else RoundedCornerShape(4.dp, 20.dp, 20.dp, 20.dp)
+                            RoundedCornerShape(4.dp, 20.dp, 20.dp, 20.dp)
                         } else {
                             RoundedCornerShape(0.dp)
                         }
@@ -568,13 +567,7 @@ fun BubbleAiMessageComposable(
                                     xmlRenderer = xmlRenderer,
                                     nodeGrouper = nodeGrouper,
                                     enableDialogs = enableDialogs,
-                                    modifier =
-                                        Modifier.padding(
-                                            start = bubbleContentPaddingLeft.dp,
-                                            top = 12.dp,
-                                            end = bubbleContentPaddingRight.dp,
-                                            bottom = 12.dp,
-                                    ),
+                                    modifier = replyModifier,
                                     state = rendererState,
                                     fillMaxWidth = shouldUseExpandedBubbleLayout,
                                 )
@@ -589,13 +582,7 @@ fun BubbleAiMessageComposable(
                                     xmlRenderer = xmlRenderer,
                                     nodeGrouper = nodeGrouper,
                                     enableDialogs = enableDialogs,
-                                    modifier =
-                                        Modifier.padding(
-                                            start = bubbleContentPaddingLeft.dp,
-                                            top = 12.dp,
-                                            end = bubbleContentPaddingRight.dp,
-                                            bottom = 12.dp,
-                                    ),
+                                    modifier = replyModifier,
                                     state = rendererState,
                                     fillMaxWidth = shouldUseExpandedBubbleLayout,
                                 )
@@ -603,7 +590,9 @@ fun BubbleAiMessageComposable(
                         }
                     }
 
-                    if (effectiveBubbleImageStyle != null) {
+                    if (plainReply) {
+                        renderContent()
+                    } else if (effectiveBubbleImageStyle != null) {
                         BubbleImageBackgroundSurface(
                             imageStyle = effectiveBubbleImageStyle,
                             shape = bubbleShape,
