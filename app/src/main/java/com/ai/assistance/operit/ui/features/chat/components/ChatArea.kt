@@ -2,6 +2,13 @@ package com.ai.assistance.operit.ui.features.chat.components
 
 import android.widget.Toast
 import androidx.compose.animation.core.RepeatMode
+import android.content.Intent
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.animation.core.StartOffset
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -82,7 +89,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -201,6 +207,39 @@ enum class ChatStyle {
     BUBBLE
 }
 
+// The two-page window may drop a page at the opposite edge. A total-height delta
+// would then move the reader, so track a message in the retained page instead.
+private class ReadingAnchor(val timestamp: Long, val top: Float, var scroll: Int, val older: Boolean)
+
+private class HistoryScrollConnection(
+    private val scroll: ScrollState,
+    private val request: (HistoryScrollConnection, Boolean) -> Unit,
+) : NestedScrollConnection {
+    var pending: ReadingAnchor? = null
+
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+        val dy = consumed.y + available.y
+        if (dy == 0f || (!scroll.isScrollInProgress && available.y == 0f)) return Offset.Zero
+        val anchor = pending
+        if (anchor != null) {
+            anchor.scroll = scroll.value
+        } else {
+            val older = dy > 0f
+            val distance = if (older) scroll.value else scroll.maxValue - scroll.value
+            if (distance <= scroll.viewportSize / 4) request(this, older)
+        }
+        return Offset.Zero
+    }
+
+    fun restore(timestamp: Long, top: Float, first: Long?, last: Long?) {
+        val anchor = pending ?: return
+        if (timestamp != anchor.timestamp || timestamp == (if (anchor.older) first else last)) return
+        pending = null
+        // Keep the active drag/fling alive while compensating for the page insertion.
+        scroll.dispatchRawDelta(anchor.scroll + top - anchor.top - scroll.value)
+    }
+}
+
 @Composable
 fun ChatArea(
     chatHistory: List<ChatMessage>,
@@ -239,8 +278,8 @@ fun ChatArea(
     hasOlderDisplayHistory: Boolean = false,
     hasNewerDisplayHistory: Boolean = false,
     isLoadingDisplayWindow: Boolean = false,
-    onLoadOlderDisplayWindow: (() -> Unit)? = null,
-    onLoadNewerDisplayWindow: (() -> Unit)? = null,
+    onLoadOlderDisplayWindow: (suspend () -> Boolean)? = null,
+    onLoadNewerDisplayWindow: (suspend () -> Boolean)? = null,
     onShowLatestDisplayWindow: (() -> Unit)? = null,
     loadMessageLocatorEntries: (suspend (String, String) -> List<ChatMessageLocatorPreview>)? = null,
     onRevealMessageForLocator: (suspend (Long) -> Boolean)? = null,
@@ -274,6 +313,35 @@ fun ChatArea(
     val messageAnchors = remember(currentChatId) { mutableStateMapOf<Long, ChatScrollMessageAnchor>() }
     var pendingJumpToMessageTimestamp by remember(currentChatId) { mutableStateOf<Long?>(null) }
     val lastMessage = chatHistory.lastOrNull()
+    val pagingScope = key(currentChatId, scrollState) { rememberCoroutineScope() }
+    val requestPage = rememberUpdatedState<(HistoryScrollConnection, Boolean) -> Unit> { connection, older ->
+        val load = if (older) onLoadOlderDisplayWindow else onLoadNewerDisplayWindow
+        val canPage = if (older) hasOlderDisplayHistory else hasNewerDisplayHistory
+        val edge = if (older) chatHistory.firstOrNull() else lastMessage
+        val top = edge?.let { messageAnchors[it.timestamp]?.absoluteTopPx }
+        if (load != null && canPage && !isLoadingDisplayWindow && !isMultiSelectMode &&
+            edge != null && top != null
+        ) {
+            pendingJumpToMessageTimestamp = null
+            val anchor = ReadingAnchor(edge.timestamp, top, scrollState.value, older)
+            connection.pending = anchor
+            onAutoScrollToBottomChange?.invoke(false)
+            pagingScope.launch {
+                try {
+                    if (load()) {
+                        // Allow the new window to compose and report its positions before releasing the lock.
+                        withFrameNanos { }
+                        withFrameNanos { }
+                    }
+                } finally {
+                    if (connection.pending === anchor) connection.pending = null
+                }
+            }
+        }
+    }
+    val paging = remember(currentChatId, scrollState) {
+        HistoryScrollConnection(scrollState) { connection, older -> requestPage.value(connection, older) }
+    }
     val pendingTargetAnchor =
         pendingJumpToMessageTimestamp?.let { targetTimestamp -> messageAnchors[targetTimestamp] }
     var hasLastAiMessageStartedStreaming by remember(lastMessage?.timestamp) {
@@ -397,30 +465,11 @@ fun ChatArea(
                 Modifier
                     .fillMaxWidth()
                     .padding(horizontal = horizontalPadding)
+                    .nestedScroll(paging)
                     .verticalScroll(scrollState)
                     .background(Color.Transparent)
                     .padding(top = topPadding, bottom = bottomPadding),
         ) {
-            if (hasOlderDisplayHistory) {
-                Text(
-                    text = stringResource(id = R.string.load_more_history),
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                onAutoScrollToBottomChange?.invoke(false)
-                                if (!isLoadingDisplayWindow) {
-                                    onLoadOlderDisplayWindow?.invoke()
-                                }
-                            }
-                            .padding(vertical = 16.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color.Gray,
-                    textAlign = TextAlign.Center,
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-            }
-
             val timestampKeyOccurrences = mutableMapOf<Long, Int>()
             chatHistory.forEachIndexed { actualIndex, message ->
                 val isLastAiMessage = actualIndex == messagesCount - 1 && message.sender == "ai"
@@ -432,9 +481,11 @@ fun ChatArea(
                     Box(
                         modifier =
                             Modifier.onGloballyPositioned { coordinates ->
+                                val top = coordinates.positionInParent().y
+                                paging.restore(message.timestamp, top, chatHistory.firstOrNull()?.timestamp, lastMessage?.timestamp)
                                 messageAnchors[message.timestamp] =
                                     ChatScrollMessageAnchor(
-                                        absoluteTopPx = coordinates.positionInParent().y,
+                                        absoluteTopPx = top,
                                         heightPx = coordinates.size.height,
                                     )
                             },
@@ -489,26 +540,9 @@ fun ChatArea(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
-            }
-
-            if (hasNewerDisplayHistory) {
-                Text(
-                    text = stringResource(id = R.string.load_newer_history),
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                if (!isLoadingDisplayWindow) {
-                                    onLoadNewerDisplayWindow?.invoke()
-                                }
-                            }
-                            .padding(vertical = 16.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color.Gray,
-                    textAlign = TextAlign.Center,
-                )
-                Spacer(modifier = Modifier.height(4.dp))
+                if (actualIndex < messagesCount - 1 || showLoadingIndicator) {
+                    Spacer(modifier = Modifier.height(24.dp))
+                }
             }
 
             if (showLoadingIndicator) {
@@ -678,6 +712,14 @@ private fun MessageItem(
             message = message
         )
 
+    fun copyMessage() {
+        copyPreviewContent = MessageCopyContent(
+            markdownSource = cleanMessageContentForCopy(message.content),
+            xmlSource = cleanMessageContentForXmlCopy(message.content),
+        )
+        onCopyMessage?.invoke(message)
+    }
+
     fun openMessageMenu() {
         pluginMenuItems = if (isHiddenUserMessage) {
             emptyList()
@@ -774,7 +816,34 @@ private fun MessageItem(
                 }
             }
 
-            if (canSelectText) {
+            if (canSelectText && message.sender == "ai" && message.contentStream == null && message.content.isNotBlank()) {
+                val tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = ::copyMessage) {
+                        Icon(Icons.Default.ContentCopy, stringResource(R.string.copy_message), Modifier.size(19.dp), tint)
+                    }
+                    if (onSpeakMessage != null) {
+                        IconButton(onClick = { onSpeakMessage(message.content) }) {
+                            Icon(Icons.AutoMirrored.Rounded.VolumeUp, stringResource(R.string.read_message), Modifier.size(21.dp), tint)
+                        }
+                    }
+                    IconButton(onClick = {
+                        val text = cleanMessageContentForCopy(message.content)
+                        if (text.isNotBlank()) {
+                            val send = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, text)
+                            }
+                            context.startActivity(Intent.createChooser(send, null))
+                        }
+                    }) {
+                        Icon(Icons.Default.Share, stringResource(R.string.share), Modifier.size(19.dp), tint)
+                    }
+                    IconButton(onClick = ::openMessageMenu) {
+                        Icon(Icons.Default.MoreHoriz, stringResource(R.string.more), Modifier.size(20.dp), tint)
+                    }
+                }
+            } else if (canSelectText) {
                 IconButton(
                     onClick = ::openMessageMenu,
                     modifier = Modifier.align(Alignment.End).size(40.dp)
@@ -832,11 +901,7 @@ private fun MessageItem(
                         )
                     },
                     onClick = {
-                        copyPreviewContent = MessageCopyContent(
-                            markdownSource = cleanMessageContentForCopy(message.content),
-                            xmlSource = cleanMessageContentForXmlCopy(message.content),
-                        )
-                        onCopyMessage?.invoke(message)
+                        copyMessage()
                         showContextMenu = false
                     },
                     leadingIcon = {

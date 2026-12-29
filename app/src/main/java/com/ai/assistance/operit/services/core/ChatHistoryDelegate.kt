@@ -471,7 +471,7 @@ class ChatHistoryDelegate(
 
         return try {
             val retainedNewestMessages =
-                takeNewestDisplayPages(currentMessages, (currentPageCount - 1).coerceAtLeast(0))
+                takeNewestDisplayPages(currentMessages, MAX_DISPLAY_PAGE_COUNT - 1)
             val newerPage =
                 currentChatWindow.currentDisplayEndTimestamp()?.let { displayEndTimestamp ->
                     if (currentChatWindow.hasPersistedNewerHistoryNow()) {

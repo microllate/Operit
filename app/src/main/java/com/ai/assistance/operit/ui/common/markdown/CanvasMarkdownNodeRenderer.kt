@@ -436,7 +436,20 @@ internal fun CanvasMarkdownNodeRenderer(
     // 缓存字体大小 - 避免每次 recompose 都从 MaterialTheme 读取
     // 只有当 MaterialTheme 真正变化时才会重新计算
     val typography = MaterialTheme.typography
-    val fontSizes = remember(typography, fontSize) {
+    val replyLayout = LocalAiMarkdownTextLayoutSettings.current.replyLayout
+    val fontSizes = remember(typography, fontSize, replyLayout) {
+        if (replyLayout && fontSize == Unspecified) {
+            val body = typography.bodyLarge.fontSize
+            return@remember FontSizes(
+                bodyMedium = body,
+                headlineLarge = body * (22f / 16f),
+                headlineMedium = body * (22f / 16f),
+                headlineSmall = body * (20f / 16f),
+                titleLarge = body * (19f / 16f),
+                titleMedium = body * (18f / 16f),
+                titleSmall = body * (18f / 16f),
+            )
+        }
         val defaultBodySize = typography.bodyMedium.fontSize
         val scale =
             if (
@@ -539,7 +552,7 @@ private fun renderNodeContent(
             MarkdownProcessorType.HEADER,
             MarkdownProcessorType.ORDERED_LIST,
             MarkdownProcessorType.UNORDERED_LIST -> {
-                SelectableMarkdownBlock(node, textColor, fontSizes, modifier, fillMaxWidth, onLinkClick)
+                SelectableMarkdownBlock(node, textColor, fontSizes, modifier, fillMaxWidth, onLinkClick, isLastNode)
                 return
             }
             else -> Unit
@@ -814,7 +827,8 @@ private fun SelectableMarkdownBlock(
     fontSizes: FontSizes,
     modifier: Modifier,
     fillMaxWidth: Boolean,
-    onLinkClick: ((String) -> Unit)?
+    onLinkClick: ((String) -> Unit)?,
+    isLastNode: Boolean
 ) {
     val settings = LocalAiMarkdownTextLayoutSettings.current
     val primaryColor = MaterialTheme.colorScheme.primary
@@ -826,10 +840,11 @@ private fun SelectableMarkdownBlock(
         2 -> fontSizes.headlineSmall
         3 -> fontSizes.titleLarge
         4 -> fontSizes.titleMedium
-        5 -> fontSizes.titleSmall
+        5, 6 -> fontSizes.titleSmall
         else -> fontSizes.bodyMedium
     }
-    val text = remember(node.content, node.children, node.type, textColor, primaryColor, onLinkClick != null) {
+    val plainReply = settings.replyLayout && node.type == MarkdownProcessorType.PLAIN_TEXT
+    val paragraphs = remember(node.content, node.children, node.type, textColor, primaryColor, onLinkClick != null, plainReply) {
         val formatted = if (node.children.isEmpty()) {
             SpannableStringBuilder(node.content)
         } else {
@@ -850,9 +865,13 @@ private fun SelectableMarkdownBlock(
         val trimmed = SpannableStringBuilder(formatted.trimAllPreservingSpans())
         val linkHandler: ((String) -> Unit)? =
             if (onLinkClick == null) null else { url -> currentOnLinkClick?.invoke(url) }
-        trimmed.toSelectableMarkdownText(linkHandler)
+        if (plainReply) {
+            splitPlainTextParagraphs(trimmed).map { SpannableStringBuilder(it).toSelectableMarkdownText(linkHandler) }
+        } else {
+            listOf(trimmed.toSelectableMarkdownText(linkHandler))
+        }
     }
-    if (text.isEmpty()) return
+    if (paragraphs.isEmpty() || paragraphs.first().isEmpty()) return
 
     val spacing = if (isHeader) {
         Modifier.padding(top = when (level) {
@@ -864,15 +883,26 @@ private fun SelectableMarkdownBlock(
     } else {
         Modifier
     }
-    Text(
-        text = text,
-        modifier = modifier.then(if (fillMaxWidth) Modifier.fillMaxWidth() else Modifier).then(spacing),
-        color = textColor,
-        fontSize = fontSize,
-        fontWeight = if (isHeader) FontWeight.Bold else FontWeight.Normal,
-        letterSpacing = settings.letterSpacingSp.sp,
-        lineHeight = fontSize * calculateCanvasLineSpacingMultiplier(settings.lineHeightMultiplier)
-    )
+    val gap = settings.paragraphSpacingDp.dp
+    val lineScale = if (settings.replyLayout) {
+        (if (isHeader) 1.35f else 26f / 16f) * settings.lineHeightMultiplier
+    } else calculateCanvasLineSpacingMultiplier(settings.lineHeightMultiplier)
+    Column(
+        modifier = modifier.then(if (fillMaxWidth) Modifier.fillMaxWidth() else Modifier)
+            .then(spacing).padding(bottom = if (plainReply && !isLastNode) gap else 0.dp),
+        verticalArrangement = Arrangement.spacedBy(gap),
+    ) {
+        paragraphs.forEach { paragraph ->
+            Text(
+                text = paragraph,
+                color = textColor,
+                fontSize = fontSize,
+                fontWeight = if (isHeader) FontWeight.Bold else FontWeight.Normal,
+                letterSpacing = settings.letterSpacingSp.sp,
+                lineHeight = fontSize * lineScale,
+            )
+        }
+    }
 }
 
 private val unorderedSelectionMarker = Regex("""^\s*[-*+]\s+""")
@@ -942,8 +972,7 @@ private fun UnifiedCanvasRenderer(
             boldTypeface,
             isLastNode,
             node.children,
-            textLayoutSettings.lineHeightMultiplier,
-            textLayoutSettings.letterSpacingSp
+            textLayoutSettings, bodyMediumSize, headlineMediumSize, localDensity, primaryColor
         ) {
             calculateLayout(
                 node = node,
@@ -963,7 +992,8 @@ private fun UnifiedCanvasRenderer(
                 isLastNode = isLastNode,
                 globalLineHeightMultiplier = textLayoutSettings.lineHeightMultiplier,
                 globalLetterSpacingSp = textLayoutSettings.letterSpacingSp,
-                globalParagraphSpacingDp = textLayoutSettings.paragraphSpacingDp
+                globalParagraphSpacingDp = textLayoutSettings.paragraphSpacingDp,
+                replyLayout = textLayoutSettings.replyLayout
             )
         }
         val textLayoutInstructions = layoutResult.instructions.filterIsInstance<DrawInstruction.TextLayout>()
@@ -1318,12 +1348,18 @@ private fun calculateLayout(
     typewriterTailAlpha: Float = 1f,
     globalLineHeightMultiplier: Float = 1f,
     globalLetterSpacingSp: Float = 0f,
-    globalParagraphSpacingDp: Float = 0f
+    globalParagraphSpacingDp: Float = 0f,
+    replyLayout: Boolean = false
 ): LayoutResult {
     if (availableWidthPx <= 0) return LayoutResult(0f, 0f, emptyList())
 
     val safeAvailableWidthPx = safeLayoutWidth(availableWidthPx)
-    val lineSpacingMultiplier = calculateCanvasLineSpacingMultiplier(globalLineHeightMultiplier)
+    // StaticLayout multiplies the font metrics, not the nominal text size.
+    fun lineSpacing(paint: TextPaint): Float {
+        if (!replyLayout) return calculateCanvasLineSpacingMultiplier(globalLineHeightMultiplier)
+        val ratio = if (node.type == MarkdownProcessorType.HEADER) 1.35f else 26f / 16f
+        return paint.textSize * ratio * globalLineHeightMultiplier / (paint.descent() - paint.ascent()).coerceAtLeast(1f)
+    }
     val content = node.content
     val instructions = mutableListOf<DrawInstruction>()
     var currentY = 0f
@@ -1340,7 +1376,7 @@ private fun calculateLayout(
                 2 -> headlineSmallSize   // 原：headlineMediumSize
                 3 -> titleLargeSize      // 原：headlineSmallSize
                 4 -> titleMediumSize     // 原：titleLargeSize
-                5 -> titleSmallSize      // 原：titleMediumSize
+                5, 6 -> titleSmallSize      // 原：titleMediumSize
                 else -> bodyMediumSize   // 原：titleSmallSize
             }
             
@@ -1367,6 +1403,7 @@ private fun calculateLayout(
                 boldTypeface,
                 calculateCanvasLetterSpacingEm(fontSize, globalLetterSpacingSp)
             )
+            val lineSpacingMultiplier = lineSpacing(textPaint)
 
             val layout = if (node.children.isNotEmpty()) {
                 // 处理子节点列表，去除第一个子节点中的标题标记
@@ -1429,6 +1466,7 @@ private fun calculateLayout(
                 normalTypeface,
                 calculateCanvasLetterSpacingEm(bodyMediumSize, globalLetterSpacingSp)
             )
+            val lineSpacingMultiplier = lineSpacing(textPaint)
             
             // 测量标记宽度
             val markerWidth = boldPaint.measureText("$numberStr.")
@@ -1516,6 +1554,7 @@ private fun calculateLayout(
                 normalTypeface,
                 calculateCanvasLetterSpacingEm(bodyMediumSize, globalLetterSpacingSp)
             )
+            val lineSpacingMultiplier = lineSpacing(textPaint)
             val markerPaint = PaintCache.getPaint(textColor, textSizePx, normalTypeface)
             
             // 测量标记宽度
@@ -1596,6 +1635,7 @@ private fun calculateLayout(
                 normalTypeface,
                 calculateCanvasLetterSpacingEm(bodyMediumSize, globalLetterSpacingSp)
             )
+            val lineSpacingMultiplier = lineSpacing(textPaint)
 
             val trimmedContent: CharSequence =
                 if (node.children.isNotEmpty()) {
@@ -1661,13 +1701,13 @@ private fun calculateLayout(
                 maxWidth = maxOf(maxWidth, calculateActualWidth(layout, 0f, safeAvailableWidthPx))
 
                 if (paragraphIndex < paragraphs.lastIndex) {
-                    currentY += paragraphBreakHeight + paragraphSpacingPx
+                    currentY += paragraphSpacingPx + (if (replyLayout) 0f else paragraphBreakHeight)
                 }
             }
             
             // 最后一个节点不添加底部间距
             if (!isLastNode) {
-                currentY += 6f * density.density
+                currentY += if (replyLayout) paragraphSpacingPx else 6f * density.density
             }
         }
 
