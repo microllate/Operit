@@ -686,7 +686,7 @@ class MessageCoordinationDelegate(
                 resolveChatContextSettingsForRequest(resolvedChatModelConfigIdOverride)
             }
 
-        if (!isAutoContinuation) {
+        if (!isAutoContinuation && hiddenSummaryResult == null) {
             currentChatModelConfigIdOverride = resolvedChatModelConfigIdOverride
             currentChatModelIndexOverride = resolvedChatModelIndexOverride
             currentMemorySpaceIdOverride = resolvedMemorySpaceIdOverride
@@ -1946,13 +1946,14 @@ class MessageCoordinationDelegate(
         chatModelConfigIdOverride: String?,
         chatModelIndexOverride: Int?
     ): String {
+        val summaryModel = FunctionalConfigManager(context).summaryModelOverride()
         val result = CompletableDeferred<String>()
         sendMessageInternal(
             promptFunctionType = PromptFunctionType.CHAT,
             chatIdOverride = chatId,
             messageTextOverride = instruction,
-            chatModelConfigIdOverride = chatModelConfigIdOverride,
-            chatModelIndexOverride = chatModelIndexOverride,
+            chatModelConfigIdOverride = summaryModel?.configId ?: chatModelConfigIdOverride,
+            chatModelIndexOverride = summaryModel?.modelIndex ?: chatModelIndexOverride,
             forceDisableSummary = true,
             enableGroupOrchestration = false,
             turnOptions = ChatTurnOptions(persistTurn = false, notifyReply = false),

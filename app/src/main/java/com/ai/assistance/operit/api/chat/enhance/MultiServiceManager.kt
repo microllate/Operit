@@ -234,6 +234,9 @@ class MultiServiceManager(private val context: Context) {
 
             if (functionType == FunctionType.CHAT) {
                 defaultService = null
+                if (functionalConfigManager.summaryFollowsChatFlow.first()) {
+                    serviceInstances.remove(FunctionType.SUMMARY)?.let { retireManagedServiceLocked(it) }
+                }
                 val customServices = customServiceInstances.values.toList()
                 customServiceInstances.clear()
                 customServices.forEach { service ->

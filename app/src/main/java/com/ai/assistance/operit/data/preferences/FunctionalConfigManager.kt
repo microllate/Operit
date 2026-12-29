@@ -70,6 +70,9 @@ class FunctionalConfigManager(private val context: Context) {
         // 功能配置映射key
         val FUNCTION_CONFIG_MAPPING = stringPreferencesKey("function_config_mapping")
 
+        // 旧版本实际总结走 CHAT。升级不应把历史记录静默发给旧测试配置。
+        private val FOLLOW_CHAT = booleanPreferencesKey("summary_follow_chat")
+
         // 默认映射值
         const val DEFAULT_CONFIG_ID = "default"
 
@@ -134,10 +137,28 @@ class FunctionalConfigManager(private val context: Context) {
         }
     }
 
+    val summaryFollowsChatFlow: Flow<Boolean> = context.functionalConfigDataStore.data.map {
+        it[FOLLOW_CHAT] != false
+    }
+
+    // null 表示沿用本次对话的角色卡或会话覆盖，而不是固定到全局 CHAT。
+    suspend fun summaryModelOverride(): FunctionConfigMapping? {
+        val prefs = context.functionalConfigDataStore.data.first()
+        return if (prefs[FOLLOW_CHAT] != false) null
+        else readFunctionConfigMapping(prefs).getValue(FunctionType.SUMMARY)
+    }
+
+    suspend fun followChatForSummary() {
+        context.functionalConfigDataStore.edit { it[FOLLOW_CHAT] = true }
+    }
+
     // 获取完整的功能配置映射（包含modelIndex）
     val functionConfigMappingWithIndexFlow: Flow<Map<FunctionType, FunctionConfigMapping>> =
             context.functionalConfigDataStore.data.map { preferences ->
-                readFunctionConfigMapping(preferences)
+                val mapping = readFunctionConfigMapping(preferences)
+                if (preferences[FOLLOW_CHAT] != false) {
+                    mapping + (FunctionType.SUMMARY to mapping.getValue(FunctionType.CHAT))
+                } else mapping
             }
 
     // 获取功能配置映射（保持向后兼容）
@@ -180,19 +201,25 @@ class FunctionalConfigManager(private val context: Context) {
 
     // 设置指定功能的配置ID和模型索引
     suspend fun setConfigForFunction(functionType: FunctionType, configId: String, modelIndex: Int) {
-        val mapping = functionConfigMappingWithIndexFlow.first().toMutableMap()
-        mapping[functionType] = FunctionConfigMapping(configId, modelIndex)
-        saveFunctionConfigMappingWithIndex(mapping)
+        context.functionalConfigDataStore.edit { prefs ->
+            val mapping = readFunctionConfigMapping(prefs).toMutableMap()
+            mapping[functionType] = FunctionConfigMapping(configId, modelIndex)
+            writeFunctionConfigMapping(prefs, mapping)
+            if (functionType == FunctionType.SUMMARY) prefs[FOLLOW_CHAT] = false
+        }
     }
 
     // 重置指定功能的配置为默认
     suspend fun resetFunctionConfig(functionType: FunctionType) {
-        setConfigForFunction(functionType, DEFAULT_CONFIG_ID)
+        if (functionType == FunctionType.SUMMARY) followChatForSummary()
+        else setConfigForFunction(functionType, DEFAULT_CONFIG_ID)
     }
 
     // 重置所有功能配置为默认
     suspend fun resetAllFunctionConfigs() {
-        val defaultMapping = FunctionType.values().associateWith { FunctionConfigMapping(DEFAULT_CONFIG_ID, 0) }
-        saveFunctionConfigMappingWithIndex(defaultMapping)
+        context.functionalConfigDataStore.edit { prefs ->
+            writeFunctionConfigMapping(prefs, defaultMapping())
+            prefs[FOLLOW_CHAT] = true
+        }
     }
 }
