@@ -251,21 +251,15 @@ fun ChatArea(
     cursorUserBubbleWaterGlass: Boolean = false,
     bubbleUserBubbleLiquidGlass: Boolean = false,
     bubbleUserBubbleWaterGlass: Boolean = false,
-    bubbleAiBubbleLiquidGlass: Boolean = false,
-    bubbleAiBubbleWaterGlass: Boolean = false,
     isMultiSelectMode: Boolean = false, // 是否处于多选模式
     selectedMessageIndices: Set<Int> = emptySet(), // 已选中的消息索引集合
     onToggleMultiSelectMode: ((Int?) -> Unit)? = null, // 切换多选模式的回调，可传入要初始选中的消息索引
     onToggleMessageSelection: ((Int) -> Unit)? = null, // 切换消息选中状态的回调
     horizontalPadding: Dp = 16.dp, // 水平内边距，可自定义
     bubbleUserImageStyle: BubbleImageStyleConfig? = null,
-    bubbleAiImageStyle: BubbleImageStyleConfig? = null,
     bubbleUserRoundedCornersEnabled: Boolean = true,
-    bubbleAiRoundedCornersEnabled: Boolean = true,
     bubbleUserContentPaddingLeft: Float = 12f,
     bubbleUserContentPaddingRight: Float = 12f,
-    bubbleAiContentPaddingLeft: Float = 12f,
-    bubbleAiContentPaddingRight: Float = 12f,
     showChatFloatingDotsAnimation: Boolean = true,
 ) {
     val context = LocalContext.current
@@ -481,8 +475,6 @@ fun ChatArea(
                             cursorUserBubbleWaterGlass = cursorUserBubbleWaterGlass,
                             bubbleUserBubbleLiquidGlass = bubbleUserBubbleLiquidGlass,
                             bubbleUserBubbleWaterGlass = bubbleUserBubbleWaterGlass,
-                            bubbleAiBubbleLiquidGlass = bubbleAiBubbleLiquidGlass,
-                            bubbleAiBubbleWaterGlass = bubbleAiBubbleWaterGlass,
                             isHidden = shouldHide,
                             isMultiSelectMode = isMultiSelectMode,
                             isSelected = selectedMessageIndices.contains(actualIndex),
@@ -490,13 +482,9 @@ fun ChatArea(
                             onToggleMultiSelectMode = onToggleMultiSelectMode,
                             messageIndex = actualIndex,
                             bubbleUserImageStyle = bubbleUserImageStyle,
-                            bubbleAiImageStyle = bubbleAiImageStyle,
                             bubbleUserRoundedCornersEnabled = bubbleUserRoundedCornersEnabled,
-                            bubbleAiRoundedCornersEnabled = bubbleAiRoundedCornersEnabled,
                             bubbleUserContentPaddingLeft = bubbleUserContentPaddingLeft,
                             bubbleUserContentPaddingRight = bubbleUserContentPaddingRight,
-                            bubbleAiContentPaddingLeft = bubbleAiContentPaddingLeft,
-                            bubbleAiContentPaddingRight = bubbleAiContentPaddingRight,
                         )
                     }
                 }
@@ -652,8 +640,6 @@ private fun MessageItem(
     cursorUserBubbleWaterGlass: Boolean = false,
     bubbleUserBubbleLiquidGlass: Boolean = false,
     bubbleUserBubbleWaterGlass: Boolean = false,
-    bubbleAiBubbleLiquidGlass: Boolean = false,
-    bubbleAiBubbleWaterGlass: Boolean = false,
     isHidden: Boolean = false, // 新增参数控制隐藏
     isMultiSelectMode: Boolean = false, // 是否处于多选模式
     isSelected: Boolean = false, // 是否被选中
@@ -661,13 +647,9 @@ private fun MessageItem(
     onToggleMultiSelectMode: ((Int?) -> Unit)? = null, // 切换多选模式的回调，可传入要初始选中的消息索引
     messageIndex: Int, // 消息索引，用于进入多选时自动选中
     bubbleUserImageStyle: BubbleImageStyleConfig? = null,
-    bubbleAiImageStyle: BubbleImageStyleConfig? = null,
     bubbleUserRoundedCornersEnabled: Boolean = true,
-    bubbleAiRoundedCornersEnabled: Boolean = true,
     bubbleUserContentPaddingLeft: Float = 12f,
     bubbleUserContentPaddingRight: Float = 12f,
-    bubbleAiContentPaddingLeft: Float = 12f,
-    bubbleAiContentPaddingRight: Float = 12f,
 ) {
     var showContextMenu by remember { mutableStateOf(false) }
     var showMessageInfoDialog by remember { mutableStateOf(false) }
@@ -775,16 +757,10 @@ private fun MessageItem(
                             systemTextColor = systemTextColor,
                             userMessageLiquidGlassEnabled = bubbleUserBubbleLiquidGlass,
                             userMessageWaterGlassEnabled = bubbleUserBubbleWaterGlass,
-                            aiMessageLiquidGlassEnabled = bubbleAiBubbleLiquidGlass,
-                            aiMessageWaterGlassEnabled = bubbleAiBubbleWaterGlass,
                             userBubbleImageStyle = bubbleUserImageStyle,
-                            aiBubbleImageStyle = bubbleAiImageStyle,
                             bubbleUserRoundedCornersEnabled = bubbleUserRoundedCornersEnabled,
-                            bubbleAiRoundedCornersEnabled = bubbleAiRoundedCornersEnabled,
                             bubbleUserContentPaddingLeft = bubbleUserContentPaddingLeft,
                             bubbleUserContentPaddingRight = bubbleUserContentPaddingRight,
-                            bubbleAiContentPaddingLeft = bubbleAiContentPaddingLeft,
-                            bubbleAiContentPaddingRight = bubbleAiContentPaddingRight,
                             isHidden = isHidden,
                             onDeleteMessage = onDeleteMessage,
                             index = index,

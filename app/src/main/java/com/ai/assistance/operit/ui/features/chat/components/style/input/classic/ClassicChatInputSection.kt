@@ -1,6 +1,5 @@
 package com.ai.assistance.operit.ui.features.chat.components.style.input.classic
 
-import com.ai.assistance.operit.ui.theme.LocalChipTrace
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -307,10 +306,10 @@ fun ClassicChatInputSection(
         chatInputTransparent && chatInputLiquidGlass && !chatInputWaterGlass && isLiquidGlassSupported()
     val inputWaterGlassEnabled =
         chatInputTransparent && chatInputWaterGlass && isWaterGlassSupported()
-    val containerShape = if (chatInputFloating) RoundedCornerShape(if (LocalChipTrace.current) 26.dp else 22.dp) else RoundedCornerShape(0.dp)
+    val containerShape = if (chatInputFloating) RoundedCornerShape(26.dp) else RoundedCornerShape(0.dp)
     val containerModifier =
         if (chatInputFloating) {
-            modifier.padding(horizontal = if (LocalChipTrace.current) 12.dp else 8.dp, vertical = 6.dp)
+            modifier.padding(horizontal = 12.dp, vertical = 6.dp)
         } else {
             modifier
         }
@@ -483,7 +482,7 @@ fun ClassicChatInputSection(
                             ),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (LocalChipTrace.current) com.ai.assistance.operit.ui.theme.ToolWaitBadge(inputState)
+                        com.ai.assistance.operit.ui.theme.ToolWaitBadge(inputState)
                         Text(
                             text = message,
                             style = MaterialTheme.typography.bodySmall,

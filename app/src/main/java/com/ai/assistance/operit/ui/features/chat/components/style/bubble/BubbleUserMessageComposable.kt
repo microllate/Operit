@@ -1,6 +1,5 @@
 package com.ai.assistance.operit.ui.features.chat.components.style.bubble
 
-import com.ai.assistance.operit.ui.theme.LocalChipTrace
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.net.Uri
@@ -377,7 +376,7 @@ fun BubbleUserMessageComposable(
                                 painter = rememberAsyncImagePainter(model = Uri.parse(avatarUri)),
                                 contentDescription = "User Avatar",
                                 modifier = Modifier
-                                    .size(if (LocalChipTrace.current) 28.dp else 32.dp)
+                                    .size(28.dp)
                                     .clip(avatarShape),
                                 contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                             )
@@ -386,7 +385,7 @@ fun BubbleUserMessageComposable(
                                 imageVector = if (isProxySender) Icons.Default.Assistant else Icons.Default.Person,
                                 contentDescription = "User Avatar",
                                 modifier = Modifier
-                                    .size(if (LocalChipTrace.current) 28.dp else 32.dp)
+                                    .size(28.dp)
                                     .clip(avatarShape),
                                 tint = if (isProxySender) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
                             )
@@ -401,7 +400,7 @@ fun BubbleUserMessageComposable(
                 val maxBubbleWidth = maxWidth
                 val bubbleShape =
                     if (bubbleRoundedCornersEnabled) {
-                        if (LocalChipTrace.current) RoundedCornerShape(18.dp) else RoundedCornerShape(20.dp, 4.dp, 20.dp, 20.dp)
+                        RoundedCornerShape(18.dp)
                     } else {
                         RoundedCornerShape(0.dp)
                     }
@@ -550,7 +549,7 @@ fun BubbleUserMessageComposable(
                     val maxBubbleWidth = maxWidth * 0.85f
                     val bubbleShape =
                         if (bubbleRoundedCornersEnabled) {
-                            if (LocalChipTrace.current) RoundedCornerShape(18.dp) else RoundedCornerShape(20.dp, 4.dp, 20.dp, 20.dp)
+                            RoundedCornerShape(18.dp)
                         } else {
                             RoundedCornerShape(0.dp)
                         }
@@ -666,7 +665,7 @@ fun BubbleUserMessageComposable(
                         painter = rememberAsyncImagePainter(model = Uri.parse(avatarUri)),
                         contentDescription = "User Avatar",
                         modifier = Modifier
-                            .size(if (LocalChipTrace.current) 28.dp else 32.dp)
+                            .size(28.dp)
                             .clip(avatarShape),
                         contentScale = androidx.compose.ui.layout.ContentScale.Crop
                     )
@@ -675,7 +674,7 @@ fun BubbleUserMessageComposable(
                         imageVector = if (isProxySender) Icons.Default.Assistant else Icons.Default.Person,
                         contentDescription = "User Avatar",
                         modifier = Modifier
-                            .size(if (LocalChipTrace.current) 28.dp else 32.dp)
+                            .size(28.dp)
                             .clip(avatarShape),
                         tint = if (isProxySender) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary
                     )

@@ -1,6 +1,5 @@
 package com.ai.assistance.operit.ui.features.chat.screens
 
-import com.ai.assistance.operit.ui.theme.LocalChipTrace
 import android.content.ClipboardManager
 import android.os.Build
 import android.provider.Settings
@@ -179,7 +178,6 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
     val backgroundImageUri = themeSnapshot.backgroundImageUri
     val chatHeaderTransparent = themeSnapshot.chatHeaderTransparent
     val chatInputTransparent = themeSnapshot.chatInputTransparent
-    val chatInputFloating = LocalChipTrace.current || themeSnapshot.chatInputFloating
     val chatInputLiquidGlassRaw = themeSnapshot.chatInputLiquidGlass
     val chatInputWaterGlass = themeSnapshot.chatInputWaterGlass
     val chatInputLiquidGlass = chatInputLiquidGlassRaw && !chatInputWaterGlass
@@ -209,19 +207,12 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
     val bubbleUserBubbleWaterGlass = themeSnapshot.bubbleUserBubbleWaterGlass
     val bubbleUserBubbleLiquidGlass =
         bubbleUserBubbleLiquidGlassRaw && !bubbleUserBubbleWaterGlass
-    val bubbleAiBubbleLiquidGlassRaw = themeSnapshot.bubbleAiBubbleLiquidGlass
-    val bubbleAiBubbleWaterGlass = themeSnapshot.bubbleAiBubbleWaterGlass
-    val bubbleAiBubbleLiquidGlass =
-        bubbleAiBubbleLiquidGlassRaw && !bubbleAiBubbleWaterGlass
     val cursorUserBubbleColorValue = themeSnapshot.cursorUserBubbleColor
     val bubbleUserBubbleColorValue = themeSnapshot.bubbleUserBubbleColor
-    val bubbleAiBubbleColorValue = themeSnapshot.bubbleAiBubbleColor
     val bubbleUserTextColorValue = themeSnapshot.bubbleUserTextColor
     val bubbleAiTextColorValue = themeSnapshot.bubbleAiTextColor
     val bubbleUserUseImage = themeSnapshot.bubbleUserUseImage
-    val bubbleAiUseImage = themeSnapshot.bubbleAiUseImage
     val bubbleUserImageUri = themeSnapshot.bubbleUserImageUri
-    val bubbleAiImageUri = themeSnapshot.bubbleAiImageUri
     val bubbleUserImageCropLeft = themeSnapshot.bubbleUserImageCropLeft
     val bubbleUserImageCropTop = themeSnapshot.bubbleUserImageCropTop
     val bubbleUserImageCropRight = themeSnapshot.bubbleUserImageCropRight
@@ -231,22 +222,10 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
     val bubbleUserImageRepeatYStart = themeSnapshot.bubbleUserImageRepeatYStart
     val bubbleUserImageRepeatYEnd = themeSnapshot.bubbleUserImageRepeatYEnd
     val bubbleUserImageScale = themeSnapshot.bubbleUserImageScale
-    val bubbleAiImageCropLeft = themeSnapshot.bubbleAiImageCropLeft
-    val bubbleAiImageCropTop = themeSnapshot.bubbleAiImageCropTop
-    val bubbleAiImageCropRight = themeSnapshot.bubbleAiImageCropRight
-    val bubbleAiImageCropBottom = themeSnapshot.bubbleAiImageCropBottom
-    val bubbleAiImageRepeatStart = themeSnapshot.bubbleAiImageRepeatStart
-    val bubbleAiImageRepeatEnd = themeSnapshot.bubbleAiImageRepeatEnd
-    val bubbleAiImageRepeatYStart = themeSnapshot.bubbleAiImageRepeatYStart
-    val bubbleAiImageRepeatYEnd = themeSnapshot.bubbleAiImageRepeatYEnd
-    val bubbleAiImageScale = themeSnapshot.bubbleAiImageScale
     val bubbleImageRenderMode = themeSnapshot.bubbleImageRenderMode
     val bubbleUserRoundedCornersEnabled = themeSnapshot.bubbleUserRoundedCornersEnabled
-    val bubbleAiRoundedCornersEnabled = themeSnapshot.bubbleAiRoundedCornersEnabled
     val bubbleUserContentPaddingLeft = themeSnapshot.bubbleUserContentPaddingLeft
     val bubbleUserContentPaddingRight = themeSnapshot.bubbleUserContentPaddingRight
-    val bubbleAiContentPaddingLeft = themeSnapshot.bubbleAiContentPaddingLeft
-    val bubbleAiContentPaddingRight = themeSnapshot.bubbleAiContentPaddingRight
     // Collect chat area horizontal padding from preferences
     val chatAreaHorizontalPadding by preferencesManager.chatAreaHorizontalPadding.collectAsState(initial = 16f)
 
@@ -503,10 +482,8 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
 
 
     val defaultUserMessageColor = MaterialTheme.colorScheme.primaryContainer
-    val defaultAiMessageColor = MaterialTheme.colorScheme.surface
     val cursorCustomUserMessageColor = cursorUserBubbleColorValue?.let(::Color)
     val bubbleCustomUserMessageColor = bubbleUserBubbleColorValue?.let(::Color)
-    val bubbleCustomAiMessageColor = bubbleAiBubbleColorValue?.let(::Color)
     val bubbleCustomUserTextColor = bubbleUserTextColorValue?.let(::Color)
     val bubbleCustomAiTextColor = bubbleAiTextColorValue?.let(::Color)
 
@@ -522,11 +499,7 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
 
             ChatStyle.BUBBLE -> bubbleCustomUserMessageColor ?: defaultUserMessageColor
         }
-    val aiMessageColor =
-        when (chatStyle) {
-            ChatStyle.BUBBLE -> bubbleCustomAiMessageColor ?: defaultAiMessageColor
-            ChatStyle.CURSOR -> defaultAiMessageColor
-        }
+    val aiMessageColor = MaterialTheme.colorScheme.surface
     val userTextColor =
         when {
             chatStyle == ChatStyle.CURSOR && cursorUserBubbleFollowTheme ->
@@ -539,8 +512,6 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
         when {
             chatStyle == ChatStyle.BUBBLE && bubbleCustomAiTextColor != null ->
                 bubbleCustomAiTextColor
-            chatStyle == ChatStyle.BUBBLE ->
-                getTextColorForBackground(aiMessageColor.copy(alpha = 1f))
             else -> MaterialTheme.colorScheme.onSurface
         }
     val systemMessageColor = MaterialTheme.colorScheme.surfaceVariant
@@ -585,50 +556,6 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
                     repeatYStartRatio = bubbleUserImageRepeatYStart,
                     repeatYEndRatio = bubbleUserImageRepeatYEnd,
                     imageScale = bubbleUserImageScale,
-                    renderMode = bubbleImageRenderMode,
-                )
-            } else {
-                null
-            }
-        }
-
-    val bubbleAiImageStyle =
-        remember(
-            chatStyle,
-            bubbleAiUseImage,
-            bubbleAiBubbleLiquidGlass,
-            bubbleAiBubbleWaterGlass,
-            bubbleAiImageUri,
-            bubbleAiImageCropLeft,
-            bubbleAiImageCropTop,
-            bubbleAiImageCropRight,
-            bubbleAiImageCropBottom,
-            bubbleAiImageRepeatStart,
-            bubbleAiImageRepeatEnd,
-            bubbleAiImageRepeatYStart,
-            bubbleAiImageRepeatYEnd,
-            bubbleAiImageScale,
-            bubbleImageRenderMode,
-        ) {
-            val imageUri = bubbleAiImageUri
-            if (
-                chatStyle == ChatStyle.BUBBLE &&
-                    !bubbleAiBubbleLiquidGlass &&
-                    !bubbleAiBubbleWaterGlass &&
-                    bubbleAiUseImage &&
-                    !imageUri.isNullOrBlank()
-            ) {
-                BubbleImageStyleConfig(
-                    imageUri = imageUri,
-                    cropLeftRatio = bubbleAiImageCropLeft,
-                    cropTopRatio = bubbleAiImageCropTop,
-                    cropRightRatio = bubbleAiImageCropRight,
-                    cropBottomRatio = bubbleAiImageCropBottom,
-                    repeatXStartRatio = bubbleAiImageRepeatStart,
-                    repeatXEndRatio = bubbleAiImageRepeatEnd,
-                    repeatYStartRatio = bubbleAiImageRepeatYStart,
-                    repeatYEndRatio = bubbleAiImageRepeatYEnd,
-                    imageScale = bubbleAiImageScale,
                     renderMode = bubbleImageRenderMode,
                 )
             } else {
@@ -910,8 +837,6 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
                                 cursorUserBubbleWaterGlass = cursorUserBubbleWaterGlass,
                                 bubbleUserBubbleLiquidGlass = bubbleUserBubbleLiquidGlass,
                                 bubbleUserBubbleWaterGlass = bubbleUserBubbleWaterGlass,
-                                bubbleAiBubbleLiquidGlass = bubbleAiBubbleLiquidGlass,
-                                bubbleAiBubbleWaterGlass = bubbleAiBubbleWaterGlass,
                                 historyListState = historyListState,
                                 showCharacterSelector = showCharacterSelector,
                                 onShowCharacterSelectorChange = { showCharacterSelector = it },
@@ -919,13 +844,9 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
                                 onOpenCharacterSettings = onNavigateToModelPrompts,
                                 chatAreaHorizontalPadding = chatAreaHorizontalPadding,
                                 bubbleUserImageStyle = bubbleUserImageStyle,
-                                bubbleAiImageStyle = bubbleAiImageStyle,
                                 bubbleUserRoundedCornersEnabled = bubbleUserRoundedCornersEnabled,
-                                bubbleAiRoundedCornersEnabled = bubbleAiRoundedCornersEnabled,
                                 bubbleUserContentPaddingLeft = bubbleUserContentPaddingLeft,
                                 bubbleUserContentPaddingRight = bubbleUserContentPaddingRight,
-                                bubbleAiContentPaddingLeft = bubbleAiContentPaddingLeft,
-                                bubbleAiContentPaddingRight = bubbleAiContentPaddingRight,
                                 showChatFloatingDotsAnimation = showChatFloatingDotsAnimation,
                         )
 
@@ -1033,7 +954,7 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
                                 inputState = inputProcessingState,
                                 hasBackgroundImage = effectiveHasBackgroundImage,
                                 chatInputTransparent = chatInputTransparent,
-                                chatInputFloating = chatInputFloating,
+                                chatInputFloating = true,
                                 chatInputLiquidGlass = chatInputLiquidGlass,
                                 chatInputWaterGlass = chatInputWaterGlass,
                                 showInputProcessingStatus = showInputProcessingStatus,
@@ -1144,7 +1065,7 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
                 MentionSuggestionPanelStyle(
                     hasBackgroundImage = effectiveHasBackgroundImage,
                     chatInputTransparent = chatInputTransparent,
-                    chatInputFloating = chatInputFloating,
+                    chatInputFloating = true,
                     chatInputLiquidGlass = chatInputLiquidGlass,
                     chatInputWaterGlass = chatInputWaterGlass,
                 ),

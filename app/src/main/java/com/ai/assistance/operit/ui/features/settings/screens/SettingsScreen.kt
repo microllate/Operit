@@ -1,6 +1,5 @@
 package com.ai.assistance.operit.ui.features.settings.screens
 
-import com.ai.assistance.operit.ui.theme.LocalChipTrace
 import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -27,7 +26,6 @@ import com.ai.assistance.operit.data.model.FunctionType
 import com.ai.assistance.operit.data.preferences.GitHubAuthPreferences
 import com.ai.assistance.operit.data.repository.ChatHistoryManager
 import com.ai.assistance.operit.ui.features.github.GitHubLoginDialog
-import com.ai.assistance.operit.ui.theme.LocalThemePreferenceSnapshot
 import com.ai.assistance.operit.util.AppLogger
 import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.Color
@@ -76,20 +74,13 @@ fun SettingsScreen(
                 }
         }
 
-        val hasBackgroundImage = LocalThemePreferenceSnapshot.current.useBackgroundImage
-        
-        val cardContainerColor = if (LocalChipTrace.current || hasBackgroundImage) {
-                MaterialTheme.colorScheme.surface
-        } else {
-                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-        }
+        val cardContainerColor = MaterialTheme.colorScheme.surface
 
         Column(
                 modifier = Modifier.fillMaxSize()
                         .padding(horizontal = 16.dp, vertical = 8.dp)
                         .verticalScroll(scrollState)
         ) {
-                com.ai.assistance.operit.ui.theme.ChipTraceSelector()
                 // ======= 账号 =======
                 SettingsSection(
                         title = stringResource(id = R.string.settings_section_account),
@@ -393,9 +384,9 @@ private fun SettingsSection(
                 // 内容区域
                 Card(
                         modifier = Modifier.fillMaxWidth(),
-                        border = if (LocalChipTrace.current) androidx.compose.foundation.BorderStroke(
+                        border = androidx.compose.foundation.BorderStroke(
                                 1.dp, MaterialTheme.colorScheme.outlineVariant
-                        ) else null,
+                        ),
                         colors = CardDefaults.cardColors(
                                 containerColor = containerColor
                         )
@@ -418,9 +409,9 @@ private fun CompactSettingsItem(
         Row(
                 modifier = Modifier
                         .fillMaxWidth()
-                        .clip(if (LocalChipTrace.current) MaterialTheme.shapes.small else RoundedCornerShape(6.dp))
+                        .clip(MaterialTheme.shapes.small)
                         .clickable { onClick() }
-                        .padding(horizontal = 8.dp, vertical = if (LocalChipTrace.current) 12.dp else 8.dp),
+                        .padding(horizontal = 8.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
         ) {
                 Icon(

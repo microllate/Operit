@@ -1,6 +1,5 @@
 package com.ai.assistance.operit.ui.main.components
 
-import com.ai.assistance.operit.ui.theme.LocalChipTrace
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -617,7 +616,7 @@ private fun SidebarQuickActionCard(
         appearance: NavigationDrawerAppearance,
         onClick: () -> Unit
 ) {
-        val itemShape = RoundedCornerShape(if (LocalChipTrace.current) 18.dp else 12.dp)
+        val itemShape = RoundedCornerShape(18.dp)
         val selectedGlassOverlayColor =
                 if (selected) {
                         appearance.selectedContainerColor.copy(alpha = 0.18f)
@@ -780,7 +779,7 @@ private fun BottomShortcutDrawerItem(
         appearance: NavigationDrawerAppearance,
         onClick: () -> Unit
 ) {
-        val itemShape = RoundedCornerShape(if (LocalChipTrace.current) 18.dp else 14.dp)
+        val itemShape = RoundedCornerShape(18.dp)
         val selectedGlassOverlayColor =
                 if (selected) {
                         appearance.selectedContainerColor.copy(alpha = 0.18f)

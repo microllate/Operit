@@ -135,8 +135,6 @@ fun ChatScreenContent(
         cursorUserBubbleWaterGlass: Boolean = false,
         bubbleUserBubbleLiquidGlass: Boolean = false,
         bubbleUserBubbleWaterGlass: Boolean = false,
-        bubbleAiBubbleLiquidGlass: Boolean = false,
-        bubbleAiBubbleWaterGlass: Boolean = false,
         historyListState: LazyListState,
         showCharacterSelector: Boolean,
         onShowCharacterSelectorChange: (Boolean) -> Unit,
@@ -144,13 +142,9 @@ fun ChatScreenContent(
         onOpenCharacterSettings: () -> Unit,
         chatAreaHorizontalPadding: Float = 16f,
         bubbleUserImageStyle: BubbleImageStyleConfig? = null,
-        bubbleAiImageStyle: BubbleImageStyleConfig? = null,
         bubbleUserRoundedCornersEnabled: Boolean = true,
-        bubbleAiRoundedCornersEnabled: Boolean = true,
         bubbleUserContentPaddingLeft: Float = 12f,
         bubbleUserContentPaddingRight: Float = 12f,
-        bubbleAiContentPaddingLeft: Float = 12f,
-        bubbleAiContentPaddingRight: Float = 12f,
         showChatFloatingDotsAnimation: Boolean = true,
 ) {
     val density = LocalDensity.current
@@ -316,8 +310,6 @@ fun ChatScreenContent(
                         cursorUserBubbleWaterGlass = cursorUserBubbleWaterGlass,
                         bubbleUserBubbleLiquidGlass = bubbleUserBubbleLiquidGlass,
                         bubbleUserBubbleWaterGlass = bubbleUserBubbleWaterGlass,
-                        bubbleAiBubbleLiquidGlass = bubbleAiBubbleLiquidGlass,
-                        bubbleAiBubbleWaterGlass = bubbleAiBubbleWaterGlass,
                         isMultiSelectMode = isMultiSelectMode,
                         selectedMessageIndices = selectedMessageIndices,
                         onToggleMultiSelectMode = { initialIndex ->
@@ -342,13 +334,9 @@ fun ChatScreenContent(
                         },
                         horizontalPadding = chatAreaHorizontalPadding.dp,
                         bubbleUserImageStyle = bubbleUserImageStyle,
-                        bubbleAiImageStyle = bubbleAiImageStyle,
                         bubbleUserRoundedCornersEnabled = bubbleUserRoundedCornersEnabled,
-                        bubbleAiRoundedCornersEnabled = bubbleAiRoundedCornersEnabled,
                         bubbleUserContentPaddingLeft = bubbleUserContentPaddingLeft,
                         bubbleUserContentPaddingRight = bubbleUserContentPaddingRight,
-                        bubbleAiContentPaddingLeft = bubbleAiContentPaddingLeft,
-                        bubbleAiContentPaddingRight = bubbleAiContentPaddingRight,
                         showChatFloatingDotsAnimation = showChatFloatingDotsAnimation,
                 )
                 ChatScreenHeader(
@@ -436,8 +424,6 @@ fun ChatScreenContent(
                         cursorUserBubbleWaterGlass = cursorUserBubbleWaterGlass,
                         bubbleUserBubbleLiquidGlass = bubbleUserBubbleLiquidGlass,
                         bubbleUserBubbleWaterGlass = bubbleUserBubbleWaterGlass,
-                        bubbleAiBubbleLiquidGlass = bubbleAiBubbleLiquidGlass,
-                        bubbleAiBubbleWaterGlass = bubbleAiBubbleWaterGlass,
                         isMultiSelectMode = isMultiSelectMode,
                         selectedMessageIndices = selectedMessageIndices,
                         horizontalPadding = chatAreaHorizontalPadding.dp,
@@ -463,13 +449,9 @@ fun ChatScreenContent(
                         },
                         showChatFloatingDotsAnimation = showChatFloatingDotsAnimation,
                         bubbleUserImageStyle = bubbleUserImageStyle,
-                        bubbleAiImageStyle = bubbleAiImageStyle,
                         bubbleUserRoundedCornersEnabled = bubbleUserRoundedCornersEnabled,
-                        bubbleAiRoundedCornersEnabled = bubbleAiRoundedCornersEnabled,
                         bubbleUserContentPaddingLeft = bubbleUserContentPaddingLeft,
                         bubbleUserContentPaddingRight = bubbleUserContentPaddingRight,
-                        bubbleAiContentPaddingLeft = bubbleAiContentPaddingLeft,
-                        bubbleAiContentPaddingRight = bubbleAiContentPaddingRight,
                 )
             }
         }
@@ -914,8 +896,6 @@ fun ChatScreenContent(
                         cursorUserBubbleWaterGlass = cursorUserBubbleWaterGlass,
                         bubbleUserBubbleLiquidGlass = bubbleUserBubbleLiquidGlass,
                         bubbleUserBubbleWaterGlass = bubbleUserBubbleWaterGlass,
-                        bubbleAiBubbleLiquidGlass = bubbleAiBubbleLiquidGlass,
-                        bubbleAiBubbleWaterGlass = bubbleAiBubbleWaterGlass,
                         initialThinkingExpanded = sharePreviewThinkingExpanded,
                         expandThinkToolsGroups = sharePreviewExpandThinkToolsGroups,
                         includeBackground = sharePreviewIncludeBackground,

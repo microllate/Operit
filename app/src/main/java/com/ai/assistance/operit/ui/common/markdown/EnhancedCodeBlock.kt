@@ -1,6 +1,5 @@
 package com.ai.assistance.operit.ui.common.markdown
 
-import com.ai.assistance.operit.ui.theme.LocalChipTrace
 import android.view.MotionEvent
 import android.webkit.WebView
 import androidx.compose.foundation.background
@@ -105,9 +104,8 @@ fun EnhancedCodeBlock(code: String, language: String = "", modifier: Modifier = 
     val handleToggleHtml: () -> Unit = { showRenderedHtml = !showRenderedHtml }
 
     // 暗色代码块背景颜色
-    val trace = LocalChipTrace.current
-    val codeBlockBackground = if (trace) Color(0xFF0C1420) else Color(0xFF1E1E1E) // VS Code 暗色主题背景色
-    val toolbarBackground = if (trace) Color(0xFF19273B) else Color(0xFF252526) // 比背景稍亮一点的颜色
+    val codeBlockBackground = Color(0xFF0C1420)
+    val toolbarBackground = Color(0xFF19273B)
 
     // 直接从 `code` prop 派生行列表。
     // 这种方法比使用 LaunchedEffect 和 mutableStateListOf 更稳定，
@@ -143,8 +141,8 @@ fun EnhancedCodeBlock(code: String, language: String = "", modifier: Modifier = 
             .padding(vertical = 2.dp)
             .semantics { contentDescription = accessibilityDesc },
         color = codeBlockBackground,
-        border = if (trace) androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF2A3B54)) else null,
-        shape = RoundedCornerShape(if (trace) 14.dp else 4.dp)
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF2A3B54)),
+        shape = RoundedCornerShape(14.dp)
     ) {
         Column {
             // 顶部工具栏
@@ -161,7 +159,7 @@ fun EnhancedCodeBlock(code: String, language: String = "", modifier: Modifier = 
                     Text(
                         text = language,
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (trace) Color(0xFFC4D6F0) else Color(0xFFAAAAAA),
+                        color = Color(0xFFC4D6F0),
                         modifier = Modifier.padding(start = 8.dp)
                     )
                 }
@@ -187,7 +185,7 @@ fun EnhancedCodeBlock(code: String, language: String = "", modifier: Modifier = 
                                         Color(0xFF666666)
                                     else if (showRenderedMermaid)
                                         MaterialTheme.colorScheme.primary
-                                    else if (trace) Color(0xFFC4D6F0) else Color(0xFFAAAAAA),
+                                    else Color(0xFFC4D6F0),
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -208,7 +206,7 @@ fun EnhancedCodeBlock(code: String, language: String = "", modifier: Modifier = 
                                         Color(0xFF666666)
                                     else if (showRenderedHtml)
                                         MaterialTheme.colorScheme.primary
-                                    else if (trace) Color(0xFFC4D6F0) else Color(0xFFAAAAAA),
+                                    else Color(0xFFC4D6F0),
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -232,7 +230,7 @@ fun EnhancedCodeBlock(code: String, language: String = "", modifier: Modifier = 
                             Icon(
                                 imageVector = Icons.Default.Fullscreen,
                                 contentDescription = stringResource(R.string.common_fullscreen_preview),
-                                tint = if (trace) Color(0xFFC4D6F0) else Color(0xFFAAAAAA),
+                                tint = Color(0xFFC4D6F0),
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -258,7 +256,7 @@ fun EnhancedCodeBlock(code: String, language: String = "", modifier: Modifier = 
                         Icon(
                             imageVector = Icons.Default.ContentCopy,
                             contentDescription = stringResource(R.string.common_copy_code),
-                            tint = if (trace) Color(0xFFC4D6F0) else Color(0xFFAAAAAA),
+                            tint = Color(0xFFC4D6F0),
                             modifier = Modifier.size(16.dp)
                         )
                     }

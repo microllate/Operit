@@ -1,6 +1,5 @@
 package com.ai.assistance.operit.ui.features.chat.components.style.bubble
 
-import com.ai.assistance.operit.ui.theme.LocalChipTrace
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.net.Uri
@@ -12,7 +11,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Assistant
@@ -60,12 +58,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.ai.assistance.operit.util.markdown.MarkdownProcessorType
 import com.ai.assistance.operit.ui.theme.ProvideAiMarkdownTextLayoutSettings
 import com.ai.assistance.operit.ui.theme.applyFontFamilyToTypography
-import com.ai.assistance.operit.ui.theme.isLiquidGlassSupported
-import com.ai.assistance.operit.ui.theme.isWaterGlassSupported
 import com.ai.assistance.operit.ui.theme.LocalThemePreferenceSnapshot
-import com.ai.assistance.operit.ui.theme.liquidGlass
 import com.ai.assistance.operit.ui.theme.resolveConfiguredFontFamily
-import com.ai.assistance.operit.ui.theme.waterGlass
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 
@@ -85,12 +79,6 @@ fun BubbleAiMessageComposable(
     message: ChatMessage,
     backgroundColor: Color,
     textColor: Color,
-    enableLiquidGlass: Boolean = false,
-    enableWaterGlass: Boolean = false,
-    bubbleImageStyle: BubbleImageStyleConfig? = null,
-    bubbleRoundedCornersEnabled: Boolean = true,
-    bubbleContentPaddingLeft: Float = 12f,
-    bubbleContentPaddingRight: Float = 12f,
     initialThinkingExpanded: Boolean = false,
     allowExpandedThinkingFullHeight: Boolean = false,
     expandThinkToolsGroups: Boolean = false,
@@ -101,15 +89,7 @@ fun BubbleAiMessageComposable(
     enableDialogs: Boolean = true,
     onAvatarLongPressMention: ((String) -> Unit)? = null,
 ) {
-    val plainReply = LocalChipTrace.current
-    val replyModifier = if (plainReply) {
-        Modifier.padding(vertical = 4.dp)
-    } else {
-        Modifier.padding(
-            start = bubbleContentPaddingLeft.dp, top = 12.dp,
-            end = bubbleContentPaddingRight.dp, bottom = 12.dp,
-        )
-    }
+    val replyModifier = Modifier.padding(vertical = 4.dp)
     val context = LocalContext.current
     val preferencesManager = remember { UserPreferencesManager.getInstance(context) }
     val displayPreferencesManager = remember { DisplayPreferencesManager.getInstance(context) }
@@ -269,22 +249,13 @@ fun BubbleAiMessageComposable(
                     ),
             )
         }
-    val waterGlassEnabled = enableWaterGlass && isWaterGlassSupported()
-    val liquidGlassEnabled =
-        !waterGlassEnabled && enableLiquidGlass && isLiquidGlassSupported()
-    val effectiveBubbleImageStyle =
-        if (liquidGlassEnabled || waterGlassEnabled) {
-            null
-        } else {
-            bubbleImageStyle
-        }
 
     MaterialTheme(typography = bubbleTypography) {
         ProvideAiMarkdownTextLayoutSettings {
         if (bubbleWideLayoutEnabled) {
         val headerVisible = bubbleShowAvatar || roleNameText.isNotEmpty() || metadataText.isNotEmpty()
         val avatarModifier = Modifier
-            .size(if (LocalChipTrace.current) 28.dp else 32.dp)
+            .size(28.dp)
             .clip(avatarShape)
             .combinedClickable(
                 onClick = {},
@@ -375,70 +346,36 @@ fun BubbleAiMessageComposable(
                         contentScale = ContentScale.Fit,
                     )
                 } else {
-                    val bubbleShape =
-                        if (bubbleRoundedCornersEnabled) {
-                            RoundedCornerShape(4.dp, 20.dp, 20.dp, 20.dp)
+                    key(message.timestamp) {
+                        val stream = rememberRevisableTextStream(message.contentStream)
+                        if (stream != null) {
+                            val charStream = remember(stream) { stream.toCharStream() }
+                            StreamMarkdownRenderer(
+                                markdownStream = charStream,
+                                textColor = textColor,
+                                backgroundColor = backgroundColor,
+                                onLinkClick = rememberedOnLinkClick,
+                                xmlRenderer = xmlRenderer,
+                                nodeGrouper = nodeGrouper,
+                                enableDialogs = enableDialogs,
+                                modifier = replyModifier,
+                                state = rendererState,
+                                fillMaxWidth = shouldUseExpandedBubbleLayout,
+                            )
                         } else {
-                            RoundedCornerShape(0.dp)
+                            StreamMarkdownRenderer(
+                                content = message.content,
+                                textColor = textColor,
+                                backgroundColor = backgroundColor,
+                                onLinkClick = rememberedOnLinkClick,
+                                xmlRenderer = xmlRenderer,
+                                nodeGrouper = nodeGrouper,
+                                enableDialogs = enableDialogs,
+                                modifier = replyModifier,
+                                state = rendererState,
+                                fillMaxWidth = shouldUseExpandedBubbleLayout,
+                            )
                         }
-                    val bubbleModifier =
-                        Modifier
-                            .widthIn(max = maxBubbleWidth)
-                            .defaultMinSize(minHeight = 44.dp)
-                    val renderContent: @Composable () -> Unit = {
-                        key(message.timestamp) {
-                            val stream = rememberRevisableTextStream(message.contentStream)
-                            if (stream != null) {
-                                val charStream = remember(stream) { stream.toCharStream() }
-                                StreamMarkdownRenderer(
-                                    markdownStream = charStream,
-                                    textColor = textColor,
-                                    backgroundColor = backgroundColor,
-                                    onLinkClick = rememberedOnLinkClick,
-                                    xmlRenderer = xmlRenderer,
-                                    nodeGrouper = nodeGrouper,
-                                    enableDialogs = enableDialogs,
-                                    modifier = replyModifier,
-                                    state = rendererState,
-                                    fillMaxWidth = shouldUseExpandedBubbleLayout,
-                                )
-                            } else {
-                                StreamMarkdownRenderer(
-                                    content = message.content,
-                                    textColor = textColor,
-                                    backgroundColor = backgroundColor,
-                                    onLinkClick = rememberedOnLinkClick,
-                                    xmlRenderer = xmlRenderer,
-                                    nodeGrouper = nodeGrouper,
-                                    enableDialogs = enableDialogs,
-                                    modifier = replyModifier,
-                                    state = rendererState,
-                                    fillMaxWidth = shouldUseExpandedBubbleLayout,
-                                )
-                            }
-                        }
-                    }
-
-                    if (plainReply) {
-                        renderContent()
-                    } else if (effectiveBubbleImageStyle != null) {
-                        BubbleImageBackgroundSurface(
-                            imageStyle = effectiveBubbleImageStyle,
-                            shape = bubbleShape,
-                            modifier = bubbleModifier,
-                            contentPadding = PaddingValues(0.dp),
-                        ) {
-                            renderContent()
-                        }
-                    } else {
-                        AiBubbleSurface(
-                            modifier = bubbleModifier,
-                            shape = bubbleShape,
-                            backgroundColor = backgroundColor,
-                            waterGlassEnabled = waterGlassEnabled,
-                            liquidGlassEnabled = liquidGlassEnabled,
-                            content = renderContent,
-                        )
                     }
                 }
             }
@@ -455,7 +392,7 @@ fun BubbleAiMessageComposable(
     ) {
         if (bubbleShowAvatar) {
             val avatarModifier = Modifier
-                .size(if (LocalChipTrace.current) 28.dp else 32.dp)
+                .size(28.dp)
                 .clip(avatarShape)
                 .combinedClickable(
                     onClick = {},
@@ -541,75 +478,40 @@ fun BubbleAiMessageComposable(
                         contentScale = ContentScale.Fit
                     )
                 } else {
-                    // Message bubble
-                    val bubbleShape =
-                        if (bubbleRoundedCornersEnabled) {
-                            RoundedCornerShape(4.dp, 20.dp, 20.dp, 20.dp)
+                    // 使用 message.timestamp 作为 key，确保在重组期间，
+                    // 只要是同一条消息，StreamMarkdownRenderer就不会被销毁和重建。
+                    key(message.timestamp) {
+                        val stream = rememberRevisableTextStream(message.contentStream)
+                        if (stream != null) {
+                            val charStream = remember(stream) { stream.toCharStream() }
+                            StreamMarkdownRenderer(
+                                markdownStream = charStream,
+                                textColor = textColor,
+                                backgroundColor = backgroundColor,
+                                onLinkClick = rememberedOnLinkClick,
+                                xmlRenderer = xmlRenderer,
+                                nodeGrouper = nodeGrouper,
+                                enableDialogs = enableDialogs,
+                                modifier = replyModifier,
+                                state = rendererState,
+                                fillMaxWidth = shouldUseExpandedBubbleLayout,
+                            )
                         } else {
-                            RoundedCornerShape(0.dp)
+                            // 对于已完成的静态消息，使用 content 参数的渲染器以支持Markdown
+                            // 共享相同的state，避免重新计算nodes等状态
+                            StreamMarkdownRenderer(
+                                content = message.content,
+                                textColor = textColor,
+                                backgroundColor = backgroundColor,
+                                onLinkClick = rememberedOnLinkClick,
+                                xmlRenderer = xmlRenderer,
+                                nodeGrouper = nodeGrouper,
+                                enableDialogs = enableDialogs,
+                                modifier = replyModifier,
+                                state = rendererState,
+                                fillMaxWidth = shouldUseExpandedBubbleLayout,
+                            )
                         }
-                    val bubbleModifier =
-                        Modifier
-                            .widthIn(max = maxBubbleWidth)
-                            .defaultMinSize(minHeight = 44.dp)
-                    val renderContent: @Composable () -> Unit = {
-                        // 使用 message.timestamp 作为 key，确保在重组期间，
-                        // 只要是同一条消息，StreamMarkdownRenderer就不会被销毁和重建。
-                        key(message.timestamp) {
-                            val stream = rememberRevisableTextStream(message.contentStream)
-                            if (stream != null) {
-                                val charStream = remember(stream) { stream.toCharStream() }
-                                StreamMarkdownRenderer(
-                                    markdownStream = charStream,
-                                    textColor = textColor,
-                                    backgroundColor = backgroundColor,
-                                    onLinkClick = rememberedOnLinkClick,
-                                    xmlRenderer = xmlRenderer,
-                                    nodeGrouper = nodeGrouper,
-                                    enableDialogs = enableDialogs,
-                                    modifier = replyModifier,
-                                    state = rendererState,
-                                    fillMaxWidth = shouldUseExpandedBubbleLayout,
-                                )
-                            } else {
-                                // 对于已完成的静态消息，使用 content 参数的渲染器以支持Markdown
-                                // 共享相同的state，避免重新计算nodes等状态
-                                StreamMarkdownRenderer(
-                                    content = message.content,
-                                    textColor = textColor,
-                                    backgroundColor = backgroundColor,
-                                    onLinkClick = rememberedOnLinkClick,
-                                    xmlRenderer = xmlRenderer,
-                                    nodeGrouper = nodeGrouper,
-                                    enableDialogs = enableDialogs,
-                                    modifier = replyModifier,
-                                    state = rendererState,
-                                    fillMaxWidth = shouldUseExpandedBubbleLayout,
-                                )
-                            }
-                        }
-                    }
-
-                    if (plainReply) {
-                        renderContent()
-                    } else if (effectiveBubbleImageStyle != null) {
-                        BubbleImageBackgroundSurface(
-                            imageStyle = effectiveBubbleImageStyle,
-                            shape = bubbleShape,
-                            modifier = bubbleModifier,
-                            contentPadding = PaddingValues(0.dp),
-                        ) {
-                            renderContent()
-                        }
-                    } else {
-                        AiBubbleSurface(
-                            modifier = bubbleModifier,
-                            shape = bubbleShape,
-                            backgroundColor = backgroundColor,
-                            waterGlassEnabled = waterGlassEnabled,
-                            liquidGlassEnabled = liquidGlassEnabled,
-                            content = renderContent,
-                        )
                     }
                 }
             }
@@ -636,46 +538,5 @@ fun BubbleAiMessageComposable(
                 linkToPreview = ""
             }
         )
-    }
-}
-
-@Composable
-private fun AiBubbleSurface(
-    modifier: Modifier,
-    shape: CornerBasedShape,
-    backgroundColor: Color,
-    waterGlassEnabled: Boolean,
-    liquidGlassEnabled: Boolean,
-    content: @Composable () -> Unit,
-) {
-    val glassEnabled = waterGlassEnabled || liquidGlassEnabled
-    Box(modifier = modifier) {
-        // Clip only the decoration so the rounded outline cannot affect body hit testing.
-        Surface(
-            modifier = Modifier
-                .matchParentSize()
-                .waterGlass(
-                    enabled = waterGlassEnabled,
-                    shape = shape,
-                    containerColor = backgroundColor,
-                    shadowElevation = 10.dp,
-                    borderWidth = 0.7.dp,
-                    overlayAlphaBoost = 0.08f,
-                )
-                .liquidGlass(
-                    enabled = liquidGlassEnabled,
-                    shape = shape,
-                    containerColor = backgroundColor,
-                    shadowElevation = 10.dp,
-                    borderWidth = 0.28.dp,
-                    blurRadius = 28.dp,
-                    overlayAlphaBoost = 0.10f,
-                    enableLens = false,
-                ),
-            shape = shape,
-            color = if (glassEnabled) Color.Transparent else backgroundColor,
-            tonalElevation = if (glassEnabled) 0.dp else 2.dp,
-        ) {}
-        content()
     }
 }

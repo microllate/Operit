@@ -381,7 +381,6 @@ internal fun ThemeSettingsContentEditor(
                     scrollState = scrollState,
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     basicContent = {
-                        com.ai.assistance.operit.ui.theme.ChipTraceSelector()
                         ThemeSettingsBasicTab(
                             shared = shared,
                             cardColors = cardColors,

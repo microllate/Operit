@@ -1,6 +1,5 @@
 package com.ai.assistance.operit.ui.features.chat.components.part
 
-import com.ai.assistance.operit.ui.theme.LocalChipTrace
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -125,29 +124,9 @@ fun CompactToolDisplay(
         )
     }
 
-    val summary = remember(displayParams) { buildParamsHeadPreview(displayParams) }
-
-    if (LocalChipTrace.current) {
-        TraceToolCard(displayToolName, displayParams, semanticDescription, modifier, enableDialog) {
-            showDetailDialog = true
-        }
-        return
+    TraceToolCard(displayToolName, displayParams, semanticDescription, modifier, enableDialog) {
+        showDetailDialog = true
     }
-    CanvasToolSummaryRow(
-        toolName = displayToolName,
-        summary = summary,
-        semanticDescription = semanticDescription,
-        leadingIcon = getToolIcon(displayToolName),
-        titleColor = MaterialTheme.colorScheme.primary,
-        summaryColor = textColor.copy(alpha = 0.7f),
-        modifier = modifier,
-        onClick =
-            if (hasParams && enableDialog) {
-                { showDetailDialog = true }
-            } else {
-                null
-            },
-    )
 }
 
 /** 卡片式工具显示组件 用于显示较长内容的工具调用，支持流式渲染，美化版 */
@@ -173,10 +152,6 @@ fun DetailedToolDisplay(
             useByteSummary = true
         )
     }
-    val paramsSizeLabel = remember(displayParams) {
-        buildToolParamsSizeLabel(context, displayParams)
-    }
-
     if (showDetailDialog && hasParams && enableDialog) {
         ContentDetailDialog(
             title = "$displayToolName ${context.getString(R.string.tool_call_parameters)}",
@@ -186,27 +161,9 @@ fun DetailedToolDisplay(
         )
     }
 
-    if (LocalChipTrace.current) {
-        TraceToolCard(displayToolName, displayParams, semanticDescription, modifier, enableDialog) {
-            showDetailDialog = true
-        }
-        return
+    TraceToolCard(displayToolName, displayParams, semanticDescription, modifier, enableDialog) {
+        showDetailDialog = true
     }
-    CanvasToolSummaryRow(
-        toolName = displayToolName,
-        summary = paramsSizeLabel,
-        semanticDescription = semanticDescription,
-        leadingIcon = getToolIcon(displayToolName),
-        titleColor = MaterialTheme.colorScheme.primary,
-        summaryColor = textColor.copy(alpha = 0.7f),
-        modifier = modifier,
-        onClick =
-            if (hasParams && enableDialog) {
-                { showDetailDialog = true }
-            } else {
-                null
-            },
-    )
 }
 
 /** 显示带行号的代码内容 */

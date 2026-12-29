@@ -1,6 +1,5 @@
 package com.ai.assistance.operit.ui.main.components
 
-import com.ai.assistance.operit.ui.theme.LocalChipTrace
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
@@ -40,9 +39,9 @@ fun rememberNavigationDrawerAppearance(): NavigationDrawerAppearance {
     val waterGlassEnabled = navigationDrawerWaterGlass && isWaterGlassSupported()
     val buttonLiquidGlassEnabled =
         navigationDrawerButtonLiquidGlass && isLiquidGlassSupported()
-    val defaultTitleColor = if (LocalChipTrace.current) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary
+    val defaultTitleColor = MaterialTheme.colorScheme.onSurface
     val defaultStatusColor = MaterialTheme.colorScheme.primary
-    val defaultDividerColor = if (LocalChipTrace.current) MaterialTheme.colorScheme.outlineVariant else defaultTitleColor.copy(alpha = 0.42f)
+    val defaultDividerColor = MaterialTheme.colorScheme.outlineVariant
     val defaultAppearance =
         NavigationDrawerAppearance(
             containerColor = MaterialTheme.colorScheme.surface,
@@ -59,7 +58,7 @@ fun rememberNavigationDrawerAppearance(): NavigationDrawerAppearance {
                     defaultStatusColor
                 },
             itemColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            buttonContainerColor = if (LocalChipTrace.current) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceVariant,
+            buttonContainerColor = MaterialTheme.colorScheme.surfaceContainer,
             selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
             selectedContentColor = MaterialTheme.colorScheme.primary,
             dividerColor =

@@ -1,6 +1,5 @@
 package com.ai.assistance.operit.ui.features.chat.components.style.input.agent
 
-import com.ai.assistance.operit.ui.theme.LocalChipTrace
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -559,11 +558,9 @@ fun AgentChatInputSection(
     val inputContainerColor =
         when {
             chatInputTransparent -> Color.Transparent
-            LocalChipTrace.current && !hasBackgroundImage -> MaterialTheme.colorScheme.surfaceContainer
-            isDarkTheme && hasBackgroundImage -> darkModeInputColor.copy(alpha = 0.82f)
-            isDarkTheme -> darkModeInputColor
-            hasBackgroundImage -> MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)
-            else -> MaterialTheme.colorScheme.surface
+            !hasBackgroundImage -> MaterialTheme.colorScheme.surfaceContainer
+            isDarkTheme -> darkModeInputColor.copy(alpha = 0.82f)
+            else -> MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)
         }
     val popupContainerColor =
         when {
@@ -702,7 +699,7 @@ fun AgentChatInputSection(
 
     val floatingContainerModifier =
         if (chatInputFloating) {
-            modifier.padding(horizontal = if (LocalChipTrace.current) 12.dp else 8.dp, vertical = 6.dp)
+            modifier.padding(horizontal = 12.dp, vertical = 6.dp)
         } else {
             modifier
         }
@@ -777,7 +774,7 @@ fun AgentChatInputSection(
                                 .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 0.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (LocalChipTrace.current) com.ai.assistance.operit.ui.theme.ToolWaitBadge(inputState)
+                        com.ai.assistance.operit.ui.theme.ToolWaitBadge(inputState)
                         Text(
                             text = processingMessage,
                             style = MaterialTheme.typography.bodySmall,
@@ -808,7 +805,7 @@ fun AgentChatInputSection(
 
             val inputCardShape =
                 if (chatInputFloating) {
-                    RoundedCornerShape(if (LocalChipTrace.current) 26.dp else 22.dp)
+                    RoundedCornerShape(26.dp)
                 } else {
                     RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
                 }
