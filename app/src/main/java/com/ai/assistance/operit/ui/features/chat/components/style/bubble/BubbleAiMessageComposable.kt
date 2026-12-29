@@ -1,5 +1,6 @@
 package com.ai.assistance.operit.ui.features.chat.components.style.bubble
 
+import com.ai.assistance.operit.ui.theme.LocalChipTrace
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.net.Uri
@@ -274,7 +275,7 @@ fun BubbleAiMessageComposable(
         if (bubbleWideLayoutEnabled) {
         val headerVisible = bubbleShowAvatar || roleNameText.isNotEmpty() || metadataText.isNotEmpty()
         val avatarModifier = Modifier
-            .size(32.dp)
+            .size(if (LocalChipTrace.current) 28.dp else 32.dp)
             .clip(avatarShape)
             .combinedClickable(
                 onClick = {},
@@ -367,7 +368,7 @@ fun BubbleAiMessageComposable(
                 } else {
                     val bubbleShape =
                         if (bubbleRoundedCornersEnabled) {
-                            RoundedCornerShape(4.dp, 20.dp, 20.dp, 20.dp)
+                            if (LocalChipTrace.current) RoundedCornerShape(18.dp) else RoundedCornerShape(4.dp, 20.dp, 20.dp, 20.dp)
                         } else {
                             RoundedCornerShape(0.dp)
                         }
@@ -455,7 +456,7 @@ fun BubbleAiMessageComposable(
     ) {
         if (bubbleShowAvatar) {
             val avatarModifier = Modifier
-                .size(32.dp)
+                .size(if (LocalChipTrace.current) 28.dp else 32.dp)
                 .clip(avatarShape)
                 .combinedClickable(
                     onClick = {},
@@ -544,7 +545,7 @@ fun BubbleAiMessageComposable(
                     // Message bubble
                     val bubbleShape =
                         if (bubbleRoundedCornersEnabled) {
-                            RoundedCornerShape(4.dp, 20.dp, 20.dp, 20.dp)
+                            if (LocalChipTrace.current) RoundedCornerShape(18.dp) else RoundedCornerShape(4.dp, 20.dp, 20.dp, 20.dp)
                         } else {
                             RoundedCornerShape(0.dp)
                         }

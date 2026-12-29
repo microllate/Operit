@@ -1,4 +1,7 @@
  <resources>
+    <string name="chiptrace_wait">Waiting %1$d s</string>
+    <string name="chiptrace_design">ChipTrace design</string>
+    <string name="chiptrace_design_hint">Style navigation, chats and settings. Turn off to restore your theme.</string>
     <string name="app_name">Operit AI</string>
     <string name="accessibility_service_description">Used to obtain the UI hierarchy, providing faster interface analysis capabilities for AI assistants, and does not collect or store any personal information.</string>
     

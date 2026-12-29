@@ -1,5 +1,6 @@
 package com.ai.assistance.operit.ui.features.chat.screens
 
+import com.ai.assistance.operit.ui.theme.LocalChipTrace
 import android.content.ClipboardManager
 import android.os.Build
 import android.provider.Settings
@@ -178,7 +179,7 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
     val backgroundImageUri = themeSnapshot.backgroundImageUri
     val chatHeaderTransparent = themeSnapshot.chatHeaderTransparent
     val chatInputTransparent = themeSnapshot.chatInputTransparent
-    val chatInputFloating = themeSnapshot.chatInputFloating
+    val chatInputFloating = LocalChipTrace.current || themeSnapshot.chatInputFloating
     val chatInputLiquidGlassRaw = themeSnapshot.chatInputLiquidGlass
     val chatInputWaterGlass = themeSnapshot.chatInputWaterGlass
     val chatInputLiquidGlass = chatInputLiquidGlassRaw && !chatInputWaterGlass

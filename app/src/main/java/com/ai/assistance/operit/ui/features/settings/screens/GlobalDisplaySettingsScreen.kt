@@ -1,5 +1,6 @@
 package com.ai.assistance.operit.ui.features.settings.screens
 
+import com.ai.assistance.operit.ui.theme.LocalChipTrace
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -177,7 +178,7 @@ fun GlobalDisplaySettingsScreen(
         )
     }
 
-    val componentBackgroundColor = if (hasBackgroundImage) {
+    val componentBackgroundColor = if (LocalChipTrace.current || hasBackgroundImage) {
         MaterialTheme.colorScheme.surface
     } else {
         MaterialTheme.colorScheme.surface.copy(alpha = 0.5f)
@@ -206,7 +207,7 @@ fun GlobalDisplaySettingsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 4.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(if (LocalChipTrace.current) MaterialTheme.shapes.medium else RoundedCornerShape(6.dp))
                     .background(componentBackgroundColor)
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
@@ -420,7 +421,7 @@ fun GlobalDisplaySettingsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 4.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(if (LocalChipTrace.current) MaterialTheme.shapes.medium else RoundedCornerShape(6.dp))
                     .background(componentBackgroundColor)
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
@@ -459,7 +460,7 @@ fun GlobalDisplaySettingsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 4.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(if (LocalChipTrace.current) MaterialTheme.shapes.medium else RoundedCornerShape(6.dp))
                     .background(componentBackgroundColor)
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
@@ -501,7 +502,7 @@ fun GlobalDisplaySettingsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 4.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(if (LocalChipTrace.current) MaterialTheme.shapes.medium else RoundedCornerShape(6.dp))
                     .background(componentBackgroundColor)
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
@@ -613,7 +614,7 @@ fun GlobalDisplaySettingsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 4.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(if (LocalChipTrace.current) MaterialTheme.shapes.medium else RoundedCornerShape(6.dp))
                     .background(componentBackgroundColor)
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
@@ -679,7 +680,7 @@ fun GlobalDisplaySettingsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 4.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(if (LocalChipTrace.current) MaterialTheme.shapes.medium else RoundedCornerShape(6.dp))
                     .background(componentBackgroundColor)
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
@@ -726,7 +727,7 @@ fun GlobalDisplaySettingsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 4.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(if (LocalChipTrace.current) MaterialTheme.shapes.medium else RoundedCornerShape(6.dp))
                     .background(componentBackgroundColor)
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
@@ -825,7 +826,7 @@ fun GlobalDisplaySettingsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 4.dp)
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(if (LocalChipTrace.current) MaterialTheme.shapes.medium else RoundedCornerShape(6.dp))
                         .background(componentBackgroundColor)
                         .padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {
@@ -978,7 +979,7 @@ private fun DisplayToggleItem(
         modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = 4.dp)
-            .clip(RoundedCornerShape(6.dp))
+            .clip(if (LocalChipTrace.current) MaterialTheme.shapes.medium else RoundedCornerShape(6.dp))
             .background(backgroundColor)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1021,7 +1022,7 @@ private fun EditableNumberSetting(
         modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = 4.dp)
-            .clip(RoundedCornerShape(6.dp))
+            .clip(if (LocalChipTrace.current) MaterialTheme.shapes.medium else RoundedCornerShape(6.dp))
             .background(backgroundColor)
             .padding(8.dp)
     ) {
