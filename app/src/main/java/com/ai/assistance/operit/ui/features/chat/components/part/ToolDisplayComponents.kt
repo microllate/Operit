@@ -5,13 +5,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.res.stringResource
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.FileOpen
@@ -44,48 +39,32 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** 芯迹工具卡片：标题打开完整参数，箭头仅展开有限预览。 */
+/** A single tap opens the full parameters without expanding the transcript. */
 @Composable
-private fun TraceToolCard(
+private fun TraceToolRow(
     name: String, params: String, description: String, modifier: Modifier,
     interactive: Boolean, openDialog: () -> Unit
 ) {
-    var expanded by remember(name) { mutableStateOf(false) }
     val canOpen = interactive && params.isNotBlank()
-    val colors = MaterialTheme.colorScheme
-    val angle by animateFloatAsState(if (expanded) 180f else 0f)
-    Surface(
-        modifier = modifier.fillMaxWidth().padding(vertical = 3.dp),
-        shape = RoundedCornerShape(16.dp), color = colors.surfaceContainer,
-        border = androidx.compose.foundation.BorderStroke(1.dp, colors.outlineVariant)
+    val tint = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        modifier = modifier.fillMaxWidth()
+            .then(if (canOpen) Modifier.clickable(onClick = openDialog) else Modifier)
+            .semantics { contentDescription = description }
+            .heightIn(min = 36.dp)
+            .padding(horizontal = 4.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Column {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier.weight(1f).clickable(enabled = canOpen, onClick = openDialog)
-                        .padding(horizontal = 12.dp, vertical = 14.dp)
-                        .semantics { contentDescription = description },
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Icon(getToolIcon(name), null, tint = colors.primary, modifier = Modifier.size(18.dp))
-                    Text(name, style = MaterialTheme.typography.labelLarge, color = colors.onSurface,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                if (canOpen) {
-                    IconButton(onClick = { expanded = !expanded }) {
-                        Icon(Icons.Default.ExpandMore, stringResource(if (expanded) R.string.collapse else R.string.expand),
-                            modifier = Modifier.rotate(angle), tint = colors.onSurfaceVariant)
-                    }
-                }
-            }
-            AnimatedVisibility(visible = canOpen && expanded) {
-                Text(params.take(1500), style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant, fontFamily = FontFamily.Monospace,
-                    maxLines = 8, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.fillMaxWidth().clickable(onClick = openDialog)
-                        .padding(start = 14.dp, end = 14.dp, bottom = 12.dp))
-            }
+        Icon(getToolIcon(name), null, tint = tint, modifier = Modifier.size(16.dp))
+        Text(
+            text = name, style = MaterialTheme.typography.labelMedium, color = tint,
+            modifier = Modifier.weight(1f, fill = false),
+            maxLines = 1, overflow = TextOverflow.Ellipsis
+        )
+        if (canOpen) {
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null,
+                tint = tint.copy(alpha = 0.65f), modifier = Modifier.size(16.dp))
         }
     }
 }
@@ -124,7 +103,7 @@ fun CompactToolDisplay(
         )
     }
 
-    TraceToolCard(displayToolName, displayParams, semanticDescription, modifier, enableDialog) {
+    TraceToolRow(displayToolName, displayParams, semanticDescription, modifier, enableDialog) {
         showDetailDialog = true
     }
 }
@@ -161,7 +140,7 @@ fun DetailedToolDisplay(
         )
     }
 
-    TraceToolCard(displayToolName, displayParams, semanticDescription, modifier, enableDialog) {
+    TraceToolRow(displayToolName, displayParams, semanticDescription, modifier, enableDialog) {
         showDetailDialog = true
     }
 }

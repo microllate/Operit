@@ -840,18 +840,6 @@ private fun MessageItem(
                         Icon(Icons.Default.MoreHoriz, stringResource(R.string.more), Modifier.size(20.dp), tint)
                     }
                 }
-            } else if (canSelectText) {
-                IconButton(
-                    onClick = ::openMessageMenu,
-                    modifier = Modifier.align(Alignment.End).size(40.dp)
-                ) {
-                    Icon(
-                        Icons.Default.MoreHoriz,
-                        contentDescription = stringResource(R.string.more),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
             }
 
             if (message.sender == "ai" &&

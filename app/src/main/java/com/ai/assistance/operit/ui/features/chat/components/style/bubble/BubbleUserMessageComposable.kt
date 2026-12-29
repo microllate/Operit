@@ -131,7 +131,9 @@ fun BubbleUserMessageComposable(
             }
         }
     val textContent = parseResult.processedText
-    val trailingAttachments = parseResult.trailingAttachments
+    val trailingAttachments = parseResult.trailingAttachments.filterNot {
+        it.type == "application/vnd.workspace-context+xml"
+    }
     val replyInfo = parseResult.replyInfo
     val imageLinks = parseResult.imageLinks
     val proxySenderName = if (isHiddenPlaceholder) null else parseResult.proxySenderName
@@ -789,7 +791,8 @@ data class ImageLinkData(
 private fun parseMessageContent(context: android.content.Context, content: String): MessageParseResult {
     // First, strip out any <memory> tags so they are not displayed in the UI.
     var cleanedContent =
-        content.replace(ChatMarkupRegex.memoryTag, "").trim()
+        content.replace(ChatMarkupRegex.workspaceAttachmentTag, "")
+            .replace(ChatMarkupRegex.memoryTag, "").trim()
 
     val proxySenderMatch = ChatMarkupRegex.proxySenderTag.find(cleanedContent)
     val proxySenderName = proxySenderMatch?.groupValues?.getOrNull(1)
@@ -863,23 +866,6 @@ private fun parseMessageContent(context: android.content.Context, content: Strin
         cleanedContent.replace(it.value, "").trim() 
     } ?: cleanedContent
 
-    val workspaceAttachments = mutableListOf<AttachmentData>()
-    // Extract workspace context as a special attachment
-    val workspaceMatch = ChatMarkupRegex.workspaceAttachmentTag.find(cleanedContent)
-    if (workspaceMatch != null) {
-        val workspaceContent = workspaceMatch.value
-        workspaceAttachments.add(
-            AttachmentData(
-                id = "workspace_context",
-                filename = context.getString(R.string.chat_workspace_status),
-                type = "application/vnd.workspace-context+xml",
-                size = workspaceContent.length.toLong(),
-                content = workspaceContent
-            )
-        )
-        cleanedContent = cleanedContent.replace(workspaceContent, "").trim()
-    }
-
     val attachments = mutableListOf<AttachmentData>()
     val trailingAttachments = mutableListOf<AttachmentData>()
     val messageText = StringBuilder()
@@ -888,7 +874,7 @@ private fun parseMessageContent(context: android.content.Context, content: Strin
     if (!cleanedContent.contains("<attachment")) {
         return MessageParseResult(
             cleanedContent,
-            workspaceAttachments + mediaLinkAttachments,
+            mediaLinkAttachments,
             replyInfo,
             imageLinks,
             proxySenderName
@@ -924,7 +910,7 @@ private fun parseMessageContent(context: android.content.Context, content: Strin
         if (matches.isEmpty()) {
                 return MessageParseResult(
                     cleanedContent,
-                    workspaceAttachments + mediaLinkAttachments,
+                    mediaLinkAttachments,
                     replyInfo,
                     imageLinks,
                     proxySenderName
@@ -1008,7 +994,6 @@ private fun parseMessageContent(context: android.content.Context, content: Strin
         }
 
         trailingAttachments.addAll(0, mediaLinkAttachments)
-        trailingAttachments.addAll(0, workspaceAttachments)
         return MessageParseResult(
             messageText.toString(),
             trailingAttachments,
@@ -1021,7 +1006,7 @@ private fun parseMessageContent(context: android.content.Context, content: Strin
         com.ai.assistance.operit.util.AppLogger.e("BubbleUserMessageComposable", "Failed to parse message content", e)
         return MessageParseResult(
             cleanedContent,
-            workspaceAttachments,
+            mediaLinkAttachments,
             replyInfo,
             imageLinks,
             proxySenderName
