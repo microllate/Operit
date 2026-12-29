@@ -1,5 +1,6 @@
 package com.ai.assistance.operit.ui.features.chat.components.part
 
+import com.ai.assistance.operit.ui.theme.LocalChipTrace
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.indication
@@ -207,7 +208,11 @@ internal fun CanvasToolResultRow(
             MaterialTheme.colorScheme.error.copy(alpha = 0.7f)
         }
     val statusTint =
-        if (isSuccess) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+        when {
+            !isSuccess -> MaterialTheme.colorScheme.error
+            LocalChipTrace.current -> MaterialTheme.colorScheme.tertiary
+            else -> MaterialTheme.colorScheme.primary
+        }
     val copyTint = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
     val rowInteractionSource = remember { MutableInteractionSource() }
     val copyInteractionSource = remember { MutableInteractionSource() }

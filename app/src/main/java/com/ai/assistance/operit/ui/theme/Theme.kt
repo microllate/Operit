@@ -181,6 +181,18 @@ fun OperitTheme(content: @Composable () -> Unit) {
         }
     }
 
+    val design = remember(context) { DesignChoice(context) }
+    val trace = design.enabled
+    if (trace) colorScheme = traceColors(darkTheme)
+    val shapes = if (trace) traceShapes else MaterialTheme.shapes
+    val typography = remember(trace, customTypography) {
+        if (!trace) customTypography else customTypography.copy(
+            titleLarge = customTypography.titleLarge.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+            titleMedium = customTypography.titleMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+            bodyLarge = customTypography.bodyLarge.copy(lineHeight = customTypography.bodyLarge.lineHeight * 1.08f),
+            bodyMedium = customTypography.bodyMedium.copy(lineHeight = customTypography.bodyMedium.lineHeight * 1.06f)
+        )
+    }
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
@@ -207,6 +219,7 @@ fun OperitTheme(content: @Composable () -> Unit) {
                     statusBarTransparent -> Color.Transparent.toArgb()
                     useBackgroundImage && backgroundImageUri != null -> Color.Transparent.toArgb()  // 有背景时透明
                     useCustomStatusBarColor && customStatusBarColorValue != null -> customStatusBarColorValue!!.toInt()
+                    trace -> colorScheme.background.toArgb()
                     else -> colorScheme.primary.toArgb()
                 }
                 window.statusBarColor = statusBarColor
@@ -214,7 +227,9 @@ fun OperitTheme(content: @Composable () -> Unit) {
                 // 根据状态栏背景色动态设置状态栏图标颜色
                 // isAppearanceLightStatusBars = true 表示图标为深色（适用于浅色背景）
                 // isAppearanceLightStatusBars = false 表示图标为浅色（适用于深色背景）
-                insetsController?.isAppearanceLightStatusBars = !isColorLight(Color(statusBarColor))
+                insetsController?.isAppearanceLightStatusBars = if (trace) {
+                    if (statusBarColor == Color.Transparent.toArgb()) !darkTheme else isColorLight(Color(statusBarColor))
+                } else !isColorLight(Color(statusBarColor))
             }
             
             // 设置导航栏颜色（底部小白条所在的区域）
@@ -237,7 +252,7 @@ fun OperitTheme(content: @Composable () -> Unit) {
                 // 根据导航栏背景色动态设置导航栏图标颜色
                 // isAppearanceLightNavigationBars = true 表示图标为深色（适用于浅色背景）
                 // isAppearanceLightNavigationBars = false 表示图标为浅色（适用于深色背景）
-                insetsController?.isAppearanceLightNavigationBars = !isColorLight(colorScheme.background)
+                insetsController?.isAppearanceLightNavigationBars = if (trace) !darkTheme else !isColorLight(colorScheme.background)
             }
         }
     }
@@ -340,6 +355,8 @@ fun OperitTheme(content: @Composable () -> Unit) {
         val waterGlassState = if (isWaterGlassSupported()) rememberLiquidState() else null
 
         CompositionLocalProvider(
+            LocalDesignChoice provides design,
+            LocalChipTrace provides trace,
             LocalThemePreferenceSnapshot provides themeSnapshot,
             LocalLiquidGlassBackdrop provides liquidGlassBackdrop,
             LocalWaterGlassState provides waterGlassState,
@@ -351,7 +368,7 @@ fun OperitTheme(content: @Composable () -> Unit) {
                     modifier =
                         Modifier
                             .fillMaxSize()
-                            .background(if (darkTheme) Color.Black else Color.White)
+                            .background(if (trace) colorScheme.background else if (darkTheme) Color.Black else Color.White)
                             .then(
                                 if (waterGlassState != null) {
                                     Modifier.liquefiable(waterGlassState)
@@ -504,13 +521,15 @@ fun OperitTheme(content: @Composable () -> Unit) {
                             surfaceContainerLowest =
                                 colorScheme.surfaceContainerLowest.copy(alpha = 1f),
                         ),
-                    typography = customTypography,
+                    typography = typography,
+                    shapes = shapes,
                     content = content,
                 )
             } else {
                 MaterialTheme(
                     colorScheme = colorScheme,
-                    typography = customTypography,
+                    typography = typography,
+                    shapes = shapes,
                     content = content,
                 )
             }

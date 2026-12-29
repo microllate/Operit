@@ -1,5 +1,6 @@
 package com.ai.assistance.operit.ui.features.settings.screens
 
+import com.ai.assistance.operit.ui.theme.LocalChipTrace
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -125,7 +126,7 @@ fun ContextSummarySettingsScreen(onBackPressed: () -> Unit) {
 
     val hasBackgroundImage = LocalThemePreferenceSnapshot.current.useBackgroundImage
     val componentBackgroundColor =
-        if (hasBackgroundImage) {
+        if (LocalChipTrace.current || hasBackgroundImage) {
             MaterialTheme.colorScheme.surface
         } else {
             MaterialTheme.colorScheme.surface.copy(alpha = 0.5f)
@@ -1002,7 +1003,7 @@ private fun SummaryConfigEditorHeader(
         modifier =
             Modifier.fillMaxWidth()
                 .padding(bottom = 4.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .clip(if (LocalChipTrace.current) MaterialTheme.shapes.medium else RoundedCornerShape(6.dp))
                 .background(backgroundColor)
                 .alpha(contentAlpha)
                 .clickable(enabled = enabled) { onExpandedChange(!expanded) }
@@ -1043,7 +1044,7 @@ private fun SummaryEditorHeader(
         modifier =
             Modifier.fillMaxWidth()
                 .padding(bottom = 4.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .clip(if (LocalChipTrace.current) MaterialTheme.shapes.medium else RoundedCornerShape(6.dp))
                 .background(backgroundColor)
                 .alpha(contentAlpha)
                 .clickable(enabled = enabled) { onExpandedChange(!expanded) }
@@ -1171,7 +1172,7 @@ private fun BoundModelConfigCard(configDisplayName: String, backgroundColor: Col
         modifier =
             Modifier.fillMaxWidth()
                 .padding(bottom = 4.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .clip(if (LocalChipTrace.current) MaterialTheme.shapes.medium else RoundedCornerShape(6.dp))
                 .background(backgroundColor)
                 .padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
@@ -1199,7 +1200,7 @@ private fun SettingsInfoBanner(text: String, backgroundColor: Color) {
         modifier =
             Modifier.fillMaxWidth()
                 .padding(bottom = 4.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .clip(if (LocalChipTrace.current) MaterialTheme.shapes.medium else RoundedCornerShape(6.dp))
                 .background(backgroundColor)
                 .padding(horizontal = 12.dp, vertical = 8.dp)
     )
@@ -1241,7 +1242,7 @@ private fun SettingsSwitchRow(
         modifier =
             Modifier.fillMaxWidth()
                 .padding(bottom = 4.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .clip(if (LocalChipTrace.current) MaterialTheme.shapes.medium else RoundedCornerShape(6.dp))
                 .background(backgroundColor)
                 .padding(horizontal = 12.dp, vertical = 8.dp)
                 .alpha(contentAlpha),
@@ -1282,7 +1283,7 @@ private fun SettingsInputField(
         modifier =
             Modifier.fillMaxWidth()
                 .padding(bottom = 4.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .clip(if (LocalChipTrace.current) MaterialTheme.shapes.medium else RoundedCornerShape(6.dp))
                 .background(backgroundColor)
                 .padding(horizontal = 12.dp, vertical = 8.dp)
                 .alpha(contentAlpha),
@@ -1372,7 +1373,7 @@ private fun SettingsMultilineTextField(
         modifier =
             Modifier.fillMaxWidth()
                 .padding(bottom = 4.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .clip(if (LocalChipTrace.current) MaterialTheme.shapes.medium else RoundedCornerShape(6.dp))
                 .background(backgroundColor)
                 .padding(horizontal = 12.dp, vertical = 8.dp)
                 .alpha(contentAlpha)

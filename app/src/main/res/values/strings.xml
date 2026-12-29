@@ -1,4 +1,7 @@
 <resources>
+    <string name="chiptrace_wait">等待 %1$d 秒</string>
+    <string name="chiptrace_design">芯迹设计</string>
+    <string name="chiptrace_design_hint">统一导航、聊天与设置页外观，关闭后恢复原主题。</string>
     <string name="app_name">Operit AI</string>
     <string name="accessibility_service_description">用于获取UI层次结构，为AI助手提供更快速的界面分析能力，不会收集或存储任何个人信息。</string>
     
