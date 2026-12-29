@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.chat.components.style.bubble
 
+import com.ai.assistance.operit.ui.theme.chatBodyStyle
+
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.net.Uri
@@ -436,7 +438,7 @@ fun BubbleUserMessageComposable(
                                     Text(
                                         text = textContent,
                                         color = effectiveTextColor,
-                                        style = MaterialTheme.typography.bodyMedium,
+                                        style = MaterialTheme.typography.chatBodyStyle,
                                     )
                                 }
                             }
@@ -504,7 +506,7 @@ fun BubbleUserMessageComposable(
                                                 bottom = 12.dp,
                                             ),
                                         color = effectiveTextColor,
-                                        style = MaterialTheme.typography.bodyMedium,
+                                        style = MaterialTheme.typography.chatBodyStyle,
                                     )
                                 }
                             }
@@ -581,7 +583,7 @@ fun BubbleUserMessageComposable(
                                     Text(
                                         text = textContent,
                                         color = effectiveTextColor,
-                                        style = MaterialTheme.typography.bodyMedium,
+                                        style = MaterialTheme.typography.chatBodyStyle,
                                     )
                                 }
                             }
@@ -649,7 +651,7 @@ fun BubbleUserMessageComposable(
                                                 bottom = 12.dp,
                                             ),
                                         color = effectiveTextColor,
-                                        style = MaterialTheme.typography.bodyMedium
+                                        style = MaterialTheme.typography.chatBodyStyle
                                     )
                                 }
                             }

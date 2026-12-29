@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.settings.sections
 
+import com.ai.assistance.operit.ui.theme.chatBodyStyle
+
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.compose.foundation.Canvas
@@ -155,7 +157,6 @@ internal fun ThemeSettingsChatStyleSection(
     cardColors: CardColors,
     editorSession: ThemeEditorSession,
     chatStyleInput: String,
-    inputStyleInput: String,
     bubbleShowAvatarInput: Boolean,
     bubbleWideLayoutEnabledInput: Boolean,
     cursorUserBubbleFollowThemeInput: Boolean,
@@ -163,11 +164,8 @@ internal fun ThemeSettingsChatStyleSection(
     cursorUserBubbleWaterGlassInput: Boolean,
     bubbleUserBubbleLiquidGlassInput: Boolean,
     bubbleUserBubbleWaterGlassInput: Boolean,
-    bubbleAiBubbleLiquidGlassInput: Boolean,
-    bubbleAiBubbleWaterGlassInput: Boolean,
     cursorUserBubbleColorInput: Int,
     bubbleUserBubbleColorInput: Int,
-    bubbleAiBubbleColorInput: Int,
     bubbleUserTextColorInput: Int,
     bubbleAiTextColorInput: Int,
     bubbleUserUseCustomFontInput: Boolean,
@@ -184,13 +182,9 @@ internal fun ThemeSettingsChatStyleSection(
     previewAiAvatarUri: String?,
     onShowColorPicker: (String) -> Unit,
     bubbleUserUseImageInput: Boolean,
-    bubbleAiUseImageInput: Boolean,
     bubbleUserImageUriInput: String?,
-    bubbleAiImageUriInput: String?,
     onPickBubbleUserImage: () -> Unit,
-    onPickBubbleAiImage: () -> Unit,
     onClearBubbleUserImage: () -> Unit,
-    onClearBubbleAiImage: () -> Unit,
     bubbleUserImageCropLeftInput: Float,
     bubbleUserImageCropTopInput: Float,
     bubbleUserImageCropRightInput: Float,
@@ -200,23 +194,10 @@ internal fun ThemeSettingsChatStyleSection(
     bubbleUserImageRepeatYStartInput: Float,
     bubbleUserImageRepeatYEndInput: Float,
     bubbleUserImageScaleInput: Float,
-    bubbleAiImageCropLeftInput: Float,
-    bubbleAiImageCropTopInput: Float,
-    bubbleAiImageCropRightInput: Float,
-    bubbleAiImageCropBottomInput: Float,
-    bubbleAiImageRepeatStartInput: Float,
-    bubbleAiImageRepeatEndInput: Float,
-    bubbleAiImageRepeatYStartInput: Float,
-    bubbleAiImageRepeatYEndInput: Float,
-    bubbleAiImageScaleInput: Float,
     bubbleImageRenderModeInput: String,
     bubbleUserRoundedCornersEnabledInput: Boolean,
-    bubbleAiRoundedCornersEnabledInput: Boolean,
     bubbleUserContentPaddingLeftInput: Float,
     bubbleUserContentPaddingRightInput: Float,
-    bubbleAiContentPaddingLeftInput: Float,
-    bubbleAiContentPaddingRightInput: Float,
-    showInputStyleControls: Boolean = true,
 ) {
     ThemeSettingsSectionTitle(
         title = stringResource(id = R.string.chat_style_title),
@@ -255,50 +236,6 @@ internal fun ThemeSettingsChatStyleSection(
                         "chat_style",
                         UserPreferencesManager.CHAT_STYLE_BUBBLE,
                     )
-                }
-            }
-
-            if (showInputStyleControls) {
-                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-
-                Text(
-                    text = stringResource(id = R.string.input_style_title),
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(bottom = 4.dp),
-                )
-                Text(
-                    text = stringResource(id = R.string.input_style_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 8.dp),
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ChatStyleOption(
-                        title = stringResource(id = R.string.input_style_classic),
-                        selected =
-                            inputStyleInput == UserPreferencesManager.INPUT_STYLE_CLASSIC,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        editorSession.setString(
-                            "input_style",
-                            UserPreferencesManager.INPUT_STYLE_CLASSIC,
-                        )
-                    }
-
-                    ChatStyleOption(
-                        title = stringResource(id = R.string.input_style_agent),
-                        selected = inputStyleInput == UserPreferencesManager.INPUT_STYLE_AGENT,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        editorSession.setString(
-                            "input_style",
-                            UserPreferencesManager.INPUT_STYLE_AGENT,
-                        )
-                    }
                 }
             }
 
@@ -444,47 +381,6 @@ internal fun ThemeSettingsChatStyleSection(
                             repeatYStartRatio = bubbleUserImageRepeatYStartInput,
                             repeatYEndRatio = bubbleUserImageRepeatYEndInput,
                             imageScale = bubbleUserImageScaleInput,
-                            renderMode = bubbleImageRenderModeInput,
-                        )
-                    } else {
-                        null
-                    }
-                }
-            val previewAiImageStyle =
-                remember(
-                    bubbleAiBubbleLiquidGlassInput,
-                    bubbleAiBubbleWaterGlassInput,
-                    bubbleAiUseImageInput,
-                    bubbleAiImageUriInput,
-                    bubbleAiImageCropLeftInput,
-                    bubbleAiImageCropTopInput,
-                    bubbleAiImageCropRightInput,
-                    bubbleAiImageCropBottomInput,
-                    bubbleAiImageRepeatStartInput,
-                    bubbleAiImageRepeatEndInput,
-                    bubbleAiImageRepeatYStartInput,
-                    bubbleAiImageRepeatYEndInput,
-                    bubbleAiImageScaleInput,
-                    bubbleImageRenderModeInput,
-                ) {
-                    val imageUri = bubbleAiImageUriInput
-                    if (
-                        !bubbleAiBubbleLiquidGlassInput &&
-                            !bubbleAiBubbleWaterGlassInput &&
-                            bubbleAiUseImageInput &&
-                            !imageUri.isNullOrBlank()
-                    ) {
-                        BubbleImageStyleConfig(
-                            imageUri = imageUri,
-                            cropLeftRatio = bubbleAiImageCropLeftInput,
-                            cropTopRatio = bubbleAiImageCropTopInput,
-                            cropRightRatio = bubbleAiImageCropRightInput,
-                            cropBottomRatio = bubbleAiImageCropBottomInput,
-                            repeatXStartRatio = bubbleAiImageRepeatStartInput,
-                            repeatXEndRatio = bubbleAiImageRepeatEndInput,
-                            repeatYStartRatio = bubbleAiImageRepeatYStartInput,
-                            repeatYEndRatio = bubbleAiImageRepeatYEndInput,
-                            imageScale = bubbleAiImageScaleInput,
                             renderMode = bubbleImageRenderModeInput,
                         )
                     } else {
@@ -645,189 +541,24 @@ internal fun ThemeSettingsChatStyleSection(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text =
-                                stringResource(
-                                    id = R.string.chat_style_bubble_ai_bubble_liquid_glass,
-                                ),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        Text(
-                            text =
-                                stringResource(
-                                    id = R.string.chat_style_bubble_ai_bubble_liquid_glass_desc,
-                                ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    Text(
+                        text = stringResource(R.string.chat_style_bubble_rounded_corners),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f),
+                    )
                     Switch(
-                        checked = bubbleAiBubbleLiquidGlassInput,
-                        onCheckedChange = {
-                            editorSession.setBoolean("bubble_ai_bubble_liquid_glass", it)
-                        },
+                        checked = bubbleUserRoundedCornersEnabledInput,
+                        onCheckedChange = { editorSession.setBoolean("bubble_rounded_corners_enabled", it) },
                     )
                 }
 
-                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-
-                Row(
+                ColorSelectionItem(
+                    title = stringResource(R.string.chat_style_bubble_user_color),
+                    color = Color(bubbleUserBubbleColorInput),
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text =
-                                stringResource(
-                                    id = R.string.chat_style_bubble_ai_bubble_water_glass,
-                                ),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        Text(
-                            text =
-                                stringResource(
-                                    id = R.string.chat_style_bubble_ai_bubble_water_glass_desc,
-                                ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Switch(
-                        checked = bubbleAiBubbleWaterGlassInput,
-                        onCheckedChange = {
-                            editorSession.setBoolean("bubble_ai_bubble_water_glass", it)
-                        },
-                    )
-                }
-
-                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-
-                Text(
-                    text = stringResource(id = R.string.chat_style_bubble_image_render_mode_title),
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(bottom = 4.dp),
+                    onClick = { onShowColorPicker("bubbleUserBubble") },
                 )
-                Text(
-                    text = stringResource(id = R.string.chat_style_bubble_image_render_mode_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 8.dp),
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ChatStyleOption(
-                        title =
-                            stringResource(
-                                id = R.string.chat_style_bubble_image_render_mode_nine_patch,
-                            ),
-                        selected =
-                            bubbleImageRenderModeInput ==
-                                UserPreferencesManager.BUBBLE_IMAGE_RENDER_MODE_NINE_PATCH,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        val mode = UserPreferencesManager.BUBBLE_IMAGE_RENDER_MODE_NINE_PATCH
-                        editorSession.setString("bubble_image_render_mode", mode)
-                    }
-                    ChatStyleOption(
-                        title =
-                            stringResource(
-                                id = R.string.chat_style_bubble_image_render_mode_tiled,
-                            ),
-                        selected =
-                            bubbleImageRenderModeInput ==
-                                UserPreferencesManager.BUBBLE_IMAGE_RENDER_MODE_TILED_NINE_SLICE,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        val mode =
-                            UserPreferencesManager.BUBBLE_IMAGE_RENDER_MODE_TILED_NINE_SLICE
-                        editorSession.setString("bubble_image_render_mode", mode)
-                    }
-                }
-
-                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-
-                Text(
-                    text = stringResource(id = R.string.chat_style_bubble_rounded_corners),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                Text(
-                    text =
-                        stringResource(
-                            id = R.string.chat_style_bubble_rounded_corners_desc,
-                        ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 8.dp),
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = stringResource(id = R.string.chat_style_bubble_rounded_corners_user),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                        Switch(
-                            checked = bubbleUserRoundedCornersEnabledInput,
-                            onCheckedChange = {
-                                editorSession.setBoolean("bubble_rounded_corners_enabled", it)
-                            },
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = stringResource(id = R.string.chat_style_bubble_rounded_corners_ai),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                        Switch(
-                            checked = bubbleAiRoundedCornersEnabledInput,
-                            onCheckedChange = {
-                                editorSession.setBoolean("bubble_ai_rounded_corners_enabled", it)
-                            },
-                        )
-                    }
-                }
-
-                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-
-                Text(
-                    text = stringResource(id = R.string.chat_style_bubble_color_title),
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(bottom = 8.dp),
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    ColorSelectionItem(
-                        title = stringResource(id = R.string.chat_style_bubble_user_color),
-                        color = Color(bubbleUserBubbleColorInput),
-                        modifier = Modifier.weight(1f),
-                        onClick = { onShowColorPicker("bubbleUserBubble") },
-                    )
-                    ColorSelectionItem(
-                        title = stringResource(id = R.string.chat_style_bubble_ai_color),
-                        color = Color(bubbleAiBubbleColorInput),
-                        modifier = Modifier.weight(1f),
-                        onClick = { onShowColorPicker("bubbleAiBubble") },
-                    )
-                }
 
                 HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
 
@@ -992,115 +723,53 @@ internal fun ThemeSettingsChatStyleSection(
                 )
 
                 if (previewUserImageStyle != null) {
+                    Text(
+                        text = stringResource(id = R.string.chat_style_bubble_image_render_mode_title),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(bottom = 4.dp),
+                    )
+                    Text(
+                        text = stringResource(id = R.string.chat_style_bubble_image_render_mode_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ChatStyleOption(
+                            title =
+                                stringResource(
+                                    id = R.string.chat_style_bubble_image_render_mode_nine_patch,
+                                ),
+                            selected =
+                                bubbleImageRenderModeInput ==
+                                    UserPreferencesManager.BUBBLE_IMAGE_RENDER_MODE_NINE_PATCH,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            val mode = UserPreferencesManager.BUBBLE_IMAGE_RENDER_MODE_NINE_PATCH
+                            editorSession.setString("bubble_image_render_mode", mode)
+                        }
+                        ChatStyleOption(
+                            title =
+                                stringResource(
+                                    id = R.string.chat_style_bubble_image_render_mode_tiled,
+                                ),
+                            selected =
+                                bubbleImageRenderModeInput ==
+                                    UserPreferencesManager.BUBBLE_IMAGE_RENDER_MODE_TILED_NINE_SLICE,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            val mode =
+                                UserPreferencesManager.BUBBLE_IMAGE_RENDER_MODE_TILED_NINE_SLICE
+                            editorSession.setString("bubble_image_render_mode", mode)
+                        }
+                    }
+
                     NineSliceSourcePreviewCard(
                         title = stringResource(id = R.string.chat_style_preview_user_source_title),
                         imageStyle = previewUserImageStyle,
-                    )
-                }
-
-                BubbleImageStyleEditor(
-                    title = stringResource(id = R.string.chat_style_bubble_ai_image_title),
-                    enabled =
-                        !bubbleAiBubbleLiquidGlassInput &&
-                            !bubbleAiBubbleWaterGlassInput &&
-                            bubbleAiUseImageInput,
-                    switchEnabled =
-                        !bubbleAiBubbleLiquidGlassInput && !bubbleAiBubbleWaterGlassInput,
-                    description =
-                        if (bubbleAiBubbleLiquidGlassInput || bubbleAiBubbleWaterGlassInput) {
-                            stringResource(
-                                id = R.string.chat_style_bubble_ai_image_disabled_by_glass,
-                            )
-                        } else {
-                            stringResource(id = R.string.chat_style_bubble_image_desc)
-                        },
-                    onEnabledChange = {
-                        editorSession.setBoolean("bubble_ai_use_image", it)
-                    },
-                    imageUri = bubbleAiImageUriInput,
-                    onPickImage = onPickBubbleAiImage,
-                    onClearImage = onClearBubbleAiImage,
-                    cropLeft = bubbleAiImageCropLeftInput,
-                    onCropLeftChange = {
-                        editorSession.setFloat(
-                            "bubble_ai_image_crop_left",
-                            it.coerceIn(0f, 0.45f),
-                        )
-                    },
-                    cropTop = bubbleAiImageCropTopInput,
-                    onCropTopChange = {
-                        editorSession.setFloat(
-                            "bubble_ai_image_crop_top",
-                            it.coerceIn(0f, 0.45f),
-                        )
-                    },
-                    cropRight = bubbleAiImageCropRightInput,
-                    onCropRightChange = {
-                        editorSession.setFloat(
-                            "bubble_ai_image_crop_right",
-                            it.coerceIn(0f, 0.45f),
-                        )
-                    },
-                    cropBottom = bubbleAiImageCropBottomInput,
-                    onCropBottomChange = {
-                        editorSession.setFloat(
-                            "bubble_ai_image_crop_bottom",
-                            it.coerceIn(0f, 0.45f),
-                        )
-                    },
-                    repeatXStart = bubbleAiImageRepeatStartInput,
-                    onRepeatXStartChange = {
-                        val maxValue = (bubbleAiImageRepeatEndInput - 0.01f).coerceAtLeast(0.05f)
-                        editorSession.setFloat(
-                            "bubble_ai_image_repeat_start",
-                            it.coerceIn(0.05f, maxValue),
-                        )
-                    },
-                    repeatXEnd = bubbleAiImageRepeatEndInput,
-                    onRepeatXEndChange = {
-                        val minValue = (bubbleAiImageRepeatStartInput + 0.01f).coerceAtMost(0.95f)
-                        editorSession.setFloat(
-                            "bubble_ai_image_repeat_end",
-                            it.coerceIn(minValue, 0.95f),
-                        )
-                    },
-                    repeatYStart = bubbleAiImageRepeatYStartInput,
-                    onRepeatYStartChange = {
-                        val maxValue = (bubbleAiImageRepeatYEndInput - 0.01f).coerceAtLeast(0.05f)
-                        editorSession.setFloat(
-                            "bubble_ai_image_repeat_y_start",
-                            it.coerceIn(0.05f, maxValue),
-                        )
-                    },
-                    repeatYEnd = bubbleAiImageRepeatYEndInput,
-                    onRepeatYEndChange = {
-                        val minValue = (bubbleAiImageRepeatYStartInput + 0.01f).coerceAtMost(0.95f)
-                        editorSession.setFloat(
-                            "bubble_ai_image_repeat_y_end",
-                            it.coerceIn(minValue, 0.95f),
-                        )
-                    },
-                    imageScale = bubbleAiImageScaleInput,
-                    onImageScaleChange = {
-                        editorSession.setFloat(
-                            "bubble_ai_image_scale",
-                            it.coerceIn(0.2f, 3f),
-                        )
-                    },
-                    contentPaddingLeft = bubbleAiContentPaddingLeftInput,
-                    onContentPaddingLeftChange = {
-                        editorSession.setFloat("bubble_ai_content_padding_left", it)
-                    },
-                    contentPaddingRight = bubbleAiContentPaddingRightInput,
-                    onContentPaddingRightChange = {
-                        editorSession.setFloat("bubble_ai_content_padding_right", it)
-                    },
-                )
-
-                if (previewAiImageStyle != null) {
-                    NineSliceSourcePreviewCard(
-                        title = stringResource(id = R.string.chat_style_preview_ai_source_title),
-                        imageStyle = previewAiImageStyle,
                     )
                 }
             }
@@ -1124,26 +793,16 @@ internal fun ThemeSettingsChatStyleSection(
                     } else {
                         Color(bubbleUserBubbleColorInput)
                     },
-                aiColor =
-                    if (previewChatStyle == ChatStyle.BUBBLE) {
-                        Color(bubbleAiBubbleColorInput)
-                    } else {
-                        MaterialTheme.colorScheme.surface
-                    },
                 userTextColor = Color(bubbleUserTextColorInput),
                 aiTextColor = Color(bubbleAiTextColorInput),
                 userFontFamily = previewUserFontFamily,
                 aiFontFamily = previewAiFontFamily,
                 userImageStyle = if (previewChatStyle == ChatStyle.BUBBLE) previewUserImageStyle else null,
-                aiImageStyle = if (previewChatStyle == ChatStyle.BUBBLE) previewAiImageStyle else null,
                 bubbleShowAvatar = bubbleShowAvatarInput,
                 bubbleWideLayoutEnabled = bubbleWideLayoutEnabledInput,
                 bubbleUserRoundedCornersEnabled = bubbleUserRoundedCornersEnabledInput,
-                bubbleAiRoundedCornersEnabled = bubbleAiRoundedCornersEnabledInput,
                 bubbleUserContentPaddingLeft = bubbleUserContentPaddingLeftInput,
                 bubbleUserContentPaddingRight = bubbleUserContentPaddingRightInput,
-                bubbleAiContentPaddingLeft = bubbleAiContentPaddingLeftInput,
-                bubbleAiContentPaddingRight = bubbleAiContentPaddingRightInput,
                 userAvatarUri = previewUserAvatarUri,
                 aiAvatarUri = previewAiAvatarUri,
             )
@@ -1736,21 +1395,16 @@ private fun rememberSourcePreviewBitmap(uriString: String): ImageBitmap? {
 private fun ChatStylePreviewCard(
     chatStyle: ChatStyle,
     userColor: Color,
-    aiColor: Color,
     userTextColor: Color,
     aiTextColor: Color,
     userFontFamily: FontFamily?,
     aiFontFamily: FontFamily?,
     userImageStyle: BubbleImageStyleConfig?,
-    aiImageStyle: BubbleImageStyleConfig?,
     bubbleShowAvatar: Boolean,
     bubbleWideLayoutEnabled: Boolean,
     bubbleUserRoundedCornersEnabled: Boolean,
-    bubbleAiRoundedCornersEnabled: Boolean,
     bubbleUserContentPaddingLeft: Float,
     bubbleUserContentPaddingRight: Float,
-    bubbleAiContentPaddingLeft: Float,
-    bubbleAiContentPaddingRight: Float,
     userAvatarUri: String?,
     aiAvatarUri: String?,
 ) {
@@ -1783,7 +1437,7 @@ private fun ChatStylePreviewCard(
                         text = stringResource(id = R.string.chat_style_preview_user_message),
                         modifier = Modifier.padding(12.dp),
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.chatBodyStyle,
                     )
                 }
                 Column(
@@ -1798,7 +1452,7 @@ private fun ChatStylePreviewCard(
                     Text(
                         text = stringResource(id = R.string.chat_style_preview_ai_message),
                         color = MaterialTheme.colorScheme.onSurface,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.chatBodyStyle,
                     )
                 }
             } else {
@@ -1806,17 +1460,10 @@ private fun ChatStylePreviewCard(
                 val bubblePreviewMaxWidth = if (bubbleWideLayoutEnabled) 280.dp else 240.dp
                 val userBubbleShape =
                     if (bubbleUserRoundedCornersEnabled) {
-                        RoundedCornerShape(20.dp, 4.dp, 20.dp, 20.dp)
+                        RoundedCornerShape(18.dp)
                     } else {
                         RoundedCornerShape(0.dp)
                     }
-                val aiBubbleShape =
-                    if (bubbleAiRoundedCornersEnabled) {
-                        RoundedCornerShape(4.dp, 20.dp, 20.dp, 20.dp)
-                    } else {
-                        RoundedCornerShape(0.dp)
-                    }
-
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (bubbleWideLayoutEnabled) {
                         MaterialTheme(typography = userTypography) {
@@ -1861,7 +1508,7 @@ private fun ChatStylePreviewCard(
                                     ) {
                                         Text(
                                             text = stringResource(id = R.string.chat_style_preview_user_message),
-                                            style = MaterialTheme.typography.bodyMedium,
+                                            style = MaterialTheme.typography.chatBodyStyle,
                                             color = userTextColor,
                                         )
                                     }
@@ -1881,7 +1528,7 @@ private fun ChatStylePreviewCard(
                                                     end = bubbleUserContentPaddingRight.dp,
                                                     bottom = 12.dp,
                                                 ),
-                                            style = MaterialTheme.typography.bodyMedium,
+                                            style = MaterialTheme.typography.chatBodyStyle,
                                             color = userTextColor,
                                         )
                                     }
@@ -1918,51 +1565,12 @@ private fun ChatStylePreviewCard(
                                 }
                             }
 
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.Start,
-                            ) {
-                                if (aiImageStyle != null) {
-                                    BubbleImageBackgroundSurface(
-                                        imageStyle = aiImageStyle,
-                                        shape = aiBubbleShape,
-                                        modifier = Modifier.widthIn(max = bubblePreviewMaxWidth).defaultMinSize(minHeight = 44.dp),
-                                        contentPadding =
-                                            PaddingValues(
-                                                start = bubbleAiContentPaddingLeft.dp,
-                                                top = 12.dp,
-                                                end = bubbleAiContentPaddingRight.dp,
-                                                bottom = 12.dp,
-                                            ),
-                                    ) {
-                                        Text(
-                                            text = stringResource(id = R.string.chat_style_preview_ai_message),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = aiTextColor,
-                                        )
-                                    }
-                                } else {
-                                    Surface(
-                                        shape = aiBubbleShape,
-                                        color = aiColor,
-                                        modifier = Modifier.widthIn(max = bubblePreviewMaxWidth).defaultMinSize(minHeight = 44.dp),
-                                        tonalElevation = 1.dp,
-                                    ) {
-                                        Text(
-                                            text = stringResource(id = R.string.chat_style_preview_ai_message),
-                                            modifier =
-                                                Modifier.padding(
-                                                    start = bubbleAiContentPaddingLeft.dp,
-                                                    top = 12.dp,
-                                                    end = bubbleAiContentPaddingRight.dp,
-                                                    bottom = 12.dp,
-                                                ),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = aiTextColor,
-                                        )
-                                    }
-                                }
-                            }
+                            Text(
+                                text = stringResource(R.string.chat_style_preview_ai_message),
+                                modifier = Modifier.padding(vertical = 4.dp),
+                                style = MaterialTheme.typography.chatBodyStyle,
+                                color = aiTextColor,
+                            )
                         }
                     } else {
                         MaterialTheme(typography = userTypography) {
@@ -1986,7 +1594,7 @@ private fun ChatStylePreviewCard(
                                     ) {
                                         Text(
                                             text = stringResource(id = R.string.chat_style_preview_user_message),
-                                            style = MaterialTheme.typography.bodyMedium,
+                                            style = MaterialTheme.typography.chatBodyStyle,
                                             color = userTextColor,
                                         )
                                     }
@@ -2006,7 +1614,7 @@ private fun ChatStylePreviewCard(
                                                     end = bubbleUserContentPaddingRight.dp,
                                                     bottom = 12.dp,
                                                 ),
-                                            style = MaterialTheme.typography.bodyMedium,
+                                            style = MaterialTheme.typography.chatBodyStyle,
                                             color = userTextColor,
                                         )
                                     }
@@ -2034,46 +1642,12 @@ private fun ChatStylePreviewCard(
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                 }
-                                if (aiImageStyle != null) {
-                                    BubbleImageBackgroundSurface(
-                                        imageStyle = aiImageStyle,
-                                        shape = aiBubbleShape,
-                                        modifier = Modifier.widthIn(max = bubblePreviewMaxWidth).defaultMinSize(minHeight = 44.dp),
-                                        contentPadding =
-                                            PaddingValues(
-                                                start = bubbleAiContentPaddingLeft.dp,
-                                                top = 12.dp,
-                                                end = bubbleAiContentPaddingRight.dp,
-                                                bottom = 12.dp,
-                                            ),
-                                    ) {
-                                        Text(
-                                            text = stringResource(id = R.string.chat_style_preview_ai_message),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = aiTextColor,
-                                        )
-                                    }
-                                } else {
-                                    Surface(
-                                        shape = aiBubbleShape,
-                                        color = aiColor,
-                                        modifier = Modifier.widthIn(max = bubblePreviewMaxWidth).defaultMinSize(minHeight = 44.dp),
-                                        tonalElevation = 1.dp,
-                                    ) {
-                                        Text(
-                                            text = stringResource(id = R.string.chat_style_preview_ai_message),
-                                            modifier =
-                                                Modifier.padding(
-                                                    start = bubbleAiContentPaddingLeft.dp,
-                                                    top = 12.dp,
-                                                    end = bubbleAiContentPaddingRight.dp,
-                                                    bottom = 12.dp,
-                                                ),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = aiTextColor,
-                                        )
-                                    }
-                                }
+                                Text(
+                                    text = stringResource(R.string.chat_style_preview_ai_message),
+                                    modifier = Modifier.padding(vertical = 4.dp),
+                                    style = MaterialTheme.typography.chatBodyStyle,
+                                    color = aiTextColor,
+                                )
                             }
                         }
                     }

@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.common.markdown
 
+import com.ai.assistance.operit.ui.theme.CHAT_BODY_LINE_RATIO
+
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.StaticLayout
@@ -885,7 +887,7 @@ private fun SelectableMarkdownBlock(
     }
     val gap = settings.paragraphSpacingDp.dp
     val lineScale = if (settings.replyLayout) {
-        (if (isHeader) 1.35f else 26f / 16f) * settings.lineHeightMultiplier
+        (if (isHeader) 1.35f else CHAT_BODY_LINE_RATIO) * settings.lineHeightMultiplier
     } else calculateCanvasLineSpacingMultiplier(settings.lineHeightMultiplier)
     Column(
         modifier = modifier.then(if (fillMaxWidth) Modifier.fillMaxWidth() else Modifier)
@@ -1357,7 +1359,7 @@ private fun calculateLayout(
     // StaticLayout multiplies the font metrics, not the nominal text size.
     fun lineSpacing(paint: TextPaint): Float {
         if (!replyLayout) return calculateCanvasLineSpacingMultiplier(globalLineHeightMultiplier)
-        val ratio = if (node.type == MarkdownProcessorType.HEADER) 1.35f else 26f / 16f
+        val ratio = if (node.type == MarkdownProcessorType.HEADER) 1.35f else CHAT_BODY_LINE_RATIO
         return paint.textSize * ratio * globalLineHeightMultiplier / (paint.descent() - paint.ascent()).coerceAtLeast(1f)
     }
     val content = node.content

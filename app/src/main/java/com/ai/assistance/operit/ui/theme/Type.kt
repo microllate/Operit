@@ -13,6 +13,12 @@ import androidx.core.net.toFile
 import com.ai.assistance.operit.data.preferences.UserPreferencesManager
 import java.io.File
 
+internal const val CHAT_BODY_LINE_RATIO = 26f / 16f
+
+// Use the scaled body size and the current speaker's font family in both chat layouts.
+internal val Typography.chatBodyStyle: TextStyle
+    get() = bodyLarge.copy(lineHeight = bodyLarge.fontSize * CHAT_BODY_LINE_RATIO, letterSpacing = 0.sp)
+
 // Set of Material typography styles to start with
 val Typography = Typography(
     bodyLarge = TextStyle(

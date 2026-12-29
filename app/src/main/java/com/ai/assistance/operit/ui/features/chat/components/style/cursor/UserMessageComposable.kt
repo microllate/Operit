@@ -1,5 +1,7 @@
 package com.ai.assistance.operit.ui.features.chat.components.style.cursor
 
+import com.ai.assistance.operit.ui.theme.chatBodyStyle
+
 import android.graphics.Bitmap
 import android.util.Base64
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -307,7 +309,7 @@ fun UserMessageComposable(
                         Text(
                             text = textContent,
                             color = effectiveTextColor,
-                            style = MaterialTheme.typography.bodyMedium
+                            style = MaterialTheme.typography.chatBodyStyle
                         )
                     }
                 }

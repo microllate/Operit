@@ -108,7 +108,6 @@ fun ColorPickerDialog(
     pipIconColorInput: Int,
     cursorUserBubbleColorInput: Int,
     bubbleUserBubbleColorInput: Int,
-    bubbleAiBubbleColorInput: Int,
     bubbleUserTextColorInput: Int,
     bubbleAiTextColorInput: Int,
     recentColors: List<Int>,
@@ -124,7 +123,6 @@ fun ColorPickerDialog(
                     pipIconColor: Int?,
                     cursorUserBubbleColor: Int?,
                     bubbleUserBubbleColor: Int?,
-                    bubbleAiBubbleColor: Int?,
                     bubbleUserTextColor: Int?,
                     bubbleAiTextColor: Int?
             ) -> Unit,
@@ -144,7 +142,6 @@ fun ColorPickerDialog(
                 "pipIcon" -> pipIconColorInput
                 "cursorUserBubble" -> cursorUserBubbleColorInput
                 "bubbleUserBubble" -> bubbleUserBubbleColorInput
-                "bubbleAiBubble" -> bubbleAiBubbleColorInput
                 "bubbleUserText" -> bubbleUserTextColorInput
                 "bubbleAiText" -> bubbleAiTextColorInput
                 else -> primaryColorInput
@@ -242,8 +239,6 @@ fun ColorPickerDialog(
                                     stringResource(R.string.colorpicker_select_cursor_user_bubble)
                                 "bubbleUserBubble" ->
                                     stringResource(R.string.colorpicker_select_bubble_user_bubble)
-                                "bubbleAiBubble" ->
-                                    stringResource(R.string.colorpicker_select_bubble_ai_bubble)
                                 "bubbleUserText" ->
                                     stringResource(R.string.colorpicker_select_bubble_user_text)
                                 "bubbleAiText" ->
@@ -602,26 +597,24 @@ fun ColorPickerDialog(
                 onClick = {
                     val newColor = pickedColor.toArgb()
                     when (currentColorPickerMode) {
-                        "primary" -> onColorSelected(newColor, null, null, null, null, null, null, null, null, null, null, null, null)
-                        "secondary" -> onColorSelected(null, newColor, null, null, null, null, null, null, null, null, null, null, null)
-                        "statusBar" -> onColorSelected(null, null, newColor, null, null, null, null, null, null, null, null, null, null)
-                        "appBar" -> onColorSelected(null, null, null, newColor, null, null, null, null, null, null, null, null, null)
+                        "primary" -> onColorSelected(newColor, null, null, null, null, null, null, null, null, null, null, null)
+                        "secondary" -> onColorSelected(null, newColor, null, null, null, null, null, null, null, null, null, null)
+                        "statusBar" -> onColorSelected(null, null, newColor, null, null, null, null, null, null, null, null, null)
+                        "appBar" -> onColorSelected(null, null, null, newColor, null, null, null, null, null, null, null, null)
                         "navigationDrawerBackground" ->
-                            onColorSelected(null, null, null, null, newColor, null, null, null, null, null, null, null, null)
+                            onColorSelected(null, null, null, null, newColor, null, null, null, null, null, null, null)
                         "navigationDrawerAccent" ->
-                            onColorSelected(null, null, null, null, null, newColor, null, null, null, null, null, null, null)
-                        "historyIcon" -> onColorSelected(null, null, null, null, null, null, newColor, null, null, null, null, null, null)
-                        "pipIcon" -> onColorSelected(null, null, null, null, null, null, null, newColor, null, null, null, null, null)
+                            onColorSelected(null, null, null, null, null, newColor, null, null, null, null, null, null)
+                        "historyIcon" -> onColorSelected(null, null, null, null, null, null, newColor, null, null, null, null, null)
+                        "pipIcon" -> onColorSelected(null, null, null, null, null, null, null, newColor, null, null, null, null)
                         "cursorUserBubble" ->
-                            onColorSelected(null, null, null, null, null, null, null, null, newColor, null, null, null, null)
+                            onColorSelected(null, null, null, null, null, null, null, null, newColor, null, null, null)
                         "bubbleUserBubble" ->
-                            onColorSelected(null, null, null, null, null, null, null, null, null, newColor, null, null, null)
-                        "bubbleAiBubble" ->
-                            onColorSelected(null, null, null, null, null, null, null, null, null, null, newColor, null, null)
+                            onColorSelected(null, null, null, null, null, null, null, null, null, newColor, null, null)
                         "bubbleUserText" ->
-                            onColorSelected(null, null, null, null, null, null, null, null, null, null, null, newColor, null)
+                            onColorSelected(null, null, null, null, null, null, null, null, null, null, newColor, null)
                         "bubbleAiText" ->
-                            onColorSelected(null, null, null, null, null, null, null, null, null, null, null, null, newColor)
+                            onColorSelected(null, null, null, null, null, null, null, null, null, null, null, newColor)
                     }
                     onDismiss()
                 },
