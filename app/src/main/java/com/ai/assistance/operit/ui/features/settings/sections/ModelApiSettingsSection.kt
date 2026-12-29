@@ -54,6 +54,7 @@ import com.ai.assistance.operit.ui.features.chat.components.style.input.common.C
 import com.ai.assistance.operit.api.chat.llmprovider.CodexEffort
 import com.ai.assistance.operit.api.chat.llmprovider.CodexCatalog
 import com.ai.assistance.operit.api.chat.llmprovider.ModelListFetcher
+import com.ai.assistance.operit.data.api.CodexActivation
 import com.ai.assistance.operit.data.api.CodexAuthManager
 import com.ai.assistance.operit.data.api.CodexUsageSnapshot
 import com.ai.assistance.operit.data.api.CodexUsageWindow
@@ -747,6 +748,23 @@ fun ModelApiSettingsSection(
                     )
                 }
                 if (codexAuthState == null || accountExpanded) {
+                    codexAuthState?.accountId?.let { account ->
+                        var autoActivate by remember(account) {
+                            mutableStateOf(CodexActivation.enabled(context, account))
+                        }
+                        val model = modelNameInput.substringBefore(",").trim()
+                        SettingsSwitchRow(
+                            title = stringResource(R.string.codex_auto_activate),
+                            subtitle = stringResource(R.string.codex_auto_activate_desc),
+                            checked = autoActivate,
+                            enabled = autoActivate || model.isNotEmpty(),
+                            onCheckedChange = { checked ->
+                                if (checked) CodexActivation.enable(context, account, model)
+                                else CodexActivation.disable(context)
+                                autoActivate = checked
+                            },
+                        )
+                    }
                     CodexAuthSettingsBlock(
                          authState = codexAuthState,
                          usage = codexUsage,

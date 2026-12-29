@@ -53,6 +53,7 @@ class CodexAuthManager private constructor(private val context: Context) {
             residency = accessClaims.residency ?: idClaims?.residency,
             email = idClaims?.email ?: accessClaims.email,
         )
+        if (currentAccountId() != state.accountId) CodexActivation.disable(context)
         preferences.save(state)
         CodexCatalog.bind(context, state.accountId)
         return state
@@ -95,12 +96,14 @@ class CodexAuthManager private constructor(private val context: Context) {
             residency = accessClaims.residency ?: idClaims?.residency ?: current.residency,
             email = idClaims?.email ?: accessClaims.email ?: current.email,
         )
+        if (current.accountId != updated.accountId) CodexActivation.disable(context)
         preferences.save(updated)
         if (current.accountId != updated.accountId) CodexCatalog.bind(context, updated.accountId)
         return updated
     }
 
     suspend fun logout() {
+        CodexActivation.disable(context)
         val current = preferences.currentState()
         try {
             if (current != null) {

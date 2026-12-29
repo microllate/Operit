@@ -8332,6 +8332,8 @@
     <string name="codex_plan">Plan: %1$s</string>
     <string name="codex_direct_media_processing">Direct image/PDF input</string>
     <string name="codex_direct_media_processing_desc">Send images and PDFs directly to Codex</string>
+    <string name="codex_auto_activate">Activate after each 5-hour reset</string>
+    <string name="codex_auto_activate_desc">If unused after reset, send one short background request with the model selected at setup. Uses some quota without adding chat history. Sleep may delay it.</string>
     <string name="codex_quota_five_hour">Last 5 hours</string>
     <string name="codex_quota_seven_day">Last 7 days</string>
     <string name="codex_quota_remaining">%1$d%% remaining</string>

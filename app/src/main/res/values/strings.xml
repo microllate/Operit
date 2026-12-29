@@ -8337,6 +8337,8 @@
     <string name="codex_plan">套餐：%1$s</string>
     <string name="codex_direct_media_processing">图片/PDF 直传</string>
     <string name="codex_direct_media_processing_desc">将图片和 PDF 直接发送给 Codex 处理</string>
+    <string name="codex_auto_activate">5 小时额度重置后自动激活</string>
+    <string name="codex_auto_activate_desc">重置后若尚未使用，后台用开启时所选模型发送一次简短请求。会消耗少量额度，不写入聊天记录。系统休眠可能延迟触发。</string>
     <string name="codex_quota_five_hour">近 5 小时</string>
     <string name="codex_quota_seven_day">近 7 天</string>
     <string name="codex_quota_remaining">剩余 %1$d%%</string>
