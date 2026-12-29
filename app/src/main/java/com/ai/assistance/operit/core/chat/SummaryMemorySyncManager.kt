@@ -75,7 +75,7 @@ internal class SummaryMemorySyncManager(private val context: Context, private va
             val reader = org.json.JSONTokener(normalizeIssueTail(json))
             val array = JSONObject(reader).getJSONArray("issues")
             require(reader.nextClean().code == 0) { "Unexpected text after issue summary" }
-            require(array.length() in 1..30) { "Expected 1–30 issue summaries" }
+            require(array.length() > 0) { "Expected at least one issue summary" }
             return List(array.length()) { index ->
                 val item = array.getJSONObject(index)
                 val key = item.getString("key").trim()

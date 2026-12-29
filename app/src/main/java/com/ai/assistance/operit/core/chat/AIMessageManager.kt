@@ -19,10 +19,12 @@ import com.ai.assistance.operit.core.tools.AIToolHandler
 import com.ai.assistance.operit.core.tools.MemoryQueryResultData
 import com.ai.assistance.operit.core.tools.packTool.PackageManager
 import com.ai.assistance.operit.data.model.AITool
+import com.ai.assistance.operit.data.model.ApiProviderType
 import com.ai.assistance.operit.data.model.AttachmentInfo
 import com.ai.assistance.operit.data.model.ChatMessage
 import com.ai.assistance.operit.data.model.ConversationSummaryConfig
 import com.ai.assistance.operit.data.model.ChatMessageTimestampAllocator
+import com.ai.assistance.operit.data.model.FunctionType
 import com.ai.assistance.operit.data.model.ToolParameter
 import com.ai.assistance.operit.data.model.PromptFunctionType
 import com.ai.assistance.operit.data.preferences.ApiPreferences
@@ -137,6 +139,7 @@ object AIMessageManager {
          enableDirectAudioProcessing: Boolean = false,
         enableDirectVideoProcessing: Boolean = false,
         chatId: String? = null,
+        imageOwnerChatId: String? = null,
         roleCardId: String? = null,
         onHookTimeout: ((String) -> Unit)? = null
     ): String {
@@ -215,7 +218,7 @@ object AIMessageManager {
                 // 如果启用直接图片处理且附件是图片，转换为link标签
                 if (enableDirectImageProcessing && attachment.mimeType.startsWith("image/", ignoreCase = true)) {
                     try {
-                        val imageId = ImagePoolManager.addImage(attachment.filePath)
+                        val imageId = ImagePoolManager.addChatImage(attachment.filePath, imageOwnerChatId)
                         val attributes = buildString {
                             append("id=\"${attachment.filePath}\" ")
                             append("filename=\"${attachment.fileName}\" ")
@@ -400,33 +403,8 @@ object AIMessageManager {
         }
 
         return withContext(Dispatchers.IO) {
-            val limitHistoryStartTime = messageTimingNow()
-            val maxImageHistoryUserTurns = apiPreferences.maxImageHistoryUserTurnsFlow.first()
-            val maxMediaHistoryUserTurns = apiPreferences.maxMediaHistoryUserTurnsFlow.first()
-
-            val memoryAfterImageLimit = limitImageLinksInChatHistory(memory, maxImageHistoryUserTurns)
-            val memoryForRequest = limitMediaLinksInChatHistory(memoryAfterImageLimit, maxMediaHistoryUserTurns)
-            val beforeImageLinkCount = memory.count { MediaLinkParser.hasImageLinks(it.content) }
-            val afterImageLinkCount = memoryForRequest.count { MediaLinkParser.hasImageLinks(it.content) }
-            if (beforeImageLinkCount != afterImageLinkCount) {
-                AppLogger.d(
-                    TAG,
-                    "历史图片裁剪生效: limit=$maxImageHistoryUserTurns, before=$beforeImageLinkCount, after=$afterImageLinkCount"
-                )
-            }
-
-            val beforeMediaLinkCount = memory.count { MediaLinkParser.hasMediaLinks(it.content) }
-            val afterMediaLinkCount = memoryForRequest.count { MediaLinkParser.hasMediaLinks(it.content) }
-            if (beforeMediaLinkCount != afterMediaLinkCount) {
-                AppLogger.d(
-                    TAG,
-                    "历史音视频裁剪生效: limit=$maxMediaHistoryUserTurns, before=$beforeMediaLinkCount, after=$afterMediaLinkCount"
-                )
-            }
-            logMessageTiming(
-                stage = "sendMessage.limitHistory",
-                startTimeMs = limitHistoryStartTime,
-                details = "chatKey=$chatKey, before=${memory.size}, after=${memoryForRequest.size}, imageLimit=$maxImageHistoryUserTurns, mediaLimit=$maxMediaHistoryUserTurns"
+            val memoryForRequest = prepareMediaHistory(
+                memory, enhancedAiService, chatModelConfigIdOverride, chatModelIndexOverride, chatKey
             )
 
             val matchPluginStartTime = messageTimingNow()
@@ -562,11 +540,9 @@ object AIMessageManager {
                 targetRoleName = currentRoleName,
                 groupOrchestrationMode = groupOrchestrationMode
             )
-        val maxImageHistoryUserTurns = apiPreferences.maxImageHistoryUserTurnsFlow.first()
-        val maxMediaHistoryUserTurns = apiPreferences.maxMediaHistoryUserTurnsFlow.first()
-        val memoryAfterImageLimit = limitImageLinksInChatHistory(memory, maxImageHistoryUserTurns)
-        val memoryForRequest =
-            limitMediaLinksInChatHistory(memoryAfterImageLimit, maxMediaHistoryUserTurns)
+        val memoryForRequest = prepareMediaHistory(
+            memory, enhancedAiService, chatModelConfigIdOverride, chatModelIndexOverride
+        )
 
         val windowSize =
             enhancedAiService.estimateRequestWindowFromMemory(
@@ -586,6 +562,49 @@ object AIMessageManager {
                 publishEstimate = publishEstimate
             )
         return windowSize
+    }
+
+    // Sending and estimating must see the same attachments, including per-chat model overrides.
+    private suspend fun prepareMediaHistory(
+        memory: List<PromptTurn>,
+        service: EnhancedAIService,
+        configId: String?,
+        modelIndex: Int?,
+        chatKey: String? = null
+    ): List<PromptTurn> {
+        val start = messageTimingNow()
+        val mediaTurns = apiPreferences.getMaxMediaHistoryUserTurns()
+        val beforeImages = memory.count { MediaLinkParser.hasImageLinks(it.content) }
+        val codex = beforeImages > 0 &&
+            service.getModelConfigForFunction(FunctionType.CHAT, configId, modelIndex)
+                .apiProviderType == ApiProviderType.OPENAI_CODEX
+        // Codex never consults the rolling window, including an old saved value of zero.
+        val imageTurns = if (beforeImages == 0 || codex) null else apiPreferences.getMaxImageHistoryUserTurns()
+        val withImages = if (beforeImages == 0) memory else limitImageLinksInChatHistory(memory, imageTurns)
+        val result = limitMediaLinksInChatHistory(withImages, mediaTurns)
+        if (chatKey != null) {
+            val imageLimit = when {
+                beforeImages == 0 -> "none"
+                codex -> "untilSummary"
+                else -> imageTurns.toString()
+            }
+            val afterImages = result.count { MediaLinkParser.hasImageLinks(it.content) }
+            if (beforeImages != afterImages) {
+                AppLogger.d(TAG, "历史图片裁剪生效: limit=$imageLimit, before=$beforeImages, after=$afterImages")
+            }
+            val beforeMedia = memory.count { MediaLinkParser.hasMediaLinks(it.content) }
+            val afterMedia = result.count { MediaLinkParser.hasMediaLinks(it.content) }
+            if (beforeMedia != afterMedia) {
+                AppLogger.d(TAG, "历史音视频裁剪生效: limit=$mediaTurns, before=$beforeMedia, after=$afterMedia")
+            }
+            logMessageTiming(
+                stage = "sendMessage.limitHistory",
+                startTimeMs = start,
+                details = "chatKey=$chatKey, before=${memory.size}, after=${result.size}, " +
+                    "imageLimit=$imageLimit, mediaLimit=$mediaTurns, imageTurns=$beforeImages->$afterImages"
+            )
+        }
+        return result
     }
 
     internal fun limitMediaLinksInChatHistory(
@@ -614,11 +633,14 @@ object AIMessageManager {
 
     internal fun limitImageLinksInChatHistory(
         history: List<PromptTurn>,
-        keepLastUserImageTurns: Int
+        keepLastUserImageTurns: Int?
     ): List<PromptTurn> {
-        val limit = keepLastUserImageTurns.coerceAtLeast(0)
-        val totalUserTurns = history.count { it.kind == PromptTurnKind.USER }
-        val keepFromTurn = (totalUserTurns - limit).coerceAtLeast(0)
+        // getMemoryFromMessages starts at the latest summary. Keep every later image in
+        // place for Codex, but never replay image links quoted by the summary itself.
+        val limit = keepLastUserImageTurns?.coerceAtLeast(0)
+        val keepFromTurn = limit?.let { turns ->
+            (history.count { it.kind == PromptTurnKind.USER } - turns).coerceAtLeast(0)
+        }
 
         var currentUserTurnIndex = -1
         return history.map { turn ->
@@ -626,7 +648,11 @@ object AIMessageManager {
                 currentUserTurnIndex += 1
             }
 
-            val shouldKeepImages = limit > 0 && currentUserTurnIndex >= keepFromTurn
+            val shouldKeepImages = if (keepFromTurn == null) {
+                turn.kind != PromptTurnKind.SUMMARY
+            } else {
+                currentUserTurnIndex >= keepFromTurn
+            }
             if (!shouldKeepImages && MediaLinkParser.hasImageLinks(turn.content)) {
                 val removed = MediaLinkParser.removeImageLinks(turn.content).trim()
                 turn.copy(content = removed.ifBlank { context.getString(R.string.ai_message_image_omitted) })
@@ -1115,8 +1141,8 @@ object AIMessageManager {
         val summary = buildString {
             appendLine("==========对话摘要==========")
             appendLine("历史摘要已保存。需要衔接旧问题时，按问题名或关键词搜索当前工作区记忆。")
-            for (issue in issues.take(5)) {
-                appendLine("${issue.title} [${issue.key}]：${issue.next.replace('\n', ' ').take(220).ifBlank { "无待办" }}")
+            for (issue in issues) {
+                appendLine("${issue.title} [${issue.key}]：${issue.next.replace('\n', ' ').ifBlank { "无待办" }}")
             }
         }
         return ChatMessage(

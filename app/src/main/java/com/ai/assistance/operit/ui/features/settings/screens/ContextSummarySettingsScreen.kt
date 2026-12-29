@@ -437,6 +437,7 @@ fun ContextSummarySettingsScreen(onBackPressed: () -> Unit) {
                 Spacer(modifier = Modifier.size(12.dp))
                 RenderHistoryRetentionSection(
                     componentBackgroundColor = componentBackgroundColor,
+                    showImageTurnLimit = currentConfig?.apiProviderType?.let { it != ApiProviderType.OPENAI_CODEX } == true,
                     maxImageHistoryUserTurnsInput = maxImageHistoryUserTurnsInput,
                     onMaxImageHistoryUserTurnsInputChange = { maxImageHistoryUserTurnsInput = it },
                     maxMediaHistoryUserTurnsInput = maxMediaHistoryUserTurnsInput,
@@ -1071,6 +1072,7 @@ private fun SummaryEditorHeader(
 @Composable
 private fun RenderHistoryRetentionSection(
     componentBackgroundColor: Color,
+    showImageTurnLimit: Boolean,
     maxImageHistoryUserTurnsInput: String,
     onMaxImageHistoryUserTurnsInputChange: (String) -> Unit,
     maxMediaHistoryUserTurnsInput: String,
@@ -1082,14 +1084,16 @@ private fun RenderHistoryRetentionSection(
         text = stringResource(id = R.string.settings_history_retention_title),
         icon = Icons.Default.History
     )
-    SettingsInputField(
-        title = stringResource(id = R.string.settings_max_image_history_user_turns),
-        subtitle = stringResource(id = R.string.settings_max_image_history_user_turns_subtitle),
-        value = maxImageHistoryUserTurnsInput,
-        onValueChange = onMaxImageHistoryUserTurnsInputChange,
-        unitText = stringResource(id = R.string.context_unit_times),
-        backgroundColor = componentBackgroundColor
-    )
+    if (showImageTurnLimit) {
+        SettingsInputField(
+            title = stringResource(id = R.string.settings_max_image_history_user_turns),
+            subtitle = stringResource(id = R.string.settings_max_image_history_user_turns_subtitle),
+            value = maxImageHistoryUserTurnsInput,
+            onValueChange = onMaxImageHistoryUserTurnsInputChange,
+            unitText = stringResource(id = R.string.context_unit_times),
+            backgroundColor = componentBackgroundColor
+        )
+    }
 
     SettingsInputField(
         title = stringResource(id = R.string.settings_max_media_history_user_turns),

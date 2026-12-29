@@ -328,6 +328,7 @@ class MessageProcessingDelegate(
 
         val finalMessageContent = AIMessageManager.buildUserMessageContent(
             context = context,
+            imageOwnerChatId = chatId?.takeIf { currentModelConfig.apiProviderType == ApiProviderType.OPENAI_CODEX },
             messageText = messageText,
             attachments = attachments,
             workspacePath = workspacePath,
@@ -793,6 +794,9 @@ class MessageProcessingDelegate(
             } else {
                 AIMessageManager.buildUserMessageContent(
                     context = context,
+                    imageOwnerChatId = chatId?.takeIf {
+                        effectivePersistTurn && currentModelConfig.apiProviderType == ApiProviderType.OPENAI_CODEX
+                    },
                     messageText = messageText,
                     proxySenderName = proxySenderNameOverride,
                     attachments = attachments,

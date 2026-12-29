@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
 import android.media.ExifInterface
+import android.util.AtomicFile
 import android.util.Base64
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -58,7 +59,8 @@ object ImagePoolManager {
         }
 
     private var cacheDir: File? = null
-    private var hasResetCacheOnInitialize = false
+    private val contextImages = mutableMapOf<String, Set<String>>()
+    private val poolId = Regex("[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}")
 
     data class ImageData(
         val base64: String,
@@ -86,7 +88,7 @@ object ImagePoolManager {
                 val shouldRemove = size > maxPoolSize
                 if (shouldRemove && eldest != null) {
                     AppLogger.d(TAG, "池子已满，移除最旧的图片: ${eldest.key}")
-                    deleteFromDisk(eldest.key)
+                    if (!isRetained(eldest.key)) deleteFromDisk(eldest.key)
                 }
                 return shouldRemove
             }
@@ -94,29 +96,98 @@ object ImagePoolManager {
 
     fun defaultRegistrationOptions(): ImageRegistrationOptions = DEFAULT_REGISTRATION_OPTIONS.copy()
 
+    @Synchronized
     fun initialize(cacheDirPath: File, preloadNow: Boolean = true) {
         val targetDir = OperitPaths.imagePoolDir(cacheDirPath)
-        if (!targetDir.exists()) {
-            targetDir.mkdirs()
-            AppLogger.d(TAG, "创建图片缓存目录: ${targetDir.absolutePath}")
-        }
-
-        val shouldResetCache =
-            !hasResetCacheOnInitialize ||
-                cacheDir?.absolutePath != targetDir.absolutePath
-
-        cacheDir = targetDir
-
-        if (shouldResetCache) {
+        if (cacheDir != targetDir) {
+            cacheDir = targetDir
             imagePool.clear()
-            clearDiskCache()
-            hasResetCacheOnInitialize = true
-            AppLogger.d(TAG, "启动时已清空旧图片池缓存")
+            contextImages.clear()
+            // Restore only IDs. The existing .dat and .meta files contain the exact sent bytes.
+            val index = AtomicFile(File(targetDir, "codex-images.json"))
+            try {
+                val saved = JSONObject(index.readFully().toString(Charsets.UTF_8))
+                saved.keys().forEach { chatId ->
+                    val ids = saved.getJSONArray(chatId)
+                    contextImages[chatId] = (0 until ids.length()).map { ids.getString(it) }
+                        .filter { poolId.matches(it) }.toSet()
+                }
+            } catch (_: java.io.FileNotFoundException) {
+                // No conversation has retained any images yet.
+            } catch (e: Exception) {
+                AppLogger.e(TAG, "读取对话图片索引失败", e)
+                return
+            }
+            val active = contextImages.values.flatten().toSet()
+            targetDir.listFiles()?.forEach { file ->
+                if ((file.extension == "dat" || file.extension == "meta") && file.nameWithoutExtension !in active) {
+                    file.delete()
+                }
+            }
         }
+        if (preloadNow) loadAllFromDisk()
+    }
 
-        if (preloadNow) {
-            loadAllFromDisk()
+    private fun isRetained(id: String) = contextImages.values.any { id in it }
+
+    // A tool call may expose only a slice of a conversation. Only a committed summary or
+    // explicit chat removal may release previous references, never a partial request.
+    @Synchronized
+    internal fun retainChatImages(chatId: String, ids: Set<String>) {
+        val dir = cacheDir ?: return
+        val previous = contextImages[chatId].orEmpty()
+        val added = ids.filter { id ->
+            id !in previous && poolId.matches(id) &&
+                (imagePool.containsKey(id) || File(dir, "$id.meta").isFile)
         }
+        if (added.isEmpty()) return
+        contextImages[chatId] = previous + added
+        saveContextIndex(dir)
+    }
+
+    @Synchronized
+    internal fun hasChatImages(chatId: String): Boolean = chatId in contextImages
+
+    @Synchronized
+    internal fun releaseMissingChats(existingIds: Set<String>) {
+        for (chatId in contextImages.keys - existingIds) releaseChatImages(chatId)
+    }
+
+    @Synchronized
+    internal fun releaseChatImages(chatId: String, remaining: Set<String> = emptySet()) {
+        val dir = cacheDir ?: return
+        val previous = contextImages[chatId] ?: return
+        val keep = previous.intersect(remaining)
+        if (previous == keep) return
+        if (keep.isEmpty()) contextImages.remove(chatId) else contextImages[chatId] = keep
+        saveContextIndex(dir)
+        // Shared images may still be part of a different conversation's prefix.
+        for (id in previous - keep) {
+            if (!isRetained(id) && !imagePool.containsKey(id)) deleteFromDisk(id)
+        }
+    }
+
+    private fun saveContextIndex(dir: File) {
+        val file = AtomicFile(File(dir, "codex-images.json"))
+        var output: FileOutputStream? = null
+        try {
+            val json = JSONObject()
+            contextImages.forEach { (chatId, ids) -> json.put(chatId, org.json.JSONArray(ids)) }
+            output = file.startWrite()
+            output.write(json.toString().toByteArray(Charsets.UTF_8))
+            file.finishWrite(output)
+        } catch (e: Exception) {
+            output?.let { file.failWrite(it) }
+            AppLogger.e(TAG, "写入对话图片索引失败", e)
+        }
+    }
+
+    // A single attachment batch may exceed the RAM cache before its request is built.
+    @Synchronized
+    internal fun addChatImage(filePath: String, owner: String?): String {
+        val id = addImage(filePath)
+        if (!owner.isNullOrBlank() && id != "error") retainChatImages(owner, setOf(id))
+        return id
     }
 
     @Synchronized
@@ -233,6 +304,7 @@ object ImagePoolManager {
     @Synchronized
     fun clear() {
         imagePool.clear()
+        contextImages.clear()
         clearDiskCache()
         AppLogger.d(TAG, "清空图片池和磁盘缓存")
     }
@@ -655,7 +727,10 @@ object ImagePoolManager {
             val files = dir.listFiles { file -> file.extension == "meta" } ?: return
             var loadedCount = 0
             for (file in files) {
+                if (imagePool.size >= maxPoolSize) break
                 val id = file.nameWithoutExtension
+                // Restore retained images lazily rather than filling RAM with unrelated chats at launch.
+                if (isRetained(id) || imagePool.containsKey(id)) continue
                 val imageData = loadFromDisk(id) ?: continue
                 imagePool[id] = imageData
                 loadedCount++

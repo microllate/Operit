@@ -16,7 +16,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 internal class CodexRequestSession(
-    chatId: String?,
+    val chatId: String?,
     val webSocket: CodexWebSocketTransport? = null,
     val onResponseStarted: () -> Unit = {},
     val onToolPreview: (String) -> Unit = {},

@@ -293,7 +293,11 @@ internal class CodexWebSocketTransport(private val ownerChatId: String) {
         if (input.length() <= prefixSize) return mismatch("history replaced or shortened")
         for (index in previous.inputItems.indices) {
             if (inputItems[index] != previous.inputItems[index]) {
-                return mismatch("prefix changed at item $index")
+                // Inspect only the mismatching serialized item. Never log image data or prompt text.
+                val marker = "\"type\":\"input_image\""
+                val hadImage = previous.inputItems[index].contains(marker)
+                val hasImage = inputItems[index].contains(marker)
+                return mismatch("prefix changed at item $index (input_image=$hadImage->$hasImage)")
             }
         }
         for ((index, item) in previous.outputItems.withIndex()) {

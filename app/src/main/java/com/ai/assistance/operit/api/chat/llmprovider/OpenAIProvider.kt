@@ -17,6 +17,7 @@ import com.ai.assistance.operit.util.ChatMarkupRegex
 import com.ai.assistance.operit.util.ChatUtils
 import com.ai.assistance.operit.util.HttpLogSanitizer
 import com.ai.assistance.operit.util.LocaleUtils
+import com.ai.assistance.operit.util.ImagePoolManager
 import com.ai.assistance.operit.util.StreamingJsonXmlConverter
 import com.ai.assistance.operit.util.TokenCacheManager
 import com.ai.assistance.operit.util.exceptions.UserCancellationException
@@ -3195,6 +3196,17 @@ open class OpenAIProvider(
                 currentCoroutineContext()[CodexRequestSession] ?: CodexRequestSession(chatId = null)
             } else {
                 null
+            }
+            // Record both user and tool images before serializing the next Codex request.
+            // Temporary requests (including the summary itself) do not own chat images.
+            val owner = codexSession?.chatId
+            if (supportsVision && !owner.isNullOrBlank()) {
+                val ids = chatHistory.asSequence()
+                    .map { it.content }
+                    .filter { it.contains("<link", ignoreCase = true) }
+                    .flatMap { MediaLinkParser.extractImageLinkIds(it).asSequence() }
+                    .toSet()
+                if (ids.isNotEmpty()) ImagePoolManager.retainChatImages(owner, ids)
             }
             val maxRetries = LlmRetryPolicy.MAX_RETRY_ATTEMPTS
             var retryCount = 0
