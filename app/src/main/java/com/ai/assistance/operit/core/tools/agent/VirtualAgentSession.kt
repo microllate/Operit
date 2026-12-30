@@ -243,17 +243,7 @@ internal class VirtualAgentSession(
                 }
                 val frame = sample()
                 val matches = frame != null && !differs(expected, frame, if (keypadOnly) W * H / 2 else 0)
-                val searchField = point != null && !calculator && (action.fields["role"] == "search_field" ||
-            (awaitingSearch && point.second <= 260))
-        if (point != null && searchField) {
-            val reason = searchRejection(point)
-            if (reason != null) {
-                AppLogger.d("PhoneAgent", "[$id] search tap blocked: $reason")
-                feedback = "No tap executed ($reason). Verify the input row and choose its interior, not an icon."
-                return false
-            }
-        }
-        val local = point?.takeIf { it.second in 30..899 && overlay.agentTargetPackage() == target }
+                val local = point?.takeIf { it.second in 30..899 && overlay.agentTargetPackage() == target }
                 val problem = if (local != null && frame != null) history?.check(expected, frame, local) else null
                 if (matches && problem == null && (!recovering || previousMatch)) return@withTimeoutOrNull true
                 val accepted = local != null && history != null && frame != null && problem == null
