@@ -165,7 +165,7 @@ class PhoneAgent(
     private fun hasShowerDisplay(logMessageSuffix: String): Boolean {
         if (isMainScreenAgent) return false
         return try {
-            ShowerController.getDisplayId(agentId) != null || ShowerController.getVideoSize(agentId) != null
+            (ShowerController.getDisplayId(agentId) ?: 0) > 0
         } catch (e: Exception) {
             AppLogger.e("PhoneAgent", "[$agentId] $logMessageSuffix", e)
             false
@@ -231,7 +231,7 @@ class PhoneAgent(
             null
         }
 
-        if (!okDisplay || displayId == null) {
+        if (!okDisplay || displayId == null || displayId <= 0) {
             return context.getString(R.string.phone_agent_virtual_screen_create_failed)
         }
 
@@ -249,14 +249,13 @@ class PhoneAgent(
         targetApp: String?
     ): Pair<Boolean, String?> {
         if (isMainScreenAgent) return Pair(false, null)
-        if (hasShowerDisplayAtStart) return Pair(true, null)
-        val targetAppForPrewarm = targetApp?.takeIf { it.isNotBlank() } ?: return Pair(false, null)
+        val targetAppForPrewarm = targetApp?.takeIf { it.isNotBlank() } ?: return Pair(hasShowerDisplayAtStart, null)
 
         val permissionState = resolvePrivilegedExecutionState(
             context = context,
             androidPermissionPreferences = androidPermissionPreferences
         )
-        if (!permissionState.isAdbOrHigher) return Pair(false, null)
+        if (!permissionState.isAdbOrHigher) return Pair(false, context.getString(R.string.phone_agent_need_debug_permission))
         if (!permissionState.hasDebuggerShizukuAccess) {
             return Pair(false, context.getString(R.string.phone_agent_shizuku_unavailable))
         }
@@ -274,7 +273,8 @@ class PhoneAgent(
                         "action" to "Launch",
                         "app" to targetAppForPrewarm
                     )
-                )
+                ),
+                prewarmVirtual = true
             )
         } catch (e: Exception) {
             if (e is CancellationException) throw e
@@ -282,7 +282,7 @@ class PhoneAgent(
         }
 
         val hasShowerAfterPrewarm = hasShowerDisplay("Error checking Shower state after prewarm")
-        if (!hasShowerAfterPrewarm) {
+        if (!prewarmResult.success || !hasShowerAfterPrewarm) {
             return Pair(false, prewarmResult.message ?: context.getString(R.string.phone_agent_virtual_screen_not_started))
         }
 
@@ -718,7 +718,9 @@ class PhoneAgent(
                 return StepResult(false, true, parsedAction, thinking, "Virtual display changed during inference")
             }
             val execResult = actionHandler.executeAgentAction(parsedAction, adaptiveVirtual = session != null)
-            if (execResult.shouldFinish) {
+            val inputFailed = requiresVirtualScreen && !execResult.success &&
+                parsedAction.actionName in listOf("Tap", "Swipe", "Type", "Back", "Home")
+            if (execResult.shouldFinish || inputFailed) {
                  return StepResult(success = execResult.success, finished = true, action = parsedAction, thinking = thinking, message = execResult.message)
             }
             return StepResult(success = execResult.success, finished = false, action = parsedAction, thinking = thinking, message = execResult.message)
@@ -862,7 +864,6 @@ class ActionHandler(
         val isAdbOrHigher: Boolean,
         val showerDisplayId: Int?
     ) {
-        val hasShowerDisplay: Boolean get() = showerDisplayId != null
         val canUseShowerForInput: Boolean get() = isAdbOrHigher && showerDisplayId != null
     }
 
@@ -1035,12 +1036,18 @@ class ActionHandler(
         }
     }
 
-    suspend fun executeAgentAction(parsed: ParsedAgentAction, adaptiveVirtual: Boolean = false): ActionExecResult {
+    suspend fun executeAgentAction(
+        parsed: ParsedAgentAction,
+        adaptiveVirtual: Boolean = false,
+        prewarmVirtual: Boolean = false
+    ): ActionExecResult {
         val actionName = parsed.actionName ?: return fail(message = "Missing action name")
         val fields = parsed.fields
 
         val showerCtx = resolveShowerUsageContext()
-        if (adaptiveVirtual && (isMainScreenAgent() || !showerCtx.canUseShowerForInput || (showerCtx.showerDisplayId ?: 0) <= 0)) {
+        val input = AgentDisplayInput(agentId, showerCtx.showerDisplayId)
+        if (((adaptiveVirtual || prewarmVirtual) && isMainScreenAgent()) || (!isMainScreenAgent() &&
+            (!showerCtx.canUseShowerForInput || (showerCtx.showerDisplayId ?: 0) <= 0))) {
             return fail(shouldFinish = true, message = "Virtual display disconnected")
         }
         return when (actionName) {
@@ -1057,22 +1064,16 @@ class ActionHandler(
                     }
 
                     if (showerCtx.isAdbOrHigher && !isMainScreenAgent()) {
-                        val pm = context.packageManager
-                        val hasLaunchableTarget = pm.getLaunchIntentForPackage(packageName) != null
-                        ensureVirtualDisplayIfAdbOrHigher()
-
-                        val metrics = context.resources.displayMetrics
-                        val width = metrics.widthPixels
-                        val height = metrics.heightPixels
-                        val dpi = metrics.densityDpi
-                        val bitrateKbps = try {
-                            DisplayPreferencesManager.getInstance(context).getVirtualDisplayBitrateKbps()
-                        } catch (e: Exception) { 3000 }
-
-                        val created = ShowerController.ensureDisplay(agentId, context, width, height, dpi, bitrateKbps = bitrateKbps)
-                        val launched = if (created && hasLaunchableTarget) ShowerController.launchApp(agentId, packageName) else false
-
-                        if (created && launched) {
+                        // Display creation alone does not launch an activity or produce a frame.
+                        // A reused session must not relaunch the same app and lose its navigation.
+                        val overlay = VirtualDisplayOverlay.getInstance(context, agentId)
+                        if (prewarmVirtual && overlay.agentTargetPackage() == packageName &&
+                            overlay.agentSurface()?.isValid == true) return ok()
+                        val hasLaunchableTarget = context.packageManager.getLaunchIntentForPackage(packageName) != null
+                        if (ShowerController.getDisplayId(agentId) != showerCtx.showerDisplayId) {
+                            return fail(shouldFinish = true, message = "Virtual display changed before launch")
+                        }
+                        if (hasLaunchableTarget && ShowerController.launchApp(agentId, packageName)) {
                             try {
                                 VirtualDisplayOverlay.getInstance(context, agentId).updateCurrentAppPackageName(packageName)
                             } catch (_: Exception) {}
@@ -1080,6 +1081,7 @@ class ActionHandler(
                             delay(POST_LAUNCH_DELAY_MS)
                             ok()
                         } else {
+                            if (prewarmVirtual) return fail(shouldFinish = true, message = "Virtual launch failed: $packageName")
                             val desktopPackage = "com.ai.assistance.operit.desktop"
                             val desktopLaunched = ShowerController.launchApp(agentId, desktopPackage)
                             if (desktopLaunched) {
@@ -1114,7 +1116,7 @@ class ActionHandler(
                 val (x, y) = parseRelativePoint(element) ?: return fail(message = "Invalid coordinates for Tap: $element")
                 val exec = withAgentUiHiddenForAction(showerCtx) {
                     if (showerCtx.canUseShowerForInput) {
-                        val okTap = ShowerController.tap(agentId, x, y)
+                        val okTap = input.tap(x, y)
                         if (okTap) ok() else fail(message = "Shower TAP failed at ($x,$y)")
                     } else {
                         val params = withDisplayParam(listOf(ToolParameter("x", x.toString()), ToolParameter("y", y.toString())))
@@ -1131,18 +1133,21 @@ class ActionHandler(
                     if (showerCtx.canUseShowerForInput) {
                         try {
                             var cleared = false
-                            val selectedAll = ShowerController.keyWithMeta(agentId, KeyEvent.KEYCODE_A, KeyEvent.META_CTRL_ON)
+                            val selectedAll = input.selectAll()
                             if (selectedAll) {
                                 delay(80)
-                                cleared = ShowerController.key(agentId, KeyEvent.KEYCODE_DEL)
+                                cleared = input.key(KeyEvent.KEYCODE_DEL)
+                            }
+                            if (!cleared && !isMainScreenAgent()) {
+                                return@withAgentUiHiddenForAction fail(shouldFinish = true, message = "Virtual selection or delete failed")
                             }
                             if (!cleared) {
-                                cleared = ShowerController.key(agentId, KeyEvent.KEYCODE_CLEAR)
+                                cleared = input.key(KeyEvent.KEYCODE_CLEAR)
                             }
                             if (!cleared) {
-                                ShowerController.key(agentId, KeyEvent.KEYCODE_MOVE_END)
+                                input.key(KeyEvent.KEYCODE_MOVE_END)
                                 repeat(200) {
-                                    ShowerController.key(agentId, KeyEvent.KEYCODE_DEL)
+                                    input.key(KeyEvent.KEYCODE_DEL)
                                 }
                             }
                             delay(300)
@@ -1151,7 +1156,7 @@ class ActionHandler(
                                 ?: return@withAgentUiHiddenForAction fail(message = "Clipboard unavailable")
                             clipboard.setPrimaryClip(ClipData.newPlainText("operit_input", text))
                             delay(100)
-                            val pasted = ShowerController.key(agentId, KeyEvent.KEYCODE_PASTE)
+                            val pasted = input.key(KeyEvent.KEYCODE_PASTE)
                             if (pasted) ok() else fail(message = "Shower PASTE failed")
                         } catch (e: Exception) {
                             if (e is CancellationException) throw e
@@ -1173,7 +1178,7 @@ class ActionHandler(
                 val (ex, ey) = parseRelativePoint(end) ?: return fail(message = "Invalid swipe end")
                 val exec = withAgentUiHiddenForAction(showerCtx) {
                     if (showerCtx.canUseShowerForInput) {
-                        val okSwipe = ShowerController.swipe(agentId, sx, sy, ex, ey)
+                        val okSwipe = input.swipe(sx, sy, ex, ey)
                         if (okSwipe) ok() else fail(message = "Shower SWIPE failed")
                     } else {
                         val params = withDisplayParam(listOf(
@@ -1190,7 +1195,7 @@ class ActionHandler(
             "Back" -> {
                 val exec = withAgentUiHiddenForAction(showerCtx) {
                     if (showerCtx.canUseShowerForInput) {
-                        val okKey = ShowerController.key(agentId, KeyEvent.KEYCODE_BACK)
+                        val okKey = input.key(KeyEvent.KEYCODE_BACK)
                         if (okKey) ok() else fail(message = "Shower BACK failed")
                     } else {
                         val params = withDisplayParam(listOf(ToolParameter("key_code", "KEYCODE_BACK")))
@@ -1204,7 +1209,7 @@ class ActionHandler(
             "Home" -> {
                 val exec = withAgentUiHiddenForAction(showerCtx) {
                     if (showerCtx.canUseShowerForInput) {
-                        val okKey = ShowerController.key(agentId, KeyEvent.KEYCODE_HOME)
+                        val okKey = input.key(KeyEvent.KEYCODE_HOME)
                         if (okKey) ok() else fail(message = "Shower HOME failed")
                     } else {
                         val params = withDisplayParam(listOf(ToolParameter("key_code", "KEYCODE_HOME")))
@@ -1254,30 +1259,6 @@ class ActionHandler(
                 }
             }
             progressOverlay.setOverlayVisible(true)
-        }
-    }
-
-    private suspend fun ensureVirtualDisplayIfAdbOrHigher() {
-        if (isMainScreenAgent()) return
-        try {
-            val permissionState = resolvePrivilegedExecutionState(
-                context = context,
-                androidPermissionPreferences = androidPermissionPreferences,
-                checkDebuggerShizuku = false
-            )
-            if (!permissionState.isAdbOrHigher) return
-
-            val ok = ShowerServerManager.ensureServerStarted(context)
-            if (ok) {
-                try {
-                    VirtualDisplayOverlay.getInstance(context, agentId).show(0)
-                } catch (e: Exception) {
-                    AppLogger.e("ActionHandler", "[$agentId] Error showing Shower overlay", e)
-                }
-            }
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            AppLogger.e("ActionHandler", "[$agentId] Error ensuring Shower", e)
         }
     }
 

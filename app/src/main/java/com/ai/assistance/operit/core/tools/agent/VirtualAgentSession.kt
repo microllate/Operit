@@ -186,6 +186,7 @@ internal class VirtualAgentSession(
     suspend fun tapKeys(points: List<Pair<Int, Int>>, checkPause: suspend () -> Unit): Int {
         val original = reference ?: return 0
         val dims = size ?: return 0
+        val input = AgentDisplayInput(id, display)
         for ((index, point) in points.withIndex()) {
             if (index > 0) delay(120)
             checkPause()
@@ -194,7 +195,7 @@ internal class VirtualAgentSession(
             if (differs(original, frame, if (index == 0) 0 else W * H / 2)) return index
             if (paused() || !sameDisplay() || dims != ShowerController.getVideoSize(id) || overlay.agentTargetPackage() != CALCULATOR) return index
             currentCoroutineContext().ensureActive()
-            if (!ShowerController.tap(id, point.first * dims.first / 1000, point.second * dims.second / 1000)) return index
+            if (!input.tap(point.first * dims.first / 1000, point.second * dims.second / 1000)) return index
         }
         return points.size
     }
