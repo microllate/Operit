@@ -691,20 +691,20 @@ class PhoneAgent(
             actionHandler.removeImagesFromLastUserMessage(_contextHistory)
             return StepResult(false, true, null, null, "Keypad batch rejected: check format, target or frame stability")
         }
+        val (thinking, answer) = parseThinkingAndAction(fullResponse)
+        val parsedAction = parseAgentAction(answer)
         if (session != null) {
             awaitIfPaused()
-            if (!session.stillCurrent()) {
+            if (!session.stillCurrent(parsedAction)) {
                 // Do not record a discarded model command as if it had executed.
                 actionHandler.removeImagesFromLastUserMessage(_contextHistory)
                 AppLogger.d("PhoneAgent", "[$agentId] stale action discarded; observing again")
                 return StepResult(false, false, null, null, "Screen changed; action discarded")
             }
         }
-        val (thinking, answer) = parseThinkingAndAction(fullResponse)
         val historyEntry = if (session != null) fullResponse else "<think>$thinking</think><answer>$answer</answer>"
         _contextHistory.add("assistant" to historyEntry)
 
-        val parsedAction = parseAgentAction(answer)
         actionHandler.removeImagesFromLastUserMessage(_contextHistory)
 
         if (parsedAction.metadata == "finish") {

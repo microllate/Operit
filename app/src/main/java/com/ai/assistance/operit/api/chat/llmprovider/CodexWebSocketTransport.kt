@@ -182,6 +182,14 @@ internal class CodexWebSocketTransport(
         val update = screenUpdate
         val pending = if (update != null && wireRequest.optString("model").startsWith("gpt-6")) ArrayDeque<Frame>() else null
         val steered = update != null && pending != null && selectScreenResponse(connection, update, pending)
+        if (update != null) {
+            val status = when {
+                pending == null -> "model not eligible"
+                steered -> "successor selected"
+                else -> "original response retained"
+            }
+            AppLogger.d("CodexWebSocket", "Screen steer: $status$requestLabel")
+        }
         var terminal = false
         var sawFirstFrame = false
         var sawResponseCreated = false
@@ -318,7 +326,6 @@ internal class CodexWebSocketTransport(
                         val next = readFrame(connection)
                         if (steer.isSuccessor(JSONObject(next.text))) {
                             pending.add(next)
-                            AppLogger.d("CodexWebSocket", "Screen steer: successor selected")
                             return@coroutineScope true
                         }
                     }

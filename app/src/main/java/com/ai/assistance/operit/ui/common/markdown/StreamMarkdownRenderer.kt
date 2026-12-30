@@ -904,11 +904,12 @@ fun StreamMarkdownRenderer(
     // 使用传入的state或创建新的state。静态内容完成过解析时，创建组合阶段直接
     // 带入缓存节点；LazyColumn 首帧用空节点测量会形成 0 高度 item，节点离开活跃组合后
     // 后台解析结果无法驱动当前可见项重新布局。
-    val rendererState = state ?: remember(content) {
-        StreamMarkdownRendererState().also { newState ->
-            val cachedNodes = MarkdownNodeCache.get(content)
-            if (cachedNodes != null) {
-                newState.replaceStaticNodes(rendererId, cachedNodes)
+    // Chat rows supply their own state. Seed those too, before the first lazy-list
+    // measurement, without overwriting a live stream or its completed nodes.
+    val rendererState = remember(content, state) {
+        (state ?: StreamMarkdownRendererState()).also { initial ->
+            if (initial.nodes.isEmpty() && initial.renderNodes.isEmpty()) {
+                MarkdownNodeCache.get(content)?.let { initial.replaceStaticNodes(rendererId, it) }
             }
         }
     }

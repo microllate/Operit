@@ -15,9 +15,9 @@ import java.io.IOException
 import com.ai.assistance.operit.api.chat.llmprovider.CodexRequestSession
 import com.ai.assistance.operit.api.chat.llmprovider.CodexWebSocketTransport
 import com.ai.assistance.operit.ui.common.displays.VirtualDisplayOverlay
+import com.ai.assistance.operit.util.AppLogger
 import java.util.UUID
 import kotlin.coroutines.resume
-import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -30,7 +30,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 internal class VirtualAgentSession(
     context: Context,
     private val id: String,
-    target: String?,
+    private val target: String?,
     private val paused: () -> Boolean,
 ) {
     private val prefs = DisplayPreferencesManager.getInstance(context)
@@ -41,6 +41,7 @@ internal class VirtualAgentSession(
     private val calculator = target == CALCULATOR
     val allowsBatch: Boolean get() = calculator && stable && reference != null && overlay.agentTargetPackage() == CALCULATOR
     @Volatile private var reference: IntArray? = null
+    @Volatile private var motion: FrameMotion? = null
     private var stable = false
     private var size: Pair<Int, Int>? = null
 
@@ -56,38 +57,41 @@ internal class VirtualAgentSession(
     fun sameDisplay() = display != null && ShowerController.getDisplayId(id) == display
 
     // Sample only a thumbnail locally. PixelCopy owns the bitmap until its callback runs.
-    private suspend fun sample(): IntArray? = pixels(W, H)
+    private suspend fun sample(): IntArray? {
+        val bitmap = capture(W, H) ?: return null
+        return try {
+            IntArray(W * H).also { bitmap.getPixels(it, 0, W, 0, 0, W, H) }
+        } finally {
+            bitmap.recycle()
+        }
+    }
 
-    private suspend fun pixels(width: Int, height: Int): IntArray? = withContext(Dispatchers.Main.immediate) {
-        if (Build.VERSION.SDK_INT < 26 || !sameDisplay()) return@withContext null
-        val surface = overlay.agentSurface()?.takeIf { it.isValid } ?: return@withContext null
-        suspendCancellableCoroutine<IntArray?> { continuation ->
-            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-            try {
-                PixelCopy.request(surface, bitmap, { status ->
-                    val pixels = if (status == PixelCopy.SUCCESS && continuation.isActive) {
-                        IntArray(width * height).also { bitmap.getPixels(it, 0, width, 0, 0, width, height) }
-                    } else null
-                    bitmap.recycle()
-                    continuation.resume(pixels)
-                }, Handler(Looper.getMainLooper()))
-            } catch (_: IllegalArgumentException) {
-                // Surface was detached between validation and PixelCopy.request.
-                bitmap.recycle()
-                continuation.resume(null)
+    private suspend fun capture(width: Int, height: Int): Bitmap? {
+        if (Build.VERSION.SDK_INT < 26) return null
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val copied = withContext(Dispatchers.Main.immediate) {
+            if (!sameDisplay()) return@withContext false
+            val surface = overlay.agentSurface()?.takeIf { it.isValid } ?: return@withContext false
+            suspendCancellableCoroutine<Boolean> { continuation ->
+                try {
+                    PixelCopy.request(surface, bitmap, { status ->
+                        if (!continuation.isActive) bitmap.recycle()
+                        continuation.resume(status == PixelCopy.SUCCESS)
+                    }, Handler(Looper.getMainLooper()))
+                } catch (_: IllegalArgumentException) {
+                    continuation.resume(false)
+                }
             }
         }
+        if (copied) return bitmap
+        bitmap.recycle()
+        return null
     }
 
     private fun differs(a: IntArray, b: IntArray, start: Int = 0): Boolean {
         var changed = 0
         for (i in start until a.size) {
-            val x = a[i]
-            val y = b[i]
-            if (abs((x and 255) - (y and 255)) > 24 ||
-                abs(((x shr 8) and 255) - ((y shr 8) and 255)) > 24 ||
-                abs(((x shr 16) and 255) - ((y shr 16) and 255)) > 24
-            ) {
+            if (FrameMotion.changed(a[i], b[i])) {
                 changed++
                 if (changed >= 10) return true
             }
@@ -98,6 +102,7 @@ internal class VirtualAgentSession(
     // Wait for a changed frame to settle; bound waiting for static screens and animations.
     suspend fun awaitKeyframe(): Boolean {
         val before = reference
+        val history = if (!calculator && !target.isNullOrBlank()) FrameMotion() else null
         val start = SystemClock.elapsedRealtime()
         var last: IntArray? = null
         var changed = false
@@ -106,6 +111,7 @@ internal class VirtualAgentSession(
                 delay(65)
                 val next = sample() ?: continue
                 val previous = last
+                if (previous != null) history?.observe(previous, next)
                 last = next
                 if (before != null && differs(before, next)) changed = true
                 val elapsed = SystemClock.elapsedRealtime() - start
@@ -117,6 +123,7 @@ internal class VirtualAgentSession(
         if (!sameDisplay() || last == null) return false
         // A moving screen can still be observed but must not authorize a batch.
         stable = observed != null
+        motion = history
         reference = last
         size = ShowerController.getVideoSize(id)
         return size != null
@@ -128,21 +135,25 @@ internal class VirtualAgentSession(
         val original = reference ?: throw IOException("Missing virtual frame")
         val dimensions = size ?: throw IOException("Missing virtual display size")
         while (true) {
-            delay(160)
+            delay(125)
             if (paused()) continue
             if (!sameDisplay() || dimensions != ShowerController.getVideoSize(id)) {
                 throw IOException("Virtual display changed during screen monitoring")
             }
             val next = sample() ?: continue
             if (!differs(original, next)) continue
-            delay(100)
+            delay(80)
             val settled = sample() ?: continue
             if (paused() || differs(next, settled) || !differs(original, settled)) continue
             val url = encodeScreen(dimensions) ?: continue
             val verified = sample() ?: continue
             if (paused() || differs(settled, verified) || !sameDisplay() ||
                 dimensions != ShowerController.getVideoSize(id)) continue
-            return CodexScreenUpdate(url) { reference = verified }
+            return CodexScreenUpdate(url) {
+                motion = null
+                reference = verified
+                AppLogger.d("PhoneAgent", "[$id] updated frame queued for inference")
+            }
         }
     }
 
@@ -151,8 +162,7 @@ internal class VirtualAgentSession(
         val scale = minOf(1280.0 / maxOf(w, h), prefs.getScreenshotScalePercent().coerceIn(1, 100) / 100.0)
         val width = (w * scale).toInt().coerceAtLeast(1)
         val height = (h * scale).toInt().coerceAtLeast(1)
-        val colors = pixels(width, height) ?: return@withContext null
-        val bitmap = Bitmap.createBitmap(colors, width, height, Bitmap.Config.ARGB_8888)
+        val bitmap = capture(width, height) ?: return@withContext null
         try {
             val bytes = ByteArrayOutputStream()
             val quality = prefs.getScreenshotQuality().coerceIn(1, 90)
@@ -163,10 +173,50 @@ internal class VirtualAgentSession(
         }
     }
 
-    suspend fun stillCurrent(): Boolean {
+    // Re-sample transient key highlights, never retry an input or adopt a changed screen.
+    private suspend fun matchesReference(expected: IntArray, keypadOnly: Boolean, header: FrameMotion? = null): Boolean {
+        var reason = "timeout"
+        val matched = withTimeoutOrNull(if (keypadOnly) 550L else 300L) {
+            var previousHeader = false
+            var recovering = false
+            var previousMatch = false
+            repeat(if (keypadOnly) 10 else 4) { attempt ->
+                if (attempt > 0) delay(if (keypadOnly) 45L else 65L)
+                if (paused() || !sameDisplay() || size != ShowerController.getVideoSize(id)) {
+                    reason = "paused or display changed"
+                    return@withTimeoutOrNull false
+                }
+                val frame = sample()
+                val matches = frame != null && !differs(expected, frame, if (keypadOnly) W * H / 2 else 0)
+                if (matches && (!recovering || previousMatch)) return@withTimeoutOrNull true
+                if (!matches && frame != null && header != null && overlay.agentTargetPackage() == target &&
+                    header.headerMatches(expected, frame)) {
+                    if (previousHeader) {
+                        AppLogger.d("PhoneAgent", "[$id] stable header, recurring motion below")
+                        return@withTimeoutOrNull true
+                    }
+                    previousHeader = true
+                } else previousHeader = false
+                reason = when {
+                    frame == null -> "capture unavailable"
+                    matches -> "unconfirmed recovery"
+                    else -> "frame changed"
+                }
+                previousMatch = matches
+                recovering = true
+            }
+            false
+        } == true
+        if (!matched) AppLogger.d("PhoneAgent", "[$id] frame guard: $reason, keypadOnly=$keypadOnly")
+        return matched && !paused() && sameDisplay() && size == ShowerController.getVideoSize(id)
+    }
+
+    suspend fun stillCurrent(action: ParsedAgentAction): Boolean {
         val expected = reference ?: return false
-        val now = withTimeoutOrNull(300L) { sample() } ?: return false
-        return !paused() && sameDisplay() && size == ShowerController.getVideoSize(id) && !differs(expected, now)
+        val header = if (action.metadata == "do" && action.actionName == "Tap" &&
+            FrameMotion.isHeaderPoint(action.fields["element"].orEmpty())) motion else null
+        return matchesReference(expected, keypadOnly = false, header = header) &&
+            (header == null || overlay.agentTargetPackage() == target)
     }
 
     // Match the whole envelope, not examples inside thinking or a partial streaming token.
@@ -187,15 +237,30 @@ internal class VirtualAgentSession(
         val original = reference ?: return 0
         val dims = size ?: return 0
         val input = AgentDisplayInput(id, display)
+        var previousStart = 0L
         for ((index, point) in points.withIndex()) {
-            if (index > 0) delay(120)
+            // Include shell round-trip in pacing, but always allow a post-input render window.
+            if (index > 0) {
+                val elapsed = SystemClock.elapsedRealtime() - previousStart
+                delay((120L - elapsed).coerceAtLeast(75L))
+            }
             checkPause()
-            val frame = withTimeoutOrNull(250L) { sample() } ?: return index
-            // The result area may change, but the keypad must still match the observed frame.
-            if (differs(original, frame, if (index == 0) 0 else W * H / 2)) return index
-            if (paused() || !sameDisplay() || dims != ShowerController.getVideoSize(id) || overlay.agentTargetPackage() != CALCULATOR) return index
+            // Only the result area is allowed to change after a successful key.
+            if (!matchesReference(original, keypadOnly = index > 0)) return index
+            if (overlay.agentTargetPackage() != CALCULATOR) {
+                AppLogger.d("PhoneAgent", "[$id] batch stopped: target changed at $index")
+                return index
+            }
             currentCoroutineContext().ensureActive()
-            if (!input.tap(point.first * dims.first / 1000, point.second * dims.second / 1000)) return index
+            val start = SystemClock.elapsedRealtime()
+            val interval = if (index == 0) 0L else start - previousStart
+            previousStart = start
+            if (!input.tap(point.first * dims.first / 1000, point.second * dims.second / 1000)) {
+                AppLogger.d("PhoneAgent", "[$id] batch stopped: input failed at $index")
+                return index
+            }
+            val inputMs = SystemClock.elapsedRealtime() - start
+            AppLogger.d("PhoneAgent", "[$id] key=${index + 1}/${points.size} intervalMs=$interval inputMs=$inputMs")
         }
         return points.size
     }

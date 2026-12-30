@@ -56,6 +56,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import com.ai.assistance.operit.ui.main.components.LocalIsCurrentScreen
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -73,6 +74,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.LocalPinnableContainer
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -358,6 +360,10 @@ fun ChatArea(
     val followLatest = isCurrentScreen && autoScrollToBottom && !isLoadingDisplayWindow &&
         pendingJumpToMessageTimestamp == null
     val isLatestMessageVisible = messagesCount > 0 && !hasNewerDisplayHistory
+    // Resizing may evict a renderer, causing the whole reply to replay on re-entry.
+    val previousReplyIndex = remember(chatHistory) {
+        (chatHistory.lastIndex - 1 downTo 0).firstOrNull { chatHistory[it].sender == "ai" } ?: -1
+    }
     val showLoadingIndicator =
         isLatestMessageVisible &&
             isLoading &&
@@ -390,15 +396,20 @@ fun ChatArea(
         ) {
             launch { scrollState.scrollToItem(messagesCount) }.join()
         }
+        var previousHeight = scrollState.layoutInfo.viewportSize.height
         snapshotFlow {
             scrollState.layoutInfo.takeIf { info ->
                 info.viewportSize.height > 0 && info.totalItemsCount == messagesCount + 1 &&
-                    !scrollState.isScrollInProgress && scrollState.canScrollForward &&
+                    !scrollState.isScrollInProgress &&
                     pendingJumpToMessageTimestamp == null
             }
         }.collect { layout ->
             if (layout == null || scrollState.isScrollInProgress) return@collect
-            val delta = if (streamingReply) layout.nearbyEndDistancePx(footerPx) else null
+            val resized = previousHeight != layout.viewportSize.height
+            previousHeight = layout.viewportSize.height
+            if (!scrollState.canScrollForward) return@collect
+            // Animate output growth, not viewport resizing during keyboard transitions.
+            val delta = if (streamingReply && !resized) layout.nearbyEndDistancePx(footerPx) else null
             if (delta != null) {
                 // Finish one measured increment before observing further growth.
                 launch { scrollState.animateScrollBy(delta.toFloat(), followAnimation) }.join()
@@ -465,6 +476,16 @@ fun ChatArea(
         ) {
             items(count = messagesCount, key = { messageKeys[it] }) { actualIndex ->
                 val message = chatHistory[actualIndex]
+                // Keep at most two already composed AI rows alive while following the end.
+                if (followLatest && isLatestMessageVisible && message.sender == "ai" &&
+                    (actualIndex == messagesCount - 1 || actualIndex == previousReplyIndex)
+                ) {
+                    val container = LocalPinnableContainer.current
+                    DisposableEffect(container) {
+                        val handle = container?.pin()
+                        onDispose { handle?.release() }
+                    }
+                }
                 val shouldHide = shouldHideLastAiMessage && actualIndex == messagesCount - 1
                 Column {
                     MessageItem(
