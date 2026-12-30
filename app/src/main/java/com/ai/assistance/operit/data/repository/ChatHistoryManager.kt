@@ -2508,31 +2508,48 @@ class ChatHistoryManager private constructor(private val context: Context) {
     }
 
     suspend fun searchVisibleHistory(
-        chatId: String, query: String, beforeTime: Long, beforeId: Long, limit: Int
+        chatId: String, query: String, beforeTime: Long, beforeId: Long, limit: Int, beforeScore: Int?
     ): String = withContext(Dispatchers.IO) {
-        var time = beforeTime
-        var id = beforeId
-        val hits = org.json.JSONArray()
-        val result = org.json.JSONObject().put("hits", hits)
-        // Filter replay payloads before slicing; slicing first can expose partial metadata.
-        while (true) {
-            val rows = messageDao.historyCandidates(chatId, query, time, id, 8)
+        data class Hit(val score: Int, val time: Long, val id: Long, val sender: String, val snippet: String)
+        val search = HistoryQuery(query)
+        val order = compareByDescending<Hit> { it.score }.thenByDescending { it.time }.thenByDescending { it.id }
+        val page = mutableListOf<Hit>()
+        // Legacy cursors restrict time. Ranked pages can also contain newer, lower-scoring rows.
+        var time = if (beforeScore == null) beforeTime else Long.MAX_VALUE
+        var id = if (beforeScore == null) beforeId else Long.MAX_VALUE
+        scan@ while (true) {
+            val rows = messageDao.historyCandidates(chatId, search.anchor, time, id, 8)
             for (row in rows) {
-                val text = com.ai.assistance.operit.core.chat.cleanSummaryBody(row.content)
-                    .replace(com.ai.assistance.operit.util.ChatMarkupRegex.toolOrToolResultBlock, " ")
-                val match = text.indexOf(query, ignoreCase = true)
-                if (match >= 0) {
-                    if (hits.length() == limit) {
-                        result.put("next_cursor", "$time:$id")
-                        return@withContext result.toString()
-                    }
-                    hits.put(org.json.JSONObject().put("timestamp", row.timestamp).put("sender", row.sender)
-                        .put("snippet", text.substring(maxOf(0, match - 180), minOf(text.length, match + query.length + 240))))
-                }
                 time = row.timestamp
                 id = row.messageId
+                // Clean replay metadata and tool payloads before matching or slicing.
+                val text = com.ai.assistance.operit.core.chat.cleanSummaryBody(row.content)
+                    .replace(com.ai.assistance.operit.util.ChatMarkupRegex.toolOrToolResultBlock, " ")
+                if (text.isBlank()) continue
+                val match = search.match(text) ?: continue
+                if (beforeScore != null && (match.score > beforeScore ||
+                    (match.score == beforeScore && (time > beforeTime || (time == beforeTime && id >= beforeId))))) continue
+                if (page.size > limit && match.score <= page.last().score) continue
+                val left = maxOf(0, match.start - 180)
+                val right = minOf(text.length, match.end + 240)
+                val snippet = if (right - left <= 548) text.substring(left, right) else
+                    text.substring(left, left + 274) + " … " + text.substring(right - 274, right)
+                page.add(Hit(match.score, time, id, row.sender, snippet))
+                page.sortWith(order)
+                if (page.size > limit + 1) page.removeAt(page.lastIndex)
+                if (page.size > limit && page[limit - 1].score == 100) break@scan
             }
             if (rows.size < 8) break
+        }
+        val hits = org.json.JSONArray()
+        val result = org.json.JSONObject().put("hits", hits)
+        for (hit in page.take(limit)) {
+            hits.put(org.json.JSONObject().put("timestamp", hit.time).put("sender", hit.sender)
+                .put("snippet", hit.snippet))
+        }
+        if (page.size > limit) {
+            val last = page[limit - 1]
+            result.put("next_cursor", "${last.time}:${last.id}:${last.score}")
         }
         result.toString()
     }

@@ -213,15 +213,19 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
         val chatId = ToolExecutionManager.currentToolRuntimeContext()?.chatId?.takeIf { it.isNotBlank() }
             ?: return fail("Missing caller chat ID")
         val query = parameter("query")
-        if (query.length !in 1..128) return fail("Expected a literal keyword of 1–128 characters")
+        if (query.length !in 1..128) return fail("Expected a query of 1–128 characters")
+        if (query != "*" && query.split('|').any { part -> part.none { !it.isWhitespace() && it != '*' } })
+            return fail("Expected a keyword in each alternative")
         val limit = parameter("limit").ifEmpty { "5" }.toIntOrNull()?.takeIf { it in 1..20 }
             ?: return fail("Expected limit 1–20")
         val cursor = parameter("cursor").ifEmpty { "${Long.MAX_VALUE}:${Long.MAX_VALUE}" }.split(':')
-        if (cursor.size != 2) return fail("Invalid cursor")
+        if (cursor.size !in 2..3) return fail("Invalid cursor")
         val time = cursor[0].toLongOrNull() ?: return fail("Invalid cursor")
         val id = cursor[1].toLongOrNull() ?: return fail("Invalid cursor")
+        val score = if (cursor.size == 2) null else (cursor[2].toIntOrNull()?.takeIf { it in 0..100 }
+            ?: return fail("Invalid cursor"))
         val result = com.ai.assistance.operit.data.repository.ChatHistoryManager.getInstance(context)
-            .searchVisibleHistory(chatId, query, time, id, limit)
+            .searchVisibleHistory(chatId, query, time, id, limit, score)
         return ToolResult(tool.name, true, StringResultData(result))
     }
 
