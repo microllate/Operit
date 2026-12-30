@@ -3505,7 +3505,7 @@
     <string name="workspace_rename_name_empty">Name cannot be empty</string>
     <string name="workspace_rename_name_invalid">Name cannot contain / or \\ and cannot be . or ..</string>
     <string name="workspace_rename_name_exists">A workspace with this name already exists. Please choose another one</string>
-    <string name="workspace_rename_only_managed_supported">Only app-managed internal workspaces can be renamed right now</string>
+    <string name="workspace_rename_only_managed_supported">Only workspaces in the default or legacy internal workspace directory can be renamed</string>
     <string name="workspace_rename_chat_missing">The current chat no longer exists, so the workspace cannot be renamed</string>
     <string name="workspace_rename_failed">Failed to rename workspace</string>
     <string name="workspace_rename_success">Workspace renamed to %1$s</string>

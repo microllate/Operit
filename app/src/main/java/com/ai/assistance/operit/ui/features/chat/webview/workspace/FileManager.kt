@@ -1,5 +1,6 @@
 package com.ai.assistance.operit.ui.features.chat.webview.workspace
 
+import com.ai.assistance.operit.util.OperitPaths
 import android.content.Intent
 import android.net.Uri
 import android.annotation.SuppressLint
@@ -191,7 +192,7 @@ fun FileBrowser(
             ),
             QuickPathEntry(
                 name = "Workspace",
-                path = File(context.filesDir, "workspace").absolutePath,
+                path = OperitPaths.workspaceDir().absolutePath,
                 icon = Icons.Default.Folder
             )
         )

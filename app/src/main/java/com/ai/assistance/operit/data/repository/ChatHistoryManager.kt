@@ -1,5 +1,6 @@
 package com.ai.assistance.operit.data.repository
 
+import com.ai.assistance.operit.util.OperitPaths
 import android.content.Context
 import android.net.Uri
 import com.ai.assistance.operit.util.AppLogger
@@ -1614,12 +1615,12 @@ class ChatHistoryManager private constructor(private val context: Context) {
                 )
             }
 
-            val workspaceRoot = File(context.filesDir, "workspace").apply { mkdirs() }.canonicalFile
             val sourceDir = File(workspacePath).canonicalFile
             if (!sourceDir.exists() || !sourceDir.isDirectory) {
                 throw IllegalStateException(context.getString(R.string.workspace_directory_invalid))
             }
-            if (sourceDir.parentFile?.canonicalFile != workspaceRoot) {
+            val workspaceRoot = OperitPaths.managedWorkspaceRoot(context, sourceDir)
+            if (workspaceRoot == null) {
                 throw IllegalStateException(
                     context.getString(R.string.workspace_rename_only_managed_supported)
                 )

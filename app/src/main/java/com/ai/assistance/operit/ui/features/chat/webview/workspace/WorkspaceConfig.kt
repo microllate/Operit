@@ -33,7 +33,7 @@ data class ServerConfig(
 
 @Serializable
 data class PreviewConfig(
-    val type: String = "browser", // "browser" | "terminal" | "none"
+    val type: String = "browser", // "browser" | "terminal" | "files" | "none"
     val url: String = "",
     val showPreviewButton: Boolean = false, // 是否显示"切换到浏览器预览"按钮
     val previewButtonLabel: String = "", // 预览按钮的文字，空字符串时使用默认值
@@ -85,6 +85,14 @@ object WorkspaceConfigReader {
      * @param workspacePath 工作区根目录路径
      * @return 解析后的配置对象，如果不存在或解析失败则返回默认配置
      */
+    fun readForPreview(workspacePath: String, environment: String?): WorkspaceConfig {
+        val config = readConfig(workspacePath)
+        val local = environment.isNullOrBlank() || environment.equals("android", ignoreCase = true)
+        if (!local || hasConfig(workspacePath) || File(workspacePath, "index.html").isFile) return config
+        // Keep the local server available for individual file previews, not a missing home page.
+        return config.copy(preview = PreviewConfig(type = "files"))
+    }
+
     fun readConfig(workspacePath: String): WorkspaceConfig {
         val configFile = File(workspacePath, ".operit/config.json")
         

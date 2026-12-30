@@ -1,5 +1,6 @@
 package com.ai.assistance.operit.ui.features.chat.webview.workspace
 
+import com.ai.assistance.operit.util.OperitPaths
 import android.annotation.SuppressLint
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -32,7 +33,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import com.ai.assistance.operit.core.tools.AIToolHandler
 import com.ai.assistance.operit.core.tools.packTool.PackageManager
 import com.ai.assistance.operit.data.preferences.ApiPreferences
-import com.ai.assistance.operit.ui.features.chat.webview.createAndResetWorkspaceDirectory
+import com.ai.assistance.operit.ui.features.chat.webview.createWorkspaceDirectory
 import kotlinx.coroutines.*
 
 /**
@@ -120,12 +121,12 @@ fun WorkspaceSetup(chatId: String, onBindWorkspace: (String, String?) -> Unit) {
     }
 
     fun bindBuiltInWorkspace(projectType: String?) {
-        val workspaceDir =
-            if (projectType == null) {
-                createAndGetDefaultWorkspace(context, chatId)
-            } else {
-                createAndGetDefaultWorkspace(context, chatId, projectType)
-            }
+        val workspaceDir = runCatching {
+            createAndGetDefaultWorkspace(context, chatId, projectType)
+        }.getOrElse {
+            projectTypeDialogError = it.message ?: context.getString(R.string.workspace_directory_invalid)
+            return
+        }
         onBindWorkspace(workspaceDir.absolutePath, null)
         showProjectTypeDialog = false
         projectTypeDialogError = null
@@ -136,9 +137,10 @@ fun WorkspaceSetup(chatId: String, onBindWorkspace: (String, String?) -> Unit) {
         projectTypeDialogError = null
         isImportingToolPkgTemplate = true
         scope.launch {
-            val importAttempt =
+            val importAttempt: Result<Pair<java.io.File, PackageManager.ToolPkgWorkspaceTemplateImportResult>> =
                 withContext(Dispatchers.IO) {
-                    val workspaceDir = createAndResetWorkspaceDirectory(context, chatId)
+                    val workspaceDir = runCatching { createWorkspaceDirectory(context, chatId) }
+                        .getOrElse { return@withContext Result.failure(it) }
                     packageManager.importToolPkgWorkspaceTemplate(
                         containerPackageName = template.containerPackageName,
                         templateId = template.templateId,
@@ -241,7 +243,7 @@ fun WorkspaceSetup(chatId: String, onBindWorkspace: (String, String?) -> Unit) {
 
     if (showFileBrowser) {
         FileBrowser(
-            initialPath = context.filesDir.absolutePath, // 默认应用内部目录
+            initialPath = OperitPaths.workspaceDir().absolutePath,
             onBindWorkspace = { path, env -> onBindWorkspace(path, env) },
             onCancel = { showFileBrowser = false }
         )

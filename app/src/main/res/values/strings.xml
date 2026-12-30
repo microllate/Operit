@@ -3420,7 +3420,7 @@
     <string name="workspace_rename_name_empty">名称不能为空</string>
     <string name="workspace_rename_name_invalid">名称不能包含 / 或 \\，也不能是 . 或 ..</string>
     <string name="workspace_rename_name_exists">该工作区名称已存在，请换一个</string>
-    <string name="workspace_rename_only_managed_supported">当前只支持重命名应用内部创建的工作区</string>
+    <string name="workspace_rename_only_managed_supported">仅支持重命名默认工作区目录下的项目或旧版内部工作区</string>
     <string name="workspace_rename_chat_missing">当前聊天不存在，无法重命名工作区</string>
     <string name="workspace_rename_failed">重命名工作区失败</string>
     <string name="workspace_rename_success">工作区已重命名为 %1$s</string>
