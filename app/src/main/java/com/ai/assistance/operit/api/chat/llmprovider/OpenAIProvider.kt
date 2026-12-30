@@ -16,15 +16,12 @@ import com.ai.assistance.operit.util.AppLogger
 import com.ai.assistance.operit.util.ChatMarkupRegex
 import com.ai.assistance.operit.util.ChatUtils
 import com.ai.assistance.operit.util.HttpLogSanitizer
-import com.ai.assistance.operit.util.LocaleUtils
 import com.ai.assistance.operit.util.ImagePoolManager
 import com.ai.assistance.operit.util.StreamingJsonXmlConverter
 import com.ai.assistance.operit.util.TokenCacheManager
 import com.ai.assistance.operit.util.exceptions.UserCancellationException
 import com.ai.assistance.operit.util.stream.MutableSharedStream
-import com.ai.assistance.operit.util.stream.SharedStream
 import com.ai.assistance.operit.util.stream.Stream
-import com.ai.assistance.operit.util.stream.StreamCollector
 import com.ai.assistance.operit.util.stream.TextStreamEvent
 import com.ai.assistance.operit.util.stream.TextStreamEventType
 import com.ai.assistance.operit.util.stream.withEventChannel
@@ -44,6 +41,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
+import okio.utf8Size
 import org.json.JSONArray
 import org.json.JSONObject
 import com.ai.assistance.operit.api.chat.llmprovider.MediaLinkParser
@@ -1862,6 +1860,8 @@ open class OpenAIProvider(
         var isFirstResponse: Boolean = true,
         var streamCompletionConfirmed: Boolean = false,
         val codexCalls: MutableMap<Int, JSONObject> = sortedMapOf(),
+        var codexArgumentBytes: Long = 0L,
+        var codexLastPreviewEmitMs: Long = 0L,
         val accumulatedToolCalls: MutableMap<Int, JSONObject> = mutableMapOf(),
         val toolCallState: ToolCallState = ToolCallState(),
         var lastProcessedToolIndex: Int? = null,
@@ -2592,16 +2592,27 @@ open class OpenAIProvider(
                         val name = item.optString("name")
                         if (name.isNotBlank() && name != previousName) {
                             // Presentation only. Never emit executable markup from partial arguments.
-                            val names = state.codexCalls.values.joinToString(", ", limit = 4) {
-                                it.optString("name").take(64)
-                            }
+                            val names = formatCodexToolPreviewNames(state.codexCalls, state.codexArgumentBytes)
+                            state.codexLastPreviewEmitMs = System.currentTimeMillis()
                             currentCoroutineContext()[CodexRequestSession]?.onToolPreview?.invoke(names)
                             AppLogger.d("CodexModel", "Tool preview index=$index")
                         }
                         return
                     }
                 }
-                "response.function_call_arguments.delta" -> return
+                "response.function_call_arguments.delta" -> {
+                    val deltaBytes = jsonResponse.optString("delta").utf8Size()
+                    if (deltaBytes > 0L && state.codexCalls.isNotEmpty()) {
+                        state.codexArgumentBytes += deltaBytes
+                        val now = System.currentTimeMillis()
+                        if (now - state.codexLastPreviewEmitMs >= 300L) {
+                            state.codexLastPreviewEmitMs = now
+                            val names = formatCodexToolPreviewNames(state.codexCalls, state.codexArgumentBytes)
+                            currentCoroutineContext()[CodexRequestSession]?.onToolPreview?.invoke(names)
+                        }
+                    }
+                    return
+                }
                 "response.function_call_arguments.done" -> {
                     val index = jsonResponse.optInt("output_index", -1)
                     if (jsonResponse.has("arguments")) {
@@ -2631,6 +2642,8 @@ open class OpenAIProvider(
                         }
                         emitter.emitContent(convertToolCallsToXml(calls))
                         state.codexCalls.clear()
+                        state.codexArgumentBytes = 0L
+                        state.codexLastPreviewEmitMs = 0L
                     }
                 }
             }
@@ -3499,5 +3512,21 @@ open class OpenAIProvider(
             )
         }
         return responseStream.withEventChannel(eventChannel)
+    }
+
+    private fun formatCodexToolPreviewNames(
+        codexCalls: Map<Int, JSONObject>,
+        argumentBytes: Long,
+    ): String {
+        val names = codexCalls.values.joinToString(", ", limit = 4) {
+            it.optString("name").take(64)
+        }
+        if (argumentBytes <= 0L) return names
+        val sizeText = if (argumentBytes >= 1024L) {
+            String.format(java.util.Locale.US, "%.1f KB", argumentBytes / 1024.0)
+        } else {
+            "$argumentBytes B"
+        }
+        return "$names ($sizeText)"
     }
 }

@@ -22,7 +22,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Assistant
 import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.filled.PlayArrow
@@ -108,8 +107,6 @@ fun BubbleUserMessageComposable(
     val themeSnapshot = LocalThemePreferenceSnapshot.current
     val bubbleShowAvatar = themeSnapshot.bubbleShowAvatar
     val bubbleWideLayoutEnabled = themeSnapshot.bubbleWideLayoutEnabled
-    val customUserAvatarUri = themeSnapshot.customUserAvatarUri
-    val globalUserAvatarUri by displayPreferencesManager.globalUserAvatarUri.collectAsState(initial = null)
     val globalUserName by displayPreferencesManager.globalUserName.collectAsState(initial = null)
     val showUserName = themeSnapshot.showUserName
     val avatarShapePref = themeSnapshot.avatarShape
@@ -158,15 +155,7 @@ fun BubbleUserMessageComposable(
         }
     }.collectAsState(initial = null)
 
-    val avatarUri = remember(customUserAvatarUri, globalUserAvatarUri, proxyAvatarUri, isProxySender) {
-        when {
-            isProxySender && !proxyAvatarUri.isNullOrEmpty() -> proxyAvatarUri
-            isProxySender -> null
-            !customUserAvatarUri.isNullOrEmpty() -> customUserAvatarUri
-            !globalUserAvatarUri.isNullOrEmpty() -> globalUserAvatarUri
-            else -> null
-        }
-    }
+    val avatarUri = proxyAvatarUri
     val avatarShape = remember(avatarShapePref, avatarCornerRadius) {
         if (avatarShapePref == UserPreferencesManager.AVATAR_SHAPE_SQUARE) {
             RoundedCornerShape(avatarCornerRadius.dp)
@@ -176,7 +165,7 @@ fun BubbleUserMessageComposable(
     }
     val resolvedDisplayName = if (isProxySender) proxySenderName else globalUserName
     val shouldShowResolvedName = !isHiddenPlaceholder && if (isProxySender) true else showUserName
-    val shouldShowAvatar = !isHiddenPlaceholder && bubbleShowAvatar
+    val shouldShowAvatar = isProxySender && bubbleShowAvatar
 
     // 添加状态控制内容预览
     val showContentPreview = remember { mutableStateOf(false) }
@@ -386,12 +375,12 @@ fun BubbleUserMessageComposable(
                             )
                         } else {
                             Icon(
-                                imageVector = if (isProxySender) Icons.Default.Assistant else Icons.Default.Person,
+                                imageVector = Icons.Default.Assistant,
                                 contentDescription = "User Avatar",
                                 modifier = Modifier
                                     .size(28.dp)
                                     .clip(avatarShape),
-                                tint = if (isProxySender) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
+                                tint = MaterialTheme.colorScheme.secondary,
                             )
                         }
                     }
@@ -675,12 +664,12 @@ fun BubbleUserMessageComposable(
                     )
                 } else {
                     Icon(
-                        imageVector = if (isProxySender) Icons.Default.Assistant else Icons.Default.Person,
+                        imageVector = Icons.Default.Assistant,
                         contentDescription = "User Avatar",
                         modifier = Modifier
                             .size(28.dp)
                             .clip(avatarShape),
-                        tint = if (isProxySender) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary
+                        tint = MaterialTheme.colorScheme.secondary
                     )
                 }
             }

@@ -8,7 +8,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -71,7 +71,6 @@ import com.ai.assistance.operit.util.AppLogger
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.sqrt
@@ -84,11 +83,6 @@ private data class ChatScrollNavigatorSnapshot(
 private const val LOCATOR_PREVIEW_CHAR_COUNT = 48
 private const val TAG = "ChatScrollNavigator"
 private const val NAVIGATOR_HIDE_DELAY_MS = 1200L
-
-internal data class ChatScrollMessageAnchor(
-    val absoluteTopPx: Float,
-    val heightPx: Int,
-)
 
 private data class ChatMessageLocatorEntry(
     val index: Int,
@@ -313,10 +307,7 @@ internal fun ChatScrollNavigator(
 internal fun ChatScrollNavigator(
     chatHistory: List<ChatMessage>,
     currentChatId: String? = null,
-    scrollState: ScrollState,
-    messageAnchors: Map<Long, ChatScrollMessageAnchor>,
-    viewportHeightPx: Int,
-    autoScrollToBottom: Boolean,
+    scrollState: LazyListState,
     hasNewerDisplayHistory: Boolean = false,
     loadLocatorEntries: (suspend (String, String) -> List<ChatMessageLocatorPreview>)? = null,
     onRequestLatestMessages: (() -> Unit)? = null,
@@ -326,7 +317,7 @@ internal fun ChatScrollNavigator(
     onToggleFavoriteMessage: ((Long, Boolean) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    if (chatHistory.isEmpty() || viewportHeightPx <= 0) {
+    if (chatHistory.isEmpty()) {
         return
     }
 
@@ -339,7 +330,6 @@ internal fun ChatScrollNavigator(
     var currentMessageIndex by remember(chatHistory) {
         mutableStateOf(chatHistory.lastIndex.takeIf { it >= 0 })
     }
-    val currentAutoScrollToBottom by rememberUpdatedState(autoScrollToBottom)
     val currentHasNewerDisplayHistory by rememberUpdatedState(hasNewerDisplayHistory)
     val currentOnRequestLatestMessages by rememberUpdatedState(onRequestLatestMessages)
     val currentOnAutoScrollToBottomChange by rememberUpdatedState(onAutoScrollToBottomChange)
@@ -353,7 +343,6 @@ internal fun ChatScrollNavigator(
 
     LaunchedEffect(
         scrollState,
-        viewportHeightPx,
         chatHistory.size,
         chatHistory.firstOrNull()?.timestamp,
         chatHistory.lastOrNull()?.timestamp,
@@ -363,9 +352,7 @@ internal fun ChatScrollNavigator(
                 centeredMessageIndex =
                     resolveCenteredMessageIndex(
                         scrollState = scrollState,
-                        viewportHeightPx = viewportHeightPx,
-                        chatHistory = chatHistory,
-                        messageAnchors = messageAnchors,
+                        messageCount = chatHistory.size,
                     ),
                 isScrollInProgress = scrollState.isScrollInProgress,
             )
@@ -384,30 +371,6 @@ internal fun ChatScrollNavigator(
                 userScrollSessionActive = false
             }
         }
-    }
-
-    LaunchedEffect(scrollState) {
-        var lastPosition = scrollState.value
-        snapshotFlow { scrollState.value }
-            .distinctUntilChanged()
-            .collectLatest { currentPosition ->
-                if (scrollState.isScrollInProgress) {
-                    val movedAwayFromBottom = currentPosition < lastPosition
-                    if (movedAwayFromBottom) {
-                        if (currentAutoScrollToBottom) {
-                            currentOnAutoScrollToBottomChange?.invoke(false)
-                        }
-                    } else {
-                        val isAtBottom =
-                            scrollState.value >= scrollState.maxValue &&
-                                !currentHasNewerDisplayHistory
-                        if (isAtBottom && !currentAutoScrollToBottom) {
-                            currentOnAutoScrollToBottomChange?.invoke(true)
-                        }
-                    }
-                }
-                lastPosition = currentPosition
-            }
     }
 
     val activeMessageIndex = currentMessageIndex
@@ -556,8 +519,9 @@ internal fun ChatScrollNavigator(
                             coroutineScope.launch {
                                 if (currentHasNewerDisplayHistory) {
                                     currentOnRequestLatestMessages?.invoke()
+                                } else {
+                                    scrollState.scrollToChatEnd(chatHistory.size)
                                 }
-                                scrollState.animateScrollTo(scrollState.maxValue)
                             }
                             currentOnAutoScrollToBottomChange?.invoke(true)
                         },
@@ -1144,25 +1108,13 @@ private fun resolveCenteredMessageIndex(
     return (minVisibleIndex + visibleMessageItem.index).coerceIn(0, totalMessageCount - 1)
 }
 
-private fun resolveCenteredMessageIndex(
-    scrollState: ScrollState,
-    viewportHeightPx: Int,
-    chatHistory: List<ChatMessage>,
-    messageAnchors: Map<Long, ChatScrollMessageAnchor>,
-): Int? {
-    if (viewportHeightPx <= 0 || chatHistory.isEmpty() || messageAnchors.isEmpty()) {
-        return null
-    }
-
-    val viewportCenter = scrollState.value + viewportHeightPx / 2f
-    val centeredTimestamp =
-        messageAnchors
-            .entries
-            .minByOrNull { (_, anchor) ->
-                abs((anchor.absoluteTopPx + anchor.heightPx / 2f) - viewportCenter)
-            }?.key ?: return null
-
-    return chatHistory.indexOfFirst { it.timestamp == centeredTimestamp }.takeIf { it >= 0 }
+private fun resolveCenteredMessageIndex(scrollState: LazyListState, messageCount: Int): Int? {
+    val info = scrollState.layoutInfo
+    val center = (info.viewportStartOffset + info.viewportEndOffset) / 2
+    return info.visibleItemsInfo.asSequence()
+        .filter { it.index < messageCount }
+        .minByOrNull { abs(center - center.coerceIn(it.offset, it.offset + it.size)) }
+        ?.index
 }
 
 private fun senderLabelRes(sender: String): Int =

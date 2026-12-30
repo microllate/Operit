@@ -38,7 +38,7 @@ object CodexActivation {
     @Synchronized
     fun disable(context: Context) {
         if (!prefs(context).contains("generation")) return
-        prefs(context).edit().remove("generation").remove("account").remove("model").apply()
+        prefs(context).edit().remove("generation").remove("account").remove("model").remove("scheduledDue").apply()
         WorkManager.getInstance(context).cancelAllWorkByTag(TAG)
     }
 
@@ -52,8 +52,29 @@ object CodexActivation {
     }
 
     @Synchronized
-    internal fun schedule(context: Context, generation: String, due: Long) {
+    internal fun calibrate(context: Context, account: String, usage: CodexUsageSnapshot) {
+        val state = prefs(context)
+        if (!enabled(context, account)) return
+        val generation = state.getString("generation", null) ?: return
+        val weekly = usage.sevenDayWindow
+        val due = if (weekly != null && weekly.remainingPercent == 0) {
+            weekly.resetsAtEpochSeconds
+        } else {
+            usage.fiveHourWindow?.resetsAtEpochSeconds
+        } ?: return
+        val previous = state.getLong("scheduledDue", -1L)
+        if (due <= nowSeconds() || due == previous) return
+        // Install the replacement before retiring the previous pending alarm.
+        schedule(context, generation, due)
+        if (previous >= 0L) {
+            WorkManager.getInstance(context).cancelUniqueWork("$TAG:$generation:$previous")
+        }
+    }
+
+    @Synchronized
+    internal fun schedule(context: Context, generation: String, due: Long, fromDue: Long? = null) {
         if (prefs(context).getString("generation", null) != generation) return
+        if (fromDue != null && prefs(context).getLong("scheduledDue", fromDue) != fromDue) return
         val work = OneTimeWorkRequestBuilder<CodexActivationWorker>()
             .addTag(TAG)
             .setInputData(workDataOf("generation" to generation, "due" to due))
@@ -63,6 +84,7 @@ object CodexActivation {
             .build()
         val operation = WorkManager.getInstance(context).enqueueUniqueWork("$TAG:$generation:$due", ExistingWorkPolicy.KEEP, work)
         if (due != 0L) operation.result.get()
+        prefs(context).edit().putLong("scheduledDue", due).apply()
     }
 }
 
@@ -76,10 +98,10 @@ class CodexActivationWorker(context: Context, params: WorkerParameters) : Corout
         val account = prefs.getString("account", null) ?: return@withContext Result.success()
         val model = prefs.getString("model", null) ?: return@withContext Result.success()
         fun active() = !isStopped && prefs.getString("generation", null) == generation &&
-            auth.currentAccountId() == account
+            prefs.getLong("scheduledDue", due) == due && auth.currentAccountId() == account
         if (!active()) return@withContext Result.success()
         try {
-            val usage = auth.fetchUsage().getOrThrow()
+            val usage = auth.fetchUsageForActivation().getOrThrow()
             val window = usage.fiveHourWindow ?: return@withContext Result.retry()
             val reset = window.resetsAtEpochSeconds ?: return@withContext Result.retry()
             val now = nowSeconds()
@@ -100,11 +122,11 @@ class CodexActivationWorker(context: Context, params: WorkerParameters) : Corout
                     if (!activate(account, model, token)) AppLogger.w("CodexActivation", "Request not completed")
                     ensureActive()
                     if (!active()) return@withContext Result.success()
-                    auth.fetchUsage().getOrThrow().fiveHourWindow?.resetsAtEpochSeconds
+                    auth.fetchUsageForActivation().getOrThrow().fiveHourWindow?.resetsAtEpochSeconds
                 }
             }
             if (next == null || next <= nowSeconds() || next <= due) return@withContext Result.retry()
-            if (active()) CodexActivation.schedule(applicationContext, generation, next)
+            if (active()) CodexActivation.schedule(applicationContext, generation, next, fromDue = due)
             Result.success()
         } catch (e: CancellationException) {
             throw e

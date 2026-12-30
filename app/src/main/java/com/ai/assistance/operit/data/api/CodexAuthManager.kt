@@ -9,6 +9,9 @@ import com.ai.assistance.operit.data.preferences.CodexUsagePreferences
 import com.ai.assistance.operit.util.AppLogger
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
@@ -121,7 +124,12 @@ class CodexAuthManager private constructor(private val context: Context) {
 
     fun currentResidency(): String? = preferences.currentState()?.residency
 
-    suspend fun fetchUsage(): Result<CodexUsageSnapshot> {
+    suspend fun fetchUsage(): Result<CodexUsageSnapshot> = fetchUsage(calibrate = true)
+
+    // The worker schedules its successor after deciding whether activation is needed.
+    internal suspend fun fetchUsageForActivation(): Result<CodexUsageSnapshot> = fetchUsage(calibrate = false)
+
+    private suspend fun fetchUsage(calibrate: Boolean): Result<CodexUsageSnapshot> {
         return try {
             val accessToken = getValidAccessToken()
             val accountId = currentAccountId()
@@ -132,9 +140,21 @@ class CodexAuthManager private constructor(private val context: Context) {
                 residency = currentResidency(),
             )
             if (result.isSuccess) {
-                usagePreferences.save(accountId, result.getOrThrow())
+                val usage = result.getOrThrow()
+                usagePreferences.save(accountId, usage)
+                if (calibrate) {
+                    try {
+                        withContext(Dispatchers.IO) { CodexActivation.calibrate(context, accountId, usage) }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        AppLogger.w(TAG, "Quota calibration failed: ${e.javaClass.simpleName}")
+                    }
+                }
             }
             result
+        } catch (e: CancellationException) {
+            throw e
         } catch (error: Exception) {
             AppLogger.e(TAG, "Failed to prepare Codex usage request", error)
             Result.failure(error)

@@ -1,113 +1,83 @@
 package com.ai.assistance.operit.ui.features.chat.components
 
-import android.widget.Toast
-import androidx.compose.animation.core.RepeatMode
 import android.content.Intent
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.withFrameNanos
-import androidx.compose.animation.core.StartOffset
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.keyframes
-import androidx.compose.animation.core.rememberInfiniteTransition
+import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.filled.AccountTree
+import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.filled.Reply
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Summarize
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.PopupProperties
 import com.ai.assistance.operit.R
+import com.ai.assistance.operit.api.chat.llmprovider.MediaLinkParser
 import com.ai.assistance.operit.data.model.AiReference
 import com.ai.assistance.operit.data.model.ChatMessage
 import com.ai.assistance.operit.data.model.ChatMessageDisplayMode
 import com.ai.assistance.operit.data.model.ChatMessageLocatorPreview
-
-import androidx.compose.ui.window.PopupProperties
-
-import androidx.compose.material.icons.filled.AutoFixHigh
-
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.Reply
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.AccountTree
-import androidx.compose.material.icons.filled.Summarize
-import androidx.compose.ui.draw.alpha
-import com.ai.assistance.operit.api.chat.llmprovider.MediaLinkParser
 import com.ai.assistance.operit.plugins.chatmessage.ChatMessageMenuDialogRequest
 import com.ai.assistance.operit.plugins.chatmessage.ChatMessageMenuItemDefinition
 import com.ai.assistance.operit.plugins.chatmessage.ChatMessageMenuItemParams
@@ -115,21 +85,13 @@ import com.ai.assistance.operit.plugins.chatmessage.ChatMessageMenuItemRegistry
 import com.ai.assistance.operit.ui.common.composedsl.ToolPkgComposeDslDialogHost
 import com.ai.assistance.operit.ui.common.icons.MaterialIconNameResolver
 import com.ai.assistance.operit.ui.common.markdown.LocalChatTextSelection
-import com.ai.assistance.operit.ui.common.markdown.markdownToPlainTextForCopy
-import com.ai.assistance.operit.ui.features.chat.components.style.cursor.CursorStyleChatMessage
 import com.ai.assistance.operit.ui.features.chat.components.style.bubble.BubbleImageStyleConfig
 import com.ai.assistance.operit.ui.features.chat.components.style.bubble.BubbleStyleChatMessage
+import com.ai.assistance.operit.ui.features.chat.components.style.cursor.CursorStyleChatMessage
 import com.ai.assistance.operit.ui.theme.LocalThemePreferenceSnapshot
 import com.ai.assistance.operit.util.AppLogger
 import com.ai.assistance.operit.util.ChatMarkupRegex
-import com.ai.assistance.operit.util.LatexMathMlConverter
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import kotlin.math.roundToInt
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
  * 清理复制文本中的内部标记，保留Markdown格式和纯文本内容
@@ -204,36 +166,34 @@ enum class ChatStyle {
     BUBBLE
 }
 
-// The two-page window may drop a page at the opposite edge. A total-height delta
-// would then move the reader, so track a message in the retained page instead.
-private class ReadingAnchor(val timestamp: Long, val top: Float, var scroll: Int, val older: Boolean)
+// The footer is a real item so even a reply taller than the screen can be
+// followed to its end without calculating the height of earlier messages.
+internal suspend fun LazyListState.scrollToChatEnd(messageCount: Int) {
+    if (messageCount > 0) animateScrollToItem(messageCount)
+}
 
 private class HistoryScrollConnection(
-    private val scroll: ScrollState,
-    private val request: (HistoryScrollConnection, Boolean) -> Unit,
+    private val scroll: LazyListState,
+    private val onMove: (HistoryScrollConnection, Boolean, Boolean) -> Unit,
 ) : NestedScrollConnection {
-    var pending: ReadingAnchor? = null
+    var loading = false
+    var requestedWindow: Pair<Long, Long>? = null
 
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
         val dy = consumed.y + available.y
         if (dy == 0f || (!scroll.isScrollInProgress && available.y == 0f)) return Offset.Zero
-        val anchor = pending
-        if (anchor != null) {
-            anchor.scroll = scroll.value
+        val info = scroll.layoutInfo
+        val older = dy > 0f
+        val margin = (info.viewportEndOffset - info.viewportStartOffset) / 2
+        val nearEdge = if (older) {
+            scroll.firstVisibleItemIndex == 0 && scroll.firstVisibleItemScrollOffset <= margin
         } else {
-            val older = dy > 0f
-            val distance = if (older) scroll.value else scroll.maxValue - scroll.value
-            if (distance <= scroll.viewportSize / 4) request(this, older)
+            val last = info.visibleItemsInfo.lastOrNull() ?: return Offset.Zero
+            last.index >= info.totalItemsCount - 2 &&
+                last.offset + last.size <= info.viewportEndOffset + margin
         }
+        onMove(this, older, nearEdge)
         return Offset.Zero
-    }
-
-    fun restore(timestamp: Long, top: Float, first: Long?, last: Long?) {
-        val anchor = pending ?: return
-        if (timestamp != anchor.timestamp || timestamp == (if (anchor.older) first else last)) return
-        pending = null
-        // Keep the active drag/fling alive while compensating for the page insertion.
-        scroll.dispatchRawDelta(anchor.scroll + top - anchor.top - scroll.value)
     }
 }
 
@@ -241,7 +201,7 @@ private class HistoryScrollConnection(
 fun ChatArea(
     chatHistory: List<ChatMessage>,
     currentChatId: String,
-    scrollState: ScrollState,
+    scrollState: LazyListState,
     aiReferences: List<AiReference> = emptyList(),
     isLoading: Boolean,
     enableDialogs: Boolean = true,
@@ -299,48 +259,59 @@ fun ChatArea(
     showChatFloatingDotsAnimation: Boolean = true,
 ) {
     val context = LocalContext.current
-    val density = LocalDensity.current
     val coroutineScope = rememberCoroutineScope()
     val themeSnapshot = LocalThemePreferenceSnapshot.current
     val showMessageTokenStats = themeSnapshot.showMessageTokenStats
     val showMessageTimingStats = themeSnapshot.showMessageTimingStats
     val showMessageTokenSpeed = themeSnapshot.showMessageTokenSpeed
     val showMessageTimestamp = themeSnapshot.showMessageTimestamp
-    var viewportHeightPx by remember { mutableStateOf(0) }
-    val messageAnchors = remember(currentChatId) { mutableStateMapOf<Long, ChatScrollMessageAnchor>() }
+    val timeZoneId = rememberChatTimeZoneId()
     var pendingJumpToMessageTimestamp by remember(currentChatId) { mutableStateOf<Long?>(null) }
     val lastMessage = chatHistory.lastOrNull()
     val pagingScope = key(currentChatId, scrollState) { rememberCoroutineScope() }
-    val requestPage = rememberUpdatedState<(HistoryScrollConnection, Boolean) -> Unit> { connection, older ->
+    val messageKeys = remember(currentChatId, chatHistory) {
+        val occurrences = mutableMapOf<Long, Int>()
+        chatHistory.map { message ->
+            val occurrence = occurrences[message.timestamp] ?: 0
+            occurrences[message.timestamp] = occurrence + 1
+            "$currentChatId:${message.timestamp}:$occurrence"
+        }
+    }
+    val window = chatHistory.firstOrNull()?.let { it.timestamp to chatHistory.last().timestamp }
+    val requestPage = rememberUpdatedState<(HistoryScrollConnection, Boolean, Boolean) -> Unit> { connection, older, nearEdge ->
+        // Only gestures change follow mode. Prepending/removing a page also changes
+        // list indices, but that must never be interpreted as a scroll to the end.
+        val follow = !older && !scrollState.canScrollForward && !hasNewerDisplayHistory
+        if (follow != autoScrollToBottom) onAutoScrollToBottomChange?.invoke(follow)
         val load = if (older) onLoadOlderDisplayWindow else onLoadNewerDisplayWindow
         val canPage = if (older) hasOlderDisplayHistory else hasNewerDisplayHistory
-        val edge = if (older) chatHistory.firstOrNull() else lastMessage
-        val top = edge?.let { messageAnchors[it.timestamp]?.absoluteTopPx }
-        if (load != null && canPage && !isLoadingDisplayWindow && !isMultiSelectMode &&
-            edge != null && top != null
+        if (nearEdge && !connection.loading && load != null && canPage && !isLoadingDisplayWindow &&
+            !isMultiSelectMode && window != null
         ) {
-            pendingJumpToMessageTimestamp = null
-            val anchor = ReadingAnchor(edge.timestamp, top, scrollState.value, older)
-            connection.pending = anchor
-            onAutoScrollToBottomChange?.invoke(false)
-            pagingScope.launch {
-                try {
-                    if (load()) {
-                        // Allow the new window to compose and report its positions before releasing the lock.
-                        withFrameNanos { }
-                        withFrameNanos { }
+            if (connection.requestedWindow != window) {
+                connection.requestedWindow = window
+                connection.loading = true
+                pendingJumpToMessageTimestamp = null
+                pagingScope.launch {
+                    var loaded = false
+                    try {
+                        loaded = load()
+                    } finally {
+                        connection.loading = false
+                        if (!loaded) connection.requestedWindow = null
                     }
-                } finally {
-                    if (connection.pending === anchor) connection.pending = null
                 }
             }
         }
     }
     val paging = remember(currentChatId, scrollState) {
-        HistoryScrollConnection(scrollState) { connection, older -> requestPage.value(connection, older) }
+        HistoryScrollConnection(scrollState) { connection, older, nearEdge ->
+            requestPage.value(connection, older, nearEdge)
+        }
     }
-    val pendingTargetAnchor =
-        pendingJumpToMessageTimestamp?.let { targetTimestamp -> messageAnchors[targetTimestamp] }
+    androidx.compose.runtime.SideEffect {
+        if (paging.requestedWindow != window) paging.requestedWindow = null
+    }
     var hasLastAiMessageStartedStreaming by remember(lastMessage?.timestamp) {
         mutableStateOf(lastMessage?.run { sender == "ai" && content.isNotBlank() } == true)
     }
@@ -354,6 +325,8 @@ fun ChatArea(
 
     val lastMessageContentLength = lastMessage?.content?.length
     LaunchedEffect(
+        currentChatId,
+        lastMessage?.timestamp,
         autoScrollToBottom,
         messagesCount,
         hasNewerDisplayHistory,
@@ -367,7 +340,7 @@ fun ChatArea(
                 onShowLatestDisplayWindow != null
         ) {
             onShowLatestDisplayWindow.invoke()
-        } else if (autoScrollToBottom && messagesCount > 0) {
+        } else if (autoScrollToBottom && !isLoadingDisplayWindow && !hasNewerDisplayHistory && messagesCount > 0) {
             pendingJumpToMessageTimestamp = lastMessage?.timestamp
         }
     }
@@ -377,27 +350,18 @@ fun ChatArea(
         messagesCount,
         chatHistory.firstOrNull()?.timestamp,
         chatHistory.lastOrNull()?.timestamp,
-        pendingTargetAnchor,
-        scrollState.maxValue,
     ) {
-        val targetTimestamp = pendingJumpToMessageTimestamp ?: return@LaunchedEffect
-        val targetIndex = chatHistory.indexOfFirst { it.timestamp == targetTimestamp }
-        if (targetIndex < 0) {
-            return@LaunchedEffect
+        val target = pendingJumpToMessageTimestamp ?: return@LaunchedEffect
+        val index = chatHistory.indexOfFirst { it.timestamp == target }
+        if (index < 0) return@LaunchedEffect
+        val latest = index == messagesCount - 1 && !hasNewerDisplayHistory
+        onAutoScrollToBottomChange?.invoke(latest)
+        try {
+            if (latest) scrollState.scrollToChatEnd(messagesCount)
+            else scrollState.animateScrollToItem(index)
+        } finally {
+            if (pendingJumpToMessageTimestamp == target) pendingJumpToMessageTimestamp = null
         }
-
-        val targetAnchor = pendingTargetAnchor ?: return@LaunchedEffect
-        val isActualLatestMessage = targetIndex == messagesCount - 1 && !hasNewerDisplayHistory
-        onAutoScrollToBottomChange?.invoke(isActualLatestMessage)
-
-        if (targetIndex == messagesCount - 1) {
-            scrollState.animateScrollTo(scrollState.maxValue)
-        } else {
-            val targetOffset =
-                targetAnchor.absoluteTopPx.roundToInt().coerceIn(0, scrollState.maxValue)
-            scrollState.animateScrollTo(targetOffset)
-        }
-        pendingJumpToMessageTimestamp = null
     }
 
     LaunchedEffect(lastMessage?.timestamp, lastMessage?.contentStream) {
@@ -420,18 +384,6 @@ fun ChatArea(
         }
     }
 
-    LaunchedEffect(
-        messagesCount,
-        chatHistory.firstOrNull()?.timestamp,
-        chatHistory.lastOrNull()?.timestamp,
-    ) {
-        val visibleTimestamps = chatHistory.mapTo(mutableSetOf()) { it.timestamp }
-        messageAnchors.keys
-            .toList()
-            .filterNot { it in visibleTimestamps }
-            .forEach(messageAnchors::remove)
-    }
-
     val isLatestMessageVisible = messagesCount > 0 && !hasNewerDisplayHistory
     val showLoadingIndicator =
         isLatestMessageVisible &&
@@ -449,144 +401,113 @@ fun ChatArea(
             showLoadingIndicator &&
             chatStyle == ChatStyle.BUBBLE &&
             lastMessage?.sender == "ai"
-    Box(
-        modifier =
-            modifier
-                .background(Color.Transparent)
-                .onGloballyPositioned { coordinates ->
-                    viewportHeightPx = coordinates.size.height
-                },
-    ) {
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = horizontalPadding)
-                    .nestedScroll(paging)
-                    .verticalScroll(scrollState)
-                    .background(Color.Transparent)
-                    .padding(top = topPadding, bottom = bottomPadding),
+    Box(modifier = modifier.background(Color.Transparent)) {
+        LazyColumn(
+            state = scrollState,
+            modifier = Modifier.matchParentSize().padding(horizontal = horizontalPadding).nestedScroll(paging),
+            contentPadding = PaddingValues(top = topPadding, bottom = bottomPadding),
         ) {
-            val timestampKeyOccurrences = mutableMapOf<Long, Int>()
-            chatHistory.forEachIndexed { actualIndex, message ->
-                val isLastAiMessage = actualIndex == messagesCount - 1 && message.sender == "ai"
-                val shouldHide = shouldHideLastAiMessage && isLastAiMessage
-                val timestampKeyOccurrence = timestampKeyOccurrences[message.timestamp] ?: 0
-                timestampKeyOccurrences[message.timestamp] = timestampKeyOccurrence + 1
-
-                key(message.timestamp, timestampKeyOccurrence) {
-                    Box(
-                        modifier =
-                            Modifier.onGloballyPositioned { coordinates ->
-                                val top = coordinates.positionInParent().y
-                                paging.restore(message.timestamp, top, chatHistory.firstOrNull()?.timestamp, lastMessage?.timestamp)
-                                messageAnchors[message.timestamp] =
-                                    ChatScrollMessageAnchor(
-                                        absoluteTopPx = top,
-                                        heightPx = coordinates.size.height,
-                                    )
-                            },
-                    ) {
-                        MessageItem(
-                            index = actualIndex,
-                            currentChatId = currentChatId,
-                            message = message,
-                            enableDialogs = enableDialogs,
-                            userMessageColor = userMessageColor,
-                            aiMessageColor = aiMessageColor,
-                            userTextColor = userTextColor,
-                            aiTextColor = aiTextColor,
-                            systemMessageColor = systemMessageColor,
-                            systemTextColor = systemTextColor,
-                            thinkingBackgroundColor = thinkingBackgroundColor,
-                            thinkingTextColor = thinkingTextColor,
-                            onSelectMessageToEdit = onSelectMessageToEdit,
-                            onCopyMessage = onCopyMessage,
-                            onDeleteMessage = onDeleteMessage,
-                            onDeleteCurrentMessageVariant = onDeleteCurrentMessageVariant,
-                            onDeleteMessagesFrom = onDeleteMessagesFrom,
-                            onRollbackToMessage = onRollbackToMessage,
-                            onRegenerateMessage = onRegenerateMessage,
-                            onSwitchMessageVariant = onSwitchMessageVariant,
-                            onSpeakMessage = onSpeakMessage,
-                            onReplyToMessage = onReplyToMessage,
-                            onToggleFavoriteMessage = onToggleFavoriteMessage,
-                            onCreateBranch = onCreateBranch,
-                            onInsertSummary = onInsertSummary,
-                            onMentionRoleFromAvatar = onMentionRoleFromAvatar,
-                            chatStyle = chatStyle,
-                            showMessageTokenStats = showMessageTokenStats,
-                            showMessageTimingStats = showMessageTimingStats,
-                            showMessageTokenSpeed = showMessageTokenSpeed,
-                            showMessageTimestamp = showMessageTimestamp,
-                            cursorUserBubbleLiquidGlass = cursorUserBubbleLiquidGlass,
-                            cursorUserBubbleWaterGlass = cursorUserBubbleWaterGlass,
-                            bubbleUserBubbleLiquidGlass = bubbleUserBubbleLiquidGlass,
-                            bubbleUserBubbleWaterGlass = bubbleUserBubbleWaterGlass,
-                            isHidden = shouldHide,
-                            isMultiSelectMode = isMultiSelectMode,
-                            isSelected = selectedMessageIndices.contains(actualIndex),
-                            onToggleSelection = { onToggleMessageSelection?.invoke(actualIndex) },
-                            onToggleMultiSelectMode = onToggleMultiSelectMode,
-                            messageIndex = actualIndex,
-                            bubbleUserImageStyle = bubbleUserImageStyle,
-                            bubbleUserRoundedCornersEnabled = bubbleUserRoundedCornersEnabled,
-                            bubbleUserContentPaddingLeft = bubbleUserContentPaddingLeft,
-                            bubbleUserContentPaddingRight = bubbleUserContentPaddingRight,
-                        )
+            items(count = messagesCount, key = { messageKeys[it] }) { actualIndex ->
+                val message = chatHistory[actualIndex]
+                val shouldHide = shouldHideLastAiMessage && actualIndex == messagesCount - 1
+                Column {
+                    MessageItem(
+                        index = actualIndex,
+                        currentChatId = currentChatId,
+                        message = message,
+                        enableDialogs = enableDialogs,
+                        userMessageColor = userMessageColor,
+                        aiMessageColor = aiMessageColor,
+                        userTextColor = userTextColor,
+                        aiTextColor = aiTextColor,
+                        systemMessageColor = systemMessageColor,
+                        systemTextColor = systemTextColor,
+                        thinkingBackgroundColor = thinkingBackgroundColor,
+                        thinkingTextColor = thinkingTextColor,
+                        onSelectMessageToEdit = onSelectMessageToEdit,
+                        onCopyMessage = onCopyMessage,
+                        onDeleteMessage = onDeleteMessage,
+                        onDeleteCurrentMessageVariant = onDeleteCurrentMessageVariant,
+                        onDeleteMessagesFrom = onDeleteMessagesFrom,
+                        onRollbackToMessage = onRollbackToMessage,
+                        onRegenerateMessage = onRegenerateMessage,
+                        onSwitchMessageVariant = onSwitchMessageVariant,
+                        onSpeakMessage = onSpeakMessage,
+                        onReplyToMessage = onReplyToMessage,
+                        onToggleFavoriteMessage = onToggleFavoriteMessage,
+                        onCreateBranch = onCreateBranch,
+                        onInsertSummary = onInsertSummary,
+                        onMentionRoleFromAvatar = onMentionRoleFromAvatar,
+                        chatStyle = chatStyle,
+                        showMessageTokenStats = showMessageTokenStats,
+                        showMessageTimingStats = showMessageTimingStats,
+                        showMessageTokenSpeed = showMessageTokenSpeed,
+                        showMessageTimestamp = showMessageTimestamp,
+                        timeZoneId = timeZoneId,
+                        cursorUserBubbleLiquidGlass = cursorUserBubbleLiquidGlass,
+                        cursorUserBubbleWaterGlass = cursorUserBubbleWaterGlass,
+                        bubbleUserBubbleLiquidGlass = bubbleUserBubbleLiquidGlass,
+                        bubbleUserBubbleWaterGlass = bubbleUserBubbleWaterGlass,
+                        isHidden = shouldHide,
+                        isMultiSelectMode = isMultiSelectMode,
+                        isSelected = selectedMessageIndices.contains(actualIndex),
+                        onToggleSelection = { onToggleMessageSelection?.invoke(actualIndex) },
+                        onToggleMultiSelectMode = onToggleMultiSelectMode,
+                        messageIndex = actualIndex,
+                        bubbleUserImageStyle = bubbleUserImageStyle,
+                        bubbleUserRoundedCornersEnabled = bubbleUserRoundedCornersEnabled,
+                        bubbleUserContentPaddingLeft = bubbleUserContentPaddingLeft,
+                        bubbleUserContentPaddingRight = bubbleUserContentPaddingRight,
+                    )
+                    if (actualIndex < messagesCount - 1 || showLoadingIndicator) {
+                        Spacer(modifier = Modifier.height(24.dp))
                     }
                 }
-
-                if (actualIndex < messagesCount - 1 || showLoadingIndicator) {
-                    Spacer(modifier = Modifier.height(24.dp))
-                }
             }
-
-            if (showLoadingIndicator) {
-                when (chatStyle) {
-                    ChatStyle.BUBBLE -> {
-                        Column(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 0.dp)
-                                    .offset(y = (-24).dp),
-                        ) {
-                            Box(modifier = Modifier.padding(start = 16.dp)) {
-                                if (showChatFloatingDotsAnimation) {
-                                    LoadingDotsIndicator(aiTextColor)
+            item(key = "chat-end:$currentChatId") {
+                if (showLoadingIndicator) {
+                    when (chatStyle) {
+                        ChatStyle.BUBBLE -> {
+                            Column(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 0.dp)
+                                        .offset(y = (-24).dp),
+                            ) {
+                                Box(modifier = Modifier.padding(start = 16.dp)) {
+                                    if (showChatFloatingDotsAnimation) {
+                                        LoadingDotsIndicator(aiTextColor)
+                                    }
                                 }
                             }
                         }
-                    }
 
-                    ChatStyle.CURSOR -> {
-                        Column(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 0.dp),
-                        ) {
-                            Box(modifier = Modifier.padding(start = 16.dp)) {
-                                if (showChatFloatingDotsAnimation) {
-                                    LoadingDotsIndicator(aiTextColor)
+                        ChatStyle.CURSOR -> {
+                            Column(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 0.dp),
+                            ) {
+                                Box(modifier = Modifier.padding(start = 16.dp)) {
+                                    if (showChatFloatingDotsAnimation) {
+                                        LoadingDotsIndicator(aiTextColor)
+                                    }
                                 }
                             }
                         }
                     }
                 }
-            }
 
-            Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(16.dp))
+            }
         }
 
         ChatScrollNavigator(
             chatHistory = chatHistory,
             currentChatId = currentChatId,
             scrollState = scrollState,
-            messageAnchors = messageAnchors,
-            viewportHeightPx = viewportHeightPx,
-            autoScrollToBottom = autoScrollToBottom,
             hasNewerDisplayHistory = hasNewerDisplayHistory,
             loadLocatorEntries = loadMessageLocatorEntries,
             onRequestLatestMessages = onShowLatestDisplayWindow,
@@ -667,6 +588,7 @@ private fun MessageItem(
     showMessageTimingStats: Boolean = false,
     showMessageTokenSpeed: Boolean = false,
     showMessageTimestamp: Boolean = false,
+    timeZoneId: String,
     cursorUserBubbleLiquidGlass: Boolean = false,
     cursorUserBubbleWaterGlass: Boolean = false,
     bubbleUserBubbleLiquidGlass: Boolean = false,
@@ -709,7 +631,7 @@ private fun MessageItem(
             message = message
         )
 
-    fun copyMessage() {
+    fun showCopyPreview() {
         copyPreviewContent = MessageCopyContent(
             markdownSource = cleanMessageContentForCopy(message.content),
             xmlSource = cleanMessageContentForXmlCopy(message.content),
@@ -816,7 +738,14 @@ private fun MessageItem(
             if (canSelectText && message.sender == "ai" && message.contentStream == null && message.content.isNotBlank()) {
                 val tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = ::copyMessage) {
+                    val clipboardManager = LocalClipboardManager.current
+                    IconButton(onClick = {
+                        coroutineScope.launch {
+                            val text = renderCopyText(context, message.content, clean = true)
+                            clipboardManager.setText(AnnotatedString(text))
+                            onCopyMessage?.invoke(message)
+                        }
+                    }) {
                         Icon(Icons.Default.ContentCopy, stringResource(R.string.copy_message), Modifier.size(19.dp), tint)
                     }
                     if (onSpeakMessage != null) {
@@ -857,6 +786,7 @@ private fun MessageItem(
                     showMessageTimingStats = showMessageTimingStats,
                     showMessageTokenSpeed = showMessageTokenSpeed,
                     showMessageTimestamp = showMessageTimestamp,
+                    timeZoneId = timeZoneId,
                     onSelectVariant = { targetVariantIndex ->
                         onSwitchMessageVariant?.invoke(index, targetVariantIndex)
                     },
@@ -886,7 +816,7 @@ private fun MessageItem(
                         )
                     },
                     onClick = {
-                        copyMessage()
+                        showCopyPreview()
                         showContextMenu = false
                     },
                     leadingIcon = {
@@ -1308,376 +1238,6 @@ private fun MessageItem(
             ToolPkgComposeDslDialogHost(
                 request = dialogRequest,
                 onDismiss = { toolPkgDialogRequest = null }
-            )
-        }
-    }
-}
-
-private enum class MessageCopyMode {
-    PLAIN_TEXT,
-    MARKDOWN_SOURCE,
-    XML_SOURCE,
-}
-
-private const val COPY_PREVIEW_SHEET_HEIGHT_FRACTION = 0.7f
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
-@Composable
-private fun MessageCopyPreviewBottomSheet(
-    content: MessageCopyContent,
-    onDismiss: () -> Unit,
-) {
-    val context = LocalContext.current
-    val clipboardManager = LocalClipboardManager.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val screenHeightDp = LocalConfiguration.current.screenHeightDp.dp
-    val sheetMaxHeight =
-        remember(screenHeightDp) {
-            (screenHeightDp * COPY_PREVIEW_SHEET_HEIGHT_FRACTION).coerceIn(200.dp, 720.dp)
-        }
-    var copyMode by remember(content) { mutableStateOf(MessageCopyMode.PLAIN_TEXT) }
-    var plainText by remember(content.markdownSource) { mutableStateOf<String?>(null) }
-    LaunchedEffect(content.markdownSource, context) {
-        plainText =
-            withContext(Dispatchers.Default) {
-                markdownToPlainTextForCopy(content.markdownSource) { formulas ->
-                    LatexMathMlConverter.convertAll(context, formulas)
-                }
-            }
-    }
-    val displayedText = when (copyMode) {
-        MessageCopyMode.PLAIN_TEXT -> plainText.orEmpty()
-        MessageCopyMode.MARKDOWN_SOURCE -> content.markdownSource
-        MessageCopyMode.XML_SOURCE -> content.xmlSource
-    }
-    val copyButtonText = when (copyMode) {
-        MessageCopyMode.PLAIN_TEXT -> stringResource(R.string.copy_plain_text)
-        MessageCopyMode.MARKDOWN_SOURCE -> stringResource(R.string.copy_markdown_source)
-        MessageCopyMode.XML_SOURCE -> stringResource(R.string.copy_xml_source)
-    }
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = sheetMaxHeight)
-                .padding(start = 20.dp, end = 20.dp, bottom = 24.dp)
-        ) {
-            Text(
-                text = stringResource(id = R.string.copy_message),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(bottom = 12.dp)
-            )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(bottom = 12.dp)
-            ) {
-                FilterChip(
-                    selected = copyMode == MessageCopyMode.PLAIN_TEXT,
-                    onClick = { copyMode = MessageCopyMode.PLAIN_TEXT },
-                    label = { Text(stringResource(R.string.plain_text)) }
-                )
-                FilterChip(
-                    selected = copyMode == MessageCopyMode.MARKDOWN_SOURCE,
-                    onClick = { copyMode = MessageCopyMode.MARKDOWN_SOURCE },
-                    label = { Text(stringResource(R.string.markdown_source)) }
-                )
-                FilterChip(
-                    selected = copyMode == MessageCopyMode.XML_SOURCE,
-                    onClick = { copyMode = MessageCopyMode.XML_SOURCE },
-                    label = { Text(stringResource(R.string.xml_source)) }
-                )
-            }
-            if (copyMode == MessageCopyMode.PLAIN_TEXT && plainText == null) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(120.dp)
-                        .padding(bottom = 12.dp)
-                ) {
-                    CircularProgressIndicator()
-                }
-            } else {
-                SelectionContainer(
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(bottom = 12.dp)
-                ) {
-                    Text(
-                        text = displayedText,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-            ) {
-                TextButton(
-                    enabled = copyMode != MessageCopyMode.PLAIN_TEXT || plainText != null,
-                    onClick = {
-                        clipboardManager.setText(AnnotatedString(displayedText))
-                        Toast.makeText(
-                            context,
-                            context.getString(R.string.message_copied_to_clipboard),
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                ) {
-                    Text(text = copyButtonText)
-                }
-            }
-        }
-    }
-}
-
-private fun hasDisplayableTokenStats(message: ChatMessage): Boolean {
-    return message.inputTokens > 0 || message.cachedInputTokens > 0 || message.outputTokens > 0
-}
-
-internal fun calculateMessageTokenSpeed(outputTokens: Long, outputDurationMs: Long): Double? {
-    if (outputTokens <= 0L || outputDurationMs <= 0L) return null
-    return outputTokens.toDouble() * 1000.0 / outputDurationMs.toDouble()
-}
-
-private fun hasDisplayableTokenSpeedStats(message: ChatMessage): Boolean {
-    return calculateMessageTokenSpeed(message.outputTokens, message.outputDurationMs) != null
-}
-
-private fun hasDisplayableTimingStats(message: ChatMessage): Boolean {
-    return message.waitDurationMs > 0L || message.outputDurationMs > 0L
-}
-
-private fun hasDisplayableMessageTimestamp(message: ChatMessage): Boolean {
-    return message.completedAt > 0L
-}
-
-private fun formatCompactDuration(durationMs: Long): String {
-    if (durationMs <= 0L) return "0ms"
-    return if (durationMs >= 1000L) {
-        if (durationMs >= 10_000L) {
-            String.format(Locale.getDefault(), "%.0fs", durationMs / 1000f)
-        } else {
-            String.format(Locale.getDefault(), "%.1fs", durationMs / 1000f)
-        }
-    } else {
-        "${durationMs}ms"
-    }
-}
-
-private fun formatCompactTokenSpeed(tokenSpeed: Double): String {
-    return String.format(Locale.getDefault(), "%.1f", tokenSpeed)
-}
-
-private fun formatCompactTimestamp(completedAt: Long): String {
-    if (completedAt <= 0L) return ""
-    return SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date(completedAt))
-}
-
-@Composable
-private fun MessageFooterBar(
-    message: ChatMessage,
-    showMessageTokenStats: Boolean,
-    showMessageTimingStats: Boolean,
-    showMessageTokenSpeed: Boolean,
-    showMessageTimestamp: Boolean,
-    onSelectVariant: (Int) -> Unit,
-) {
-    val hasPrevious = message.selectedVariantIndex > 0
-    val hasNext = message.selectedVariantIndex < message.variantCount - 1
-    val context = LocalContext.current
-    val tokenSummary =
-        remember(message.inputTokens, message.cachedInputTokens, message.outputTokens) {
-            val totalTokens = message.inputTokens + message.outputTokens
-            context.getString(
-                R.string.chat_message_token_stats_compact,
-                totalTokens,
-                message.cachedInputTokens,
-                message.inputTokens,
-                message.outputTokens,
-                formatCacheHitRate(message.cachedInputTokens, message.inputTokens),
-            )
-        }
-    val timeSummary =
-        remember(message.waitDurationMs, message.outputDurationMs) {
-            val totalDuration = (message.waitDurationMs + message.outputDurationMs).coerceAtLeast(0L)
-            context.getString(
-                R.string.chat_message_timing_stats_compact,
-                formatCompactDuration(totalDuration),
-                formatCompactDuration(message.waitDurationMs),
-                formatCompactDuration(message.outputDurationMs),
-            )
-        }
-    val tokenSpeedSummary =
-        remember(message.outputTokens, message.outputDurationMs) {
-            calculateMessageTokenSpeed(
-                message.outputTokens,
-                message.outputDurationMs,
-            )?.let { tokenSpeed ->
-                context.getString(
-                    R.string.chat_message_token_speed_compact,
-                    formatCompactTokenSpeed(tokenSpeed),
-                )
-            }
-        }
-    val messageTimeSummary =
-        remember(context, message.completedAt, message.cachedInputTokens, message.inputTokens) {
-            val timestamp = context.getString(
-                R.string.chat_message_timestamp_compact,
-                formatCompactTimestamp(message.completedAt),
-            )
-            val label = context.getString(R.string.token_stats_cost_cache_hit)
-            val rate = if (message.inputTokens > 0L) {
-                formatCacheHitRate(message.cachedInputTokens, message.inputTokens)
-            } else {
-                "—"
-            }
-            "$timestamp · $label $rate"
-        }
-    val statsTextColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.68f)
-
-    Column(
-        modifier = Modifier.padding(start = 16.dp, top = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        if (message.variantCount > 1) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(R.string.chat_previous_variant),
-                    tint =
-                        if (hasPrevious) {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-                        },
-                    modifier =
-                        Modifier
-                            .size(16.dp)
-                            .clickable(enabled = hasPrevious) {
-                                onSelectVariant(message.selectedVariantIndex - 1)
-                            },
-                )
-                Text(
-                    text =
-                        stringResource(
-                            R.string.chat_message_variant_counter,
-                            message.selectedVariantIndex + 1,
-                            message.variantCount,
-                        ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                    contentDescription = stringResource(R.string.chat_next_variant),
-                    tint =
-                        if (hasNext) {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-                        },
-                    modifier =
-                        Modifier
-                            .size(16.dp)
-                            .clickable(enabled = hasNext) {
-                                onSelectVariant(message.selectedVariantIndex + 1)
-                            },
-                )
-            }
-        }
-
-        if (showMessageTokenStats && hasDisplayableTokenStats(message)) {
-            Text(
-                text = tokenSummary,
-                style = MaterialTheme.typography.labelSmall,
-                color = statsTextColor,
-            )
-        }
-
-        if (showMessageTimingStats && hasDisplayableTimingStats(message)) {
-            Text(
-                text = timeSummary,
-                style = MaterialTheme.typography.labelSmall,
-                color = statsTextColor,
-            )
-        }
-
-        if (showMessageTokenSpeed && tokenSpeedSummary != null) {
-            Text(
-                text = tokenSpeedSummary,
-                style = MaterialTheme.typography.labelSmall,
-                color = statsTextColor,
-            )
-        }
-
-        if (showMessageTimestamp && hasDisplayableMessageTimestamp(message)) {
-            Text(
-                text = messageTimeSummary,
-                style = MaterialTheme.typography.labelSmall,
-                color = statsTextColor,
-            )
-        }
-    }
-}
-
-@Composable
-private fun LoadingDotsIndicator(textColor: Color) {
-    val infiniteTransition = rememberInfiniteTransition()
-
-    Row(
-        modifier = Modifier.padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val jumpHeight = -5f
-        val animationDelay = 160
-
-        (0..2).forEach { index ->
-            val offsetY by
-            infiniteTransition.animateFloat(
-                initialValue = 0f,
-                targetValue = jumpHeight,
-                animationSpec =
-                infiniteRepeatable(
-                    animation =
-                    keyframes {
-                        durationMillis = 600
-                        0f at 0
-                        jumpHeight * 0.4f at 100
-                        jumpHeight * 0.8f at 200
-                        jumpHeight at 300
-                        jumpHeight * 0.8f at 400
-                        jumpHeight * 0.4f at 500
-                        0f at 600
-                    },
-                    repeatMode = RepeatMode.Restart,
-                    initialStartOffset = StartOffset(index * animationDelay),
-                ),
-                label = "",
-            )
-
-            Box(
-                modifier =
-                Modifier
-                    .size(6.dp)
-                    .offset(y = offsetY.dp)
-                    .background(
-                        color = textColor.copy(alpha = 0.6f),
-                        shape = CircleShape,
-                    ),
             )
         }
     }

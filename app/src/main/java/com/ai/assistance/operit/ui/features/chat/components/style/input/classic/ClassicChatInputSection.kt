@@ -25,8 +25,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Send
@@ -43,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -71,7 +72,6 @@ import com.ai.assistance.operit.core.tools.ToolProgressBus
 import com.ai.assistance.operit.ui.common.animations.SimpleAnimatedVisibility
 import com.ai.assistance.operit.ui.features.chat.components.AttachmentChip
 import com.ai.assistance.operit.ui.features.chat.components.AttachmentSelectorPanel
-import com.ai.assistance.operit.ui.features.chat.components.FullscreenInputDialog
 import com.ai.assistance.operit.ui.features.chat.components.style.input.common.rememberMentionVisualTransformation
 import com.ai.assistance.operit.ui.features.chat.components.SimpleLinearProgressIndicator
 import com.ai.assistance.operit.ui.features.chat.components.style.input.common.PendingMessageQueuePanel
@@ -130,7 +130,6 @@ fun ClassicChatInputSection(
     onSendPendingQueueMessage: (Long) -> Unit = {}
 ) {
     val showTokenLimitDialog = remember { mutableStateOf(false) }
-    val showFullscreenInput = remember { mutableStateOf(false) }
     val context = LocalContext.current
     val richInputState = remember {
         TextFieldState(initialText = userMessage.text, initialSelection = userMessage.selection)
@@ -619,18 +618,6 @@ fun ClassicChatInputSection(
                                 }
                                 innerTextField()
                             }
-
-                            IconButton(
-                                onClick = { showFullscreenInput.value = true },
-                                modifier = Modifier.size(30.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Fullscreen,
-                                    contentDescription = stringResource(R.string.chat_fullscreen_input),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            }
                         }
                     },
                 )
@@ -685,10 +672,7 @@ fun ClassicChatInputSection(
                         .clip(CircleShape)
                         .background(
                             when {
-                                showCancelAction ->
-                                    MaterialTheme
-                                        .colorScheme
-                                        .error
+                                showCancelAction -> lerp(colorScheme.surfaceVariant, colorScheme.primary, 0.16f)
                                 showQueueAction ->
                                     MaterialTheme.colorScheme.tertiary
 
@@ -742,7 +726,7 @@ fun ClassicChatInputSection(
                 ) {
                     val iconTint =
                         when {
-                            showCancelAction -> MaterialTheme.colorScheme.onError
+                            showCancelAction -> lerp(colorScheme.onSurface, colorScheme.primary, 0.25f)
                             showQueueAction -> MaterialTheme.colorScheme.onTertiary
                             canSendMessage ->
                                 if (isOverTokenLimit)
@@ -755,7 +739,7 @@ fun ClassicChatInputSection(
                     Icon(
                         imageVector =
                         when {
-                            showCancelAction -> Icons.Default.Close
+                            showCancelAction -> Icons.Rounded.Stop
                             showQueueAction -> Icons.Default.Add
                             canSendMessage -> Icons.AutoMirrored.Filled.Send
                             else -> Icons.Default.Mic
@@ -768,7 +752,7 @@ fun ClassicChatInputSection(
                             else -> context.getString(R.string.voice_input)
                         },
                         tint = iconTint,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(if (showCancelAction) 26.dp else 18.dp)
                     )
                 }
 
@@ -808,15 +792,6 @@ fun ClassicChatInputSection(
                 userQuery = userMessage.text,
                 onDismiss = { setShowAttachmentPanel(false) }
             )
-
-            if (showFullscreenInput.value) {
-                FullscreenInputDialog(
-                    value = userMessage,
-                    onValueChange = onUserMessageChange,
-                    onDismiss = { showFullscreenInput.value = false },
-                    onConfirm = { showFullscreenInput.value = false }
-                )
-            }
 
         }
     }

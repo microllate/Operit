@@ -58,12 +58,19 @@ internal fun traceColors(dark: Boolean) = if (dark) night else day
 // Measures visible waiting time only, not CPU activity or a worker timeout.
 @Composable
 internal fun ToolWaitBadge(state: InputProcessingState) {
-    val name = when (state) {
-        is InputProcessingState.ExecutingTool -> state.toolName
-        is InputProcessingState.ToolProgress -> state.toolName
+    val preparingPrefix = stringResource(R.string.codex_preparing_tools, "").substringBefore("·").trim()
+    val timerKey = when (state) {
+        is InputProcessingState.ExecutingTool -> "tool:${state.toolName}"
+        is InputProcessingState.ToolProgress -> "tool:${state.toolName}"
+        is InputProcessingState.Receiving ->
+            if (preparingPrefix.isNotEmpty() && state.message.startsWith(preparingPrefix)) {
+                "prep:${state.message.substringBefore(" (").trim()}"
+            } else {
+                return
+            }
         else -> return
     }
-    key(name) {
+    key(timerKey) {
         val seconds by produceState(initialValue = 0L) {
             val start = SystemClock.elapsedRealtime()
             while (true) {
