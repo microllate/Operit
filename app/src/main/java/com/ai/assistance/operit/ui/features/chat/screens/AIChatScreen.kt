@@ -16,8 +16,9 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
@@ -28,6 +29,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import com.ai.assistance.operit.ui.components.CustomScaffold
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -257,8 +260,6 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
     val showChatHistorySelector by actualViewModel.showChatHistorySelector.collectAsState()
     val chatHistories by actualViewModel.chatHistories.collectAsState()
     val currentChatId by actualViewModel.currentChatId.collectAsState()
-    val hasNewerDisplayHistory by actualViewModel.hasNewerDisplayHistory.collectAsState()
-    val isLoadingDisplayWindow by actualViewModel.isLoadingDisplayWindow.collectAsState()
     val popupMessage by actualViewModel.popupMessage.collectAsState()
     val chatViewRuntime = if (isFloatingMode) "floating" else "main"
     val chatViewId = rememberSaveable { UUID.randomUUID().toString() }
@@ -302,8 +303,6 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
             )
         }
     }
-    // 收集滚动事件
-    val scrollToBottomEvent = actualViewModel.scrollToBottomEvent
     // 从ViewModel收集新的状态
     val shouldShowConfigDialog by actualViewModel.shouldShowConfigDialog.collectAsState()
     val isWorkspaceOpen by actualViewModel.isWorkspaceOpen.collectAsState()
@@ -573,37 +572,12 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
         }
     }
     val imeBottomPx = WindowInsets.ime.getBottom(density)
-    val latestChatHistory by rememberUpdatedState(chatHistory)
-    val latestAutoScrollToBottom by rememberUpdatedState(autoScrollToBottom)
-    val latestHasNewerDisplayHistory by rememberUpdatedState(hasNewerDisplayHistory)
-    val latestIsLoadingDisplayWindow by rememberUpdatedState(isLoadingDisplayWindow)
-
-    // 处理来自ViewModel的滚动事件（流式输出时）
     val scrollLifecycle by codexLifecycle.currentStateFlow.collectAsState()
     val chatVisible = isCurrentScreen && scrollLifecycle.isAtLeast(Lifecycle.State.STARTED)
-    // Only react to opening, not every frame of the IME animation.
-    LaunchedEffect(imeBottomPx > 0) {
-        if (imeBottomPx > 0 && chatVisible && autoScrollToBottom) bottomRequest += 1
-    }
     LaunchedEffect(chatVisible, currentChatId) {
         if (!chatVisible) return@LaunchedEffect
         // A different conversation must not inherit the previous reader's scroll lock.
         requestAutoScrollToBottom()
-        scrollToBottomEvent.collect {
-            if (
-                latestAutoScrollToBottom &&
-                    !latestHasNewerDisplayHistory &&
-                    !latestIsLoadingDisplayWindow
-            ) {
-                try {
-                    if (latestChatHistory.isNotEmpty()) {
-                        scrollState.scrollToChatEnd(latestChatHistory.size)
-                    }
-                } catch (e: Exception) {
-                    // AppLogger.e("AIChatScreen", "自动滚动失败", e)
-                }
-            }
-        }
     }
 
     // 移除原有的 snackbar 错误处理
@@ -818,6 +792,7 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
                                 scrollState = scrollState,
                                 autoScrollToBottom = autoScrollToBottom,
                                 bottomRequest = bottomRequest,
+                                onRequestBottom = requestAutoScrollToBottom,
                                 onAutoScrollToBottomChange = onAutoScrollToBottomChange,
                                 coroutineScope = coroutineScope,
                                 chatHistories = chatHistories,
@@ -1401,13 +1376,25 @@ private fun ChatInputBottomBar(
     val waifuMergeBuffer = remember(currentChatId) { mutableStateListOf<String>() }
     val latestQueueBlocked = rememberUpdatedState(isQueueBlocked)
     val latestCurrentChatId = rememberUpdatedState(currentChatId)
-    val composerInteractions = remember { MutableInteractionSource() }
-    val requestBottom by rememberUpdatedState(onRequestAutoScrollToBottom)
-    LaunchedEffect(composerInteractions) {
-        composerInteractions.interactions.collect { interaction ->
-            if (interaction is PressInteraction.Release) requestBottom()
+    // Only a completed tap requests a jump. Focus and IME changes are layout events.
+    val composerTapModifier = Modifier
+        .pointerInput(onRequestAutoScrollToBottom) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                while (true) {
+                    val change = awaitPointerEvent(PointerEventPass.Initial).changes.singleOrNull()
+                        ?: break
+                    if (change.id != down.id ||
+                        (change.position - down.position).getDistance() > viewConfiguration.touchSlop ||
+                        change.uptimeMillis - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis
+                    ) break
+                    if (!change.pressed) {
+                        onRequestAutoScrollToBottom()
+                        break
+                    }
+                }
+            }
         }
-    }
 
     fun buildChatInputHookContext(
         eventName: String,
@@ -1533,7 +1520,6 @@ private fun ChatInputBottomBar(
 
         focusManager.clearFocus()
         actualViewModel.sendTextMessage(triggerText)
-        onRequestAutoScrollToBottom()
         ChatInputHookRegistry.dispatchNotification(
             buildChatInputHookContext(
                 eventName = ChatInputEvents.SUBMITTED,
@@ -1565,7 +1551,6 @@ private fun ChatInputBottomBar(
                     }
                     focusManager.clearFocus()
                     actualViewModel.sendTextMessage(text, chatId = chatId)
-                    onRequestAutoScrollToBottom()
                     true
                 }
             } finally {
@@ -1576,6 +1561,7 @@ private fun ChatInputBottomBar(
 
     fun sendPendingMessage(id: Long) {
         val chatId = currentChatId ?: return
+        onRequestAutoScrollToBottom()
         if (latestQueueBlocked.value) {
             actualViewModel.prioritizePendingMessage(chatId, id)
             if (!attachToTurn(chatId)) {
@@ -1666,6 +1652,8 @@ private fun ChatInputBottomBar(
                     )
                 )
             }
+            // Follow as soon as the submit hook accepts the draft, before dispatching it.
+            onRequestAutoScrollToBottom()
             val shouldUseWaifuMergeSend =
                 isWaifuModeEnabled &&
                     isWaifuMergeSendEnabled &&
@@ -1679,13 +1667,11 @@ private fun ChatInputBottomBar(
                 actualViewModel.updateUserMessage(TextFieldValue(""))
                 actualViewModel.resetAttachmentPanelState()
                 focusManager.clearFocus()
-                onRequestAutoScrollToBottom()
                 return@launch
             }
             focusManager.clearFocus()
             actualViewModel.sendUserMessage()
             actualViewModel.resetAttachmentPanelState()
-            onRequestAutoScrollToBottom()
             ChatInputHookRegistry.dispatchNotification(
                 buildChatInputHookContext(
                     eventName = ChatInputEvents.SUBMITTED,
@@ -1705,7 +1691,7 @@ private fun ChatInputBottomBar(
                 onUserMessageChange = { value -> handleUserMessageChange(value) },
                 enableEnterToSend = enableEnterToSend,
                 onSendMessage = sendMessage,
-                composerInteractions = composerInteractions,
+                composerTapModifier = composerTapModifier,
                 onQueueMessage = { enqueueDraftToPendingQueue() },
                 onCancelMessage = actualViewModel::cancelCurrentMessage,
                 isLoading = isLoading,
@@ -1793,7 +1779,7 @@ private fun ChatInputBottomBar(
                 onUserMessageChange = { value -> handleUserMessageChange(value) },
                 enableEnterToSend = enableEnterToSend,
                 onSendMessage = sendMessage,
-                composerInteractions = composerInteractions,
+                composerTapModifier = composerTapModifier,
                 onQueueMessage = { enqueueDraftToPendingQueue() },
                 onCancelMessage = actualViewModel::cancelCurrentMessage,
                 isLoading = isLoading,

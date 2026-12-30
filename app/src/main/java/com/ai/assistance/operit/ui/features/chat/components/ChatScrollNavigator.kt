@@ -46,7 +46,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -71,7 +70,6 @@ import com.ai.assistance.operit.util.AppLogger
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.sqrt
 
@@ -308,10 +306,8 @@ internal fun ChatScrollNavigator(
     chatHistory: List<ChatMessage>,
     currentChatId: String? = null,
     scrollState: LazyListState,
-    hasNewerDisplayHistory: Boolean = false,
     loadLocatorEntries: (suspend (String, String) -> List<ChatMessageLocatorPreview>)? = null,
-    onRequestLatestMessages: (() -> Unit)? = null,
-    onAutoScrollToBottomChange: ((Boolean) -> Unit)? = null,
+    onRequestBottom: () -> Unit,
     onJumpToMessageTimestamp: ((Long) -> Unit)? = null,
     onJumpToMessage: (Int) -> Unit,
     onToggleFavoriteMessage: ((Long, Boolean) -> Unit)? = null,
@@ -323,16 +319,12 @@ internal fun ChatScrollNavigator(
 
     val isDragged by scrollState.interactionSource.collectIsDraggedAsState()
     val currentIsDragged by rememberUpdatedState(isDragged)
-    val coroutineScope = rememberCoroutineScope()
     var showNavigatorChip by remember { mutableStateOf(false) }
     var userScrollSessionActive by remember { mutableStateOf(false) }
     var showLocatorDialog by remember { mutableStateOf(false) }
     var currentMessageIndex by remember(chatHistory) {
         mutableStateOf(chatHistory.lastIndex.takeIf { it >= 0 })
     }
-    val currentHasNewerDisplayHistory by rememberUpdatedState(hasNewerDisplayHistory)
-    val currentOnRequestLatestMessages by rememberUpdatedState(onRequestLatestMessages)
-    val currentOnAutoScrollToBottomChange by rememberUpdatedState(onAutoScrollToBottomChange)
 
     LaunchedEffect(isDragged) {
         if (isDragged) {
@@ -515,16 +507,7 @@ internal fun ChatScrollNavigator(
                         .clip(CircleShape)
                         .background(bubbleColor)
                         .border(1.dp, navigatorBorderColor, CircleShape)
-                        .clickable {
-                            coroutineScope.launch {
-                                if (currentHasNewerDisplayHistory) {
-                                    currentOnRequestLatestMessages?.invoke()
-                                } else {
-                                    scrollState.scrollToChatEnd(chatHistory.size)
-                                }
-                            }
-                            currentOnAutoScrollToBottomChange?.invoke(true)
-                        },
+                        .clickable(onClick = onRequestBottom),
             ) {
                 Box(
                     modifier = Modifier.fillMaxWidth().fillMaxHeight(),

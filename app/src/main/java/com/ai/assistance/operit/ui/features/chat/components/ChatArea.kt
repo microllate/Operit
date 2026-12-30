@@ -2,9 +2,12 @@ package com.ai.assistance.operit.ui.features.chat.components
 
 import android.content.Intent
 import android.widget.Toast
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -68,6 +72,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Dp
@@ -173,10 +178,20 @@ enum class ChatStyle {
     BUBBLE
 }
 
-// The footer is a real item so even a reply taller than the screen can be
-// followed to its end without calculating the height of earlier messages.
-internal suspend fun LazyListState.scrollToChatEnd(messageCount: Int) {
-    if (messageCount > 0) animateScrollToItem(messageCount)
+private val chatEndSpacing = 16.dp
+private val followAnimation = tween<Float>(durationMillis = 110, easing = LinearOutSlowInEasing)
+
+// While streaming, the only item after the reply is the fixed-height footer.
+// Index alone cannot tell how far a multi-screen reply extends below the viewport.
+private fun LazyListLayoutInfo.nearbyEndDistancePx(footerPx: Int): Int? {
+    val last = visibleItemsInfo.lastOrNull() ?: return null
+    val trailingPx = when (last.index) {
+        totalItemsCount - 1 -> 0
+        totalItemsCount - 2 -> footerPx
+        else -> return null
+    }
+    val distance = last.offset + last.size + trailingPx - (viewportEndOffset - afterContentPadding)
+    return distance.takeIf { it in 1..(viewportSize.height / 3) }
 }
 
 private class HistoryScrollConnection(
@@ -239,6 +254,7 @@ fun ChatArea(
     onMentionRoleFromAvatar: ((String) -> Unit)? = null, // 长按角色头像提及
     autoScrollToBottom: Boolean = true,
     bottomRequest: Int = 0,
+    onRequestBottom: () -> Unit,
     onAutoScrollToBottomChange: ((Boolean) -> Unit)? = null,
     hasOlderDisplayHistory: Boolean = false,
     hasNewerDisplayHistory: Boolean = false,
@@ -276,8 +292,7 @@ fun ChatArea(
     val timeZoneId = rememberChatTimeZoneId()
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
     val isCurrentScreen = LocalIsCurrentScreen.current && lifecycleState.isAtLeast(Lifecycle.State.STARTED)
-    var snapOnEntry by remember(currentChatId, isCurrentScreen) { mutableStateOf(isCurrentScreen) }
-    var pendingJumpToMessageTimestamp by remember(currentChatId, isCurrentScreen) { mutableStateOf<Long?>(null) }
+    var pendingJumpToMessageTimestamp by remember(currentChatId, isCurrentScreen, bottomRequest) { mutableStateOf<Long?>(null) }
     val lastMessage = chatHistory.lastOrNull()
     val pagingScope = key(currentChatId, scrollState) { rememberCoroutineScope() }
     val messageKeys = remember(currentChatId, chatHistory) {
@@ -292,7 +307,6 @@ fun ChatArea(
     val requestPage = rememberUpdatedState<(HistoryScrollConnection, Boolean, Boolean) -> Unit> { connection, older, nearEdge ->
         // Only gestures change follow mode. Prepending/removing a page also changes
         // list indices, but that must never be interpreted as a scroll to the end.
-        snapOnEntry = false
         if (older) pendingJumpToMessageTimestamp = null
         val follow = !older && !scrollState.canScrollForward && !hasNewerDisplayHistory
         if (follow != autoScrollToBottom) onAutoScrollToBottomChange?.invoke(follow)
@@ -336,51 +350,57 @@ fun ChatArea(
         }
     }
 
-    // A restored list can be measured before history or rich text has its final height.
-    // Follow layout changes only until the reader scrolls or chooses a message.
-    val trackEntry = isCurrentScreen && snapOnEntry && autoScrollToBottom &&
-        !isLoadingDisplayWindow && !hasNewerDisplayHistory && messagesCount > 0
-    LaunchedEffect(scrollState, currentChatId, trackEntry, messagesCount, isLoading) {
-        if (!trackEntry || isLoading) return@LaunchedEffect
-        snapshotFlow {
-            val info = scrollState.layoutInfo
-            info.viewportSize.height > 0 && info.totalItemsCount == messagesCount + 1 &&
-                !scrollState.isScrollInProgress && scrollState.canScrollForward
-        }.collect { offBottom ->
-            if (offBottom && snapOnEntry) scrollState.requestScrollToItem(messagesCount)
-        }
-    }
-
-    val lastMessageContentLength = lastMessage?.content?.length
+    // One owner for following the list: the editor, message insertion and the measured
+    // footer can change independently of model events (including before the first token).
+    val followLatest = isCurrentScreen && autoScrollToBottom && !isLoadingDisplayWindow &&
+        pendingJumpToMessageTimestamp == null
+    val isLatestMessageVisible = messagesCount > 0 && !hasNewerDisplayHistory
+    val showLoadingIndicator =
+        isLatestMessageVisible &&
+            isLoading &&
+            (
+                lastMessage?.sender == "user" ||
+                    lastMessage?.let {
+                        it.sender == "ai" &&
+                            it.content.isBlank() &&
+                            !hasLastAiMessageStartedStreaming
+                    } == true
+            )
+    val streamingReply by rememberUpdatedState(isLoading && !showLoadingIndicator && lastMessage?.sender == "ai")
+    val footerPx = with(LocalDensity.current) { chatEndSpacing.roundToPx() }
     LaunchedEffect(
-        isCurrentScreen,
-        currentChatId,
-        lastMessage?.timestamp,
-        autoScrollToBottom,
-        messagesCount,
-        hasNewerDisplayHistory,
-        isLoadingDisplayWindow,
-        lastMessageContentLength,
-        bottomRequest,
-        bottomPadding,
+        scrollState, currentChatId, followLatest, hasNewerDisplayHistory,
+        messagesCount, lastMessage?.timestamp, bottomRequest, footerPx,
     ) {
-        if (!isCurrentScreen) return@LaunchedEffect
-        if (
-            autoScrollToBottom &&
-                hasNewerDisplayHistory &&
-                !isLoadingDisplayWindow &&
-                onShowLatestDisplayWindow != null
+        if (!followLatest) return@LaunchedEffect
+        if (hasNewerDisplayHistory) {
+            onShowLatestDisplayWindow?.invoke()
+            return@LaunchedEffect
+        }
+        if (messagesCount == 0) return@LaunchedEffect
+
+        // The footer follows all messages. Target it even when the previous row is taller
+        // than the viewport or the editor is still changing height after submit.
+        // A fling or a cancelled animation must not cancel the layout observer.
+        if (scrollState.canScrollForward || scrollState.isScrollInProgress ||
+            scrollState.layoutInfo.totalItemsCount != messagesCount + 1
         ) {
-            onShowLatestDisplayWindow.invoke()
-        } else if (autoScrollToBottom && !isLoadingDisplayWindow && !hasNewerDisplayHistory && messagesCount > 0) {
-            if (snapOnEntry) {
-                // The footer is the item after the messages, even for a tall last reply.
-                // Keep this request pending through loading and history-window changes.
-                scrollState.requestScrollToItem(messagesCount)
-                // Hand streaming updates back to the normal animated follower.
-                if (isLoading) snapOnEntry = false
+            launch { scrollState.scrollToItem(messagesCount) }.join()
+        }
+        snapshotFlow {
+            scrollState.layoutInfo.takeIf { info ->
+                info.viewportSize.height > 0 && info.totalItemsCount == messagesCount + 1 &&
+                    !scrollState.isScrollInProgress && scrollState.canScrollForward &&
+                    pendingJumpToMessageTimestamp == null
+            }
+        }.collect { layout ->
+            if (layout == null || scrollState.isScrollInProgress) return@collect
+            val delta = if (streamingReply) layout.nearbyEndDistancePx(footerPx) else null
+            if (delta != null) {
+                // Finish one measured increment before observing further growth.
+                launch { scrollState.animateScrollBy(delta.toFloat(), followAnimation) }.join()
             } else {
-                pendingJumpToMessageTimestamp = lastMessage?.timestamp
+                scrollState.requestScrollToItem(messagesCount)
             }
         }
     }
@@ -397,8 +417,8 @@ fun ChatArea(
         val latest = index == messagesCount - 1 && !hasNewerDisplayHistory
         onAutoScrollToBottomChange?.invoke(latest)
         try {
-            if (latest) scrollState.scrollToChatEnd(messagesCount)
-            else scrollState.animateScrollToItem(index)
+            // The follow effect owns the footer once this locator request clears.
+            if (!latest) scrollState.animateScrollToItem(index)
         } finally {
             if (pendingJumpToMessageTimestamp == target) pendingJumpToMessageTimestamp = null
         }
@@ -424,18 +444,6 @@ fun ChatArea(
         }
     }
 
-    val isLatestMessageVisible = messagesCount > 0 && !hasNewerDisplayHistory
-    val showLoadingIndicator =
-        isLatestMessageVisible &&
-            isLoading &&
-            (
-                lastMessage?.sender == "user" ||
-                    lastMessage?.let {
-                        it.sender == "ai" &&
-                            it.content.isBlank() &&
-                            !hasLastAiMessageStartedStreaming
-                    } == true
-            )
     val shouldHideLastAiMessage =
         isLatestMessageVisible &&
             showLoadingIndicator &&
@@ -545,7 +553,7 @@ fun ChatArea(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(chatEndSpacing))
             }
         }
 
@@ -553,13 +561,10 @@ fun ChatArea(
             chatHistory = chatHistory,
             currentChatId = currentChatId,
             scrollState = scrollState,
-            hasNewerDisplayHistory = hasNewerDisplayHistory,
             loadLocatorEntries = loadMessageLocatorEntries,
-            onRequestLatestMessages = onShowLatestDisplayWindow,
-            onAutoScrollToBottomChange = onAutoScrollToBottomChange,
+            onRequestBottom = onRequestBottom,
             onToggleFavoriteMessage = onToggleFavoriteMessage,
             onJumpToMessageTimestamp = { targetTimestamp ->
-                snapOnEntry = false
                 pendingJumpToMessageTimestamp = targetTimestamp
                 val targetIndex = chatHistory.indexOfFirst { it.timestamp == targetTimestamp }
                 if (targetIndex >= 0) {
@@ -583,7 +588,6 @@ fun ChatArea(
                 }
             },
             onJumpToMessage = { targetIndex ->
-                snapOnEntry = false
                 chatHistory.getOrNull(targetIndex)?.let { targetMessage ->
                     val isActualLatestMessage =
                         targetIndex == messagesCount - 1 && !hasNewerDisplayHistory

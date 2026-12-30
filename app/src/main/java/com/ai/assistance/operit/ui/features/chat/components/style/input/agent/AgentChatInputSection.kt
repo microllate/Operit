@@ -6,7 +6,6 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.runtime.snapshotFlow
@@ -113,7 +112,7 @@ fun AgentChatInputSection(
     onUserMessageChange: (TextFieldValue) -> Unit,
     enableEnterToSend: Boolean = false,
     onSendMessage: () -> Unit,
-    composerInteractions: MutableInteractionSource,
+    composerTapModifier: Modifier,
     onQueueMessage: () -> Unit,
     onCancelMessage: () -> Unit,
     isLoading: Boolean,
@@ -797,7 +796,6 @@ fun AgentChatInputSection(
                     PendingAttachmentRow(attachments, onRemoveAttachment, onInsertAttachment)
                     OutlinedTextField(
                         state = richInputState,
-                        interactionSource = composerInteractions,
                         placeholder = {
                             Text(
                                 if (isWorkspaceOpen) {
@@ -808,7 +806,7 @@ fun AgentChatInputSection(
                                 style = inputTextStyle,
                             )
                         },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).contentReceiver(imagePasteReceiver).onPreviewKeyEvent(onEnterToSendKeyEvent),
+                        modifier = composerTapModifier.fillMaxWidth().heightIn(min = 44.dp).contentReceiver(imagePasteReceiver).onPreviewKeyEvent(onEnterToSendKeyEvent),
                         textStyle = inputTextStyle,
                         lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 1, maxHeightInLines = 6),
                         keyboardOptions =
@@ -1082,7 +1080,6 @@ fun AgentChatInputSection(
                         PendingAttachmentRow(attachments, onRemoveAttachment, onInsertAttachment)
                         OutlinedTextField(
                             state = richInputState,
-                            interactionSource = composerInteractions,
                             placeholder = {
                                 Text(
                                     if (isWorkspaceOpen) {
@@ -1093,7 +1090,7 @@ fun AgentChatInputSection(
                                     style = inputTextStyle,
                                 )
                             },
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).contentReceiver(imagePasteReceiver).onPreviewKeyEvent(onEnterToSendKeyEvent),
+                            modifier = composerTapModifier.fillMaxWidth().heightIn(min = 44.dp).contentReceiver(imagePasteReceiver).onPreviewKeyEvent(onEnterToSendKeyEvent),
                             textStyle = inputTextStyle,
                             lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 1, maxHeightInLines = 6),
                             keyboardOptions =

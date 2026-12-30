@@ -121,6 +121,7 @@ fun ChatScreenContent(
         scrollState: LazyListState,
         autoScrollToBottom: Boolean,
         bottomRequest: Int,
+        onRequestBottom: () -> Unit,
         onAutoScrollToBottomChange: (Boolean) -> Unit,
         coroutineScope: CoroutineScope,
         chatHistories: List<ChatHistory>,
@@ -155,7 +156,7 @@ fun ChatScreenContent(
     var showMultiSelectActionsMenu by remember { mutableStateOf(false) }
     var isCopyingSelectedMessages by remember { mutableStateOf(false) }
     var selectedMessagesCopyJob by remember { mutableStateOf<Job?>(null) }
-    val messageOrder = chatHistory.map(ChatMessage::timestamp)
+    val messageOrder = remember(chatHistory) { chatHistory.map(ChatMessage::timestamp) }
     val selectableMessageIndices = remember(chatHistory) {
         chatHistory.mapIndexedNotNull { index, message ->
             if (message.sender == "user" || message.sender == "ai") index else null
@@ -284,6 +285,7 @@ fun ChatScreenContent(
                         onMentionRoleFromAvatar = { roleName -> actualViewModel.insertRoleMention(roleName) },
                         autoScrollToBottom = autoScrollToBottom,
                         bottomRequest = bottomRequest,
+                        onRequestBottom = onRequestBottom,
                         onAutoScrollToBottomChange = onAutoScrollToBottomChange,
                         hasOlderDisplayHistory = hasOlderDisplayHistory,
                         hasNewerDisplayHistory = hasNewerDisplayHistory,
@@ -400,6 +402,7 @@ fun ChatScreenContent(
                         onMentionRoleFromAvatar = { roleName -> actualViewModel.insertRoleMention(roleName) },
                         autoScrollToBottom = autoScrollToBottom,
                         bottomRequest = bottomRequest,
+                        onRequestBottom = onRequestBottom,
                         onAutoScrollToBottomChange = onAutoScrollToBottomChange,
                         hasOlderDisplayHistory = hasOlderDisplayHistory,
                         hasNewerDisplayHistory = hasNewerDisplayHistory,
