@@ -8322,4 +8322,10 @@
     <string name="request_token_breakdown">Estimated tokens\nSystem %1$d · Tools %2$d\nFiles %3$d · Results %4$d\nConversation %5$d</string>
     <string name="codex_preparing_tools">Preparing tool arguments · %1$s</string>
     <string name="summary_follow_chat">Follow chat model</string>
+    <string name="settings_terminal_management">Terminal management</string>
+    <string name="settings_terminal_setup">Environment setup</string>
+    <string name="settings_terminal_setup_summary">Choose mirrors and configure Ubuntu and developer tools</string>
+    <string name="settings_terminal_preferences">Terminal settings</string>
+    <string name="settings_terminal_preferences_summary">Manage terminal cache, updates and FTP services</string>
+    <string name="workspace_session_in_toolbox">Command sent. Open Toolbox → Terminal to view “%1$s”.</string>
 </resources>

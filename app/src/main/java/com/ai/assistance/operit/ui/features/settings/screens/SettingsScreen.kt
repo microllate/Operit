@@ -53,6 +53,8 @@ fun SettingsScreen(
         navigateToWaifuModeSettings: () -> Unit,
         navigateToTokenUsageStatistics: () -> Unit,
         navigateToPerformanceMonitor: () -> Unit,
+        navigateToTerminalSetup: () -> Unit,
+        navigateToTerminalPreferences: () -> Unit,
         navigateToContextSummarySettings: () -> Unit,
         navigateToLayoutAdjustmentSettings: () -> Unit
 ) {
@@ -279,6 +281,25 @@ fun SettingsScreen(
                                 subtitle = stringResource(id = R.string.settings_performance_monitor_subtitle),
                                 icon = Icons.Default.Speed,
                                 onClick = navigateToPerformanceMonitor
+                        )
+                }
+
+                SettingsSection(
+                        title = stringResource(R.string.settings_terminal_management),
+                        icon = Icons.Default.Terminal,
+                        containerColor = cardContainerColor
+                ) {
+                        CompactSettingsItem(
+                                title = stringResource(R.string.settings_terminal_setup),
+                                subtitle = stringResource(R.string.settings_terminal_setup_summary),
+                                icon = Icons.Default.Build,
+                                onClick = navigateToTerminalSetup
+                        )
+                        CompactSettingsItem(
+                                title = stringResource(R.string.settings_terminal_preferences),
+                                subtitle = stringResource(R.string.settings_terminal_preferences_summary),
+                                icon = Icons.Default.Tune,
+                                onClick = navigateToTerminalPreferences
                         )
                 }
 

@@ -8316,4 +8316,10 @@
     <string name="request_token_breakdown">请求估算（Token）\n系统提示 %1$d · 工具定义及调用 %2$d\n附件 %3$d · 工具结果 %4$d\n对话 %5$d</string>
     <string name="codex_preparing_tools">正在生成工具参数 · %1$s</string>
     <string name="summary_follow_chat">跟随对话模型</string>
+    <string name="settings_terminal_management">终端管理</string>
+    <string name="settings_terminal_setup">环境配置</string>
+    <string name="settings_terminal_setup_summary">选择软件源，配置 Ubuntu 环境和开发工具</string>
+    <string name="settings_terminal_preferences">终端设置</string>
+    <string name="settings_terminal_preferences_summary">管理终端缓存、更新和 FTP 服务</string>
+    <string name="workspace_session_in_toolbox">命令已发送，请到工具箱 → 终端查看「%1$s」</string>
 </resources>

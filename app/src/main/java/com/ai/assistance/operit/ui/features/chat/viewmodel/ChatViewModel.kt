@@ -390,10 +390,6 @@ class ChatViewModel(private val context: Context) : ViewModel() {
         }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     }
 
-    // 添加AI电脑显示状态的状态流
-    private val _showAiComputer = MutableStateFlow(false)
-    val showAiComputer: StateFlow<Boolean> = _showAiComputer
-
     // 添加WebView刷新控制流 - 使用Int计数器避免重复刷新问题
     private val _webViewRefreshCounter = MutableStateFlow(0)
     val webViewRefreshCounter: StateFlow<Int> = _webViewRefreshCounter
@@ -2238,11 +2234,6 @@ class ChatViewModel(private val context: Context) : ViewModel() {
         workspaceOpenJob = viewModelScope.launch {
             _isWorkspacePreparing.value = true
             try {
-                if (_showAiComputer.value) {
-                    _showAiComputer.value = false
-                    AppLogger.d(TAG, "AI电脑已关闭（由于打开工作区）")
-                }
-
                 val chatId = awaitWorkspaceChatId()
                 if (chatId != null) {
                     prepareWorkspaceServerForCurrentChat(chatId)
@@ -2743,7 +2734,7 @@ class ChatViewModel(private val context: Context) : ViewModel() {
 
                 terminalInstance.executeCommand(dedicatedSessionId, "cd \"${workspaceDir.absolutePath}\"")
                 terminalInstance.sendInput(dedicatedSessionId, commandText + "\r")
-                openAiComputerForTerminalSession()
+                uiStateDelegate.showToast(context.getString(R.string.workspace_session_in_toolbox, sessionTitle))
 
                 AppLogger.d(
                     TAG,
@@ -2756,14 +2747,6 @@ class ChatViewModel(private val context: Context) : ViewModel() {
                 )
             }
         }
-    }
-
-    private fun openAiComputerForTerminalSession() {
-        if (_showWebView.value) {
-            _showWebView.value = false
-            AppLogger.d(TAG, "工作区已关闭（由于打开后台命令终端）")
-        }
-        _showAiComputer.value = true
     }
 
     fun dismissWorkspaceCommandExecutionDialog(workspacePath: String) {
@@ -2893,41 +2876,6 @@ class ChatViewModel(private val context: Context) : ViewModel() {
     fun onWorkspaceButtonClick() {
         toggleWebView()
     }
-
-    fun onAiComputerButtonClick() {
-        toggleAiComputer()
-    }
-
-    // AI电脑控制方法
-    fun toggleAiComputer() {
-        viewModelScope.launch {
-            // 如果要显示AI电脑，先关闭工作区
-            if (!_showAiComputer.value && _showWebView.value) {
-                _showWebView.value = false
-                AppLogger.d(TAG, "工作区已关闭（由于打开AI电脑）")
-            }
-            
-            val newShowState = !_showAiComputer.value
-            _showAiComputer.value = newShowState
-            
-            if (newShowState) {
-                // 初始化AI电脑管理器
-                try {
-                    AppLogger.d(TAG, "AI电脑已启动")
-                } catch (e: Exception) {
-                    AppLogger.e(TAG, "启动AI电脑失败", e)
-                    _showAiComputer.value = false
-                    uiStateDelegate.showErrorMessage(
-                        context.getString(R.string.chat_start_ai_computer_failed, e.message ?: "")
-                    )
-                }
-            } else {
-                AppLogger.d(TAG, "AI电脑已关闭")
-            }
-        }
-    }
-
-
 
     /** 初始化语音服务 */
     private fun initializeVoiceService() {

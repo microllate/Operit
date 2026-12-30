@@ -613,6 +613,8 @@ sealed class Screen(
                     navigateToWaifuModeSettings = { navigateTo(WaifuModeSettings) },
                     navigateToTokenUsageStatistics = { navigateTo(TokenUsageStatistics) },
                     navigateToPerformanceMonitor = { navigateTo(PerformanceMonitor) },
+                    navigateToTerminalSetup = { navigateTo(TerminalSetup) },
+                    navigateToTerminalPreferences = { navigateTo(TerminalPreferences) },
                     navigateToContextSummarySettings = { navigateTo(ContextSummarySettings) },
                     navigateToLayoutAdjustmentSettings = { navigateTo(LayoutAdjustmentSettings) }
             )
@@ -1230,6 +1232,22 @@ sealed class Screen(
                 onGestureConsumed: (Boolean) -> Unit
         ) {
             TerminalToolScreen(navController = navController)
+        }
+    }
+
+    data object TerminalPreferences :
+            Screen(navItem = NavItem.Settings, titleRes = R.string.settings_terminal_preferences) {
+        @Composable
+        override fun Content(
+                navController: NavController,
+                navigateTo: ScreenNavigationHandler,
+                onGoBack: () -> Unit,
+                hasBackgroundImage: Boolean,
+                onLoading: (Boolean) -> Unit,
+                onError: (String) -> Unit,
+                onGestureConsumed: (Boolean) -> Unit
+        ) {
+            com.ai.assistance.operit.terminal.ui.SettingsScreen(onBack = onGoBack)
         }
     }
 
