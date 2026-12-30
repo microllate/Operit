@@ -36,4 +36,30 @@ class SearchTapGuardTest {
         assertFalse(SearchTapGuard.searchTask("research"))
         assertFalse(SearchTapGuard.searchTask("打开设置"))
     }
+
+    private fun bar() = IntArray(64 * 96).apply { fill(255, 8 * 64, 13 * 64) }
+    private fun hint() = bar().apply { fill(90, 10 * 64 + 19, 10 * 64 + 32) }
+    private fun mask(frame: IntArray) = SearchTapGuard.withoutRotatingText(bar(), frame, field, anchor)
+
+    @Test fun rotatingHintDoesNotChangeBaseline() {
+        val frame = hint()
+        assertEquals("target changed", FrameMotion().check(bar(), frame, field))
+        assertArrayEquals(bar(), mask(frame))
+        assertArrayEquals(hint(), frame)
+    }
+    @Test fun missingOrMovedEdges() {
+        assertNull(SearchTapGuard.withoutRotatingText(IntArray(6144), IntArray(6144), field, anchor))
+        for (row in listOf(7, 8, 12, 13)) assertNull(mask(hint().apply { this[row * 64 + 23] = 80 }))
+        assertNull(mask(IntArray(8)))
+    }
+    @Test fun buttonIconAndDenseChanges() {
+        for (col in listOf(2, 7, 48, 54, 61)) assertNull(mask(hint().apply { this[640 + col] = 0 }))
+        assertNull(mask(hint().apply { fill(0, 650, 681) }))
+        assertNull(SearchTapGuard.withoutRotatingText(bar(), hint(), field, anchor.copy(text = "领奖")))
+    }
+    @Test fun unrelatedPopupSurvivesMask() {
+        val popup = hint().apply { fill(255, 1950, 2600) }
+        val filtered = requireNotNull(mask(popup))
+        assertNotNull(FrameMotion().check(bar(), filtered, field))
+    }
 }

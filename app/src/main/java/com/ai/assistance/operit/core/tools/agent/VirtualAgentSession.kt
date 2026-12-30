@@ -228,7 +228,10 @@ internal class VirtualAgentSession(
     }
 
     // Re-sample transient key highlights, never retry an input or adopt a changed screen.
-    private suspend fun matchesReference(expected: IntArray, keypadOnly: Boolean, point: Pair<Int, Int>? = null): Boolean {
+    private suspend fun matchesReference(
+        expected: IntArray, keypadOnly: Boolean, point: Pair<Int, Int>? = null,
+        searchButton: SearchTapGuard.Label? = null
+    ): Boolean {
         var reason = "timeout"
         val matched = withTimeoutOrNull(if (keypadOnly) 550L else 300L) {
             val history = motion
@@ -244,11 +247,17 @@ internal class VirtualAgentSession(
                 val frame = sample()
                 val matches = frame != null && !differs(expected, frame, if (keypadOnly) W * H / 2 else 0)
                 val local = point?.takeIf { it.second in 30..899 && overlay.agentTargetPackage() == target }
-                val problem = if (local != null && frame != null) history?.check(expected, frame, local) else null
-                if (matches && problem == null && (!recovering || previousMatch)) return@withTimeoutOrNull true
+                val strict = if (local != null && frame != null) history?.check(expected, frame, local) else null
+                val masked = if (strict == "target changed" && searchButton != null && local != null && frame != null) {
+                    SearchTapGuard.withoutRotatingText(expected, frame, local, searchButton)
+                } else null
+                val problem = if (masked != null && local != null && history != null) {
+                    history.check(expected, masked, local)
+                } else strict
+                if (matches && strict == null && (!recovering || previousMatch)) return@withTimeoutOrNull true
                 val accepted = local != null && history != null && frame != null && problem == null
                 if (accepted && previousLocal) {
-                    AppLogger.d("PhoneAgent", "[$id] target stable across two samples; background motion")
+                    AppLogger.d("PhoneAgent", "[$id] stable across two samples; searchStructure=${masked != null}")
                     return@withTimeoutOrNull true
                 }
                 previousLocal = accepted
@@ -258,7 +267,7 @@ internal class VirtualAgentSession(
                     matches || accepted -> "unconfirmed recovery"
                     else -> "frame changed"
                 }
-                previousMatch = matches && problem == null
+                previousMatch = matches && strict == null
                 recovering = true
             }
             false
@@ -268,12 +277,14 @@ internal class VirtualAgentSession(
     }
 
     // OCR only the virtual header. Do not record recognized text or fall back to display 0.
-    private suspend fun searchRejection(point: Pair<Int, Int>): String? = withContext(Dispatchers.Default) {
-        val dims = size ?: return@withContext "missing dimensions"
-        if (paused() || !sameDisplay() || dims != ShowerController.getVideoSize(id)) return@withContext "display changed"
+    private data class SearchEvidence(val reason: String?, val button: SearchTapGuard.Label? = null)
+
+    private suspend fun searchEvidence(point: Pair<Int, Int>): SearchEvidence = withContext(Dispatchers.Default) {
+        val dims = size ?: return@withContext SearchEvidence("missing dimensions")
+        if (paused() || !sameDisplay() || dims != ShowerController.getVideoSize(id)) return@withContext SearchEvidence("display changed")
         val w = minOf(960, dims.first)
         val h = (dims.second.toLong() * w / dims.first).toInt().coerceAtLeast(1)
-        val frame = capture(w, h) ?: return@withContext "capture unavailable"
+        val frame = capture(w, h) ?: return@withContext SearchEvidence("capture unavailable")
         val header = try {
             Bitmap.createBitmap(frame, 0, 0, w, (h / 3).coerceAtLeast(1))
         } finally {
@@ -283,7 +294,7 @@ internal class VirtualAgentSession(
         val result = OCRUtils.recognizeTextFromBitmap(header, OCRUtils.Language.CHINESE)
         currentCoroutineContext().ensureActive()
         header.recycle()
-        if (result !is OCRUtils.OCRResult.Success) return@withContext "OCR unavailable"
+        if (result !is OCRUtils.OCRResult.Success) return@withContext SearchEvidence("OCR unavailable")
         fun label(text: String, box: android.graphics.Rect) = SearchTapGuard.Label(
             text, box.left * 1000 / w, box.top * 1000 / h, box.right * 1000 / w, box.bottom * 1000 / h
         )
@@ -294,7 +305,7 @@ internal class VirtualAgentSession(
             else line.elements.mapNotNull { item -> item.boundingBox?.let { label(item.text, it) } } +
                 listOfNotNull(bounds?.let { label(line.text, it) }.takeIf { SearchTapGuard.isRisk(text) })
         }
-        SearchTapGuard.rejection(point, labels)
+        SearchEvidence(SearchTapGuard.rejection(point, labels), SearchTapGuard.button(labels))
     }
 
     suspend fun stillCurrent(action: ParsedAgentAction): Boolean {
@@ -303,8 +314,9 @@ internal class VirtualAgentSession(
         val point = if (tap) FrameMotion.point(action.fields["element"].orEmpty()) ?: return false else null
         val searchField = point != null && !calculator && (action.fields["role"] == "search_field" ||
             (awaitingSearch && point.second <= 260))
-        if (point != null && searchField) {
-            val reason = searchRejection(point)
+        val evidence = if (point != null && searchField) searchEvidence(point) else null
+        if (evidence != null) {
+            val reason = evidence.reason
             if (reason != null) {
                 AppLogger.d("PhoneAgent", "[$id] search tap blocked: $reason")
                 feedback = "No tap executed ($reason). Verify the input row and choose its interior, not an icon."
@@ -312,7 +324,7 @@ internal class VirtualAgentSession(
             }
         }
         val local = point?.takeIf { motion != null && overlay.agentTargetPackage() == target }
-        val ok = matchesReference(expected, keypadOnly = false, point = local) &&
+        val ok = matchesReference(expected, keypadOnly = false, point = local, searchButton = evidence?.button) &&
             (local == null || overlay.agentTargetPackage() == target)
         if (ok && action.actionName == "Type") awaitingSearch = false
         if (ok && searchField) AppLogger.d("PhoneAgent", "[$id] validated tap grid=$point video=$size search=$searchField")
