@@ -894,14 +894,12 @@ class ChatViewModel(private val context: Context) : ViewModel() {
                 // 检查是否是群聊
                 val currentChat = chatHistoryDelegate.chatHistories.value.firstOrNull { it.id == currentChatId }
                 val isGroupChat = currentChat?.characterGroupId != null
-                val summaryConfig = messageCoordinationDelegate.readSummaryConfig()
 
                 val summaryMessage = AIMessageManager.summarizeMemory(
                     enhancedAiService!!,
                     messagesToSummarize,
                     autoContinue = false,
                     isGroupChat = isGroupChat,
-                    summaryConfig = summaryConfig,
                     sendHiddenSummary = { instruction ->
                         messageCoordinationDelegate.sendManualSummaryThroughChat(currentChatId, instruction)
                     }

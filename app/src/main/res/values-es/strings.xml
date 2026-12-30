@@ -5911,12 +5911,6 @@ Ahora puede usar el modo AutoGLM en la interfaz de conversación.</string>
     <string name="plan_error_task_cancelled">Tarea cancelada</string>
     <string name="plan_error_summary_failed">Error al resumir la ejecución</string>
     <string name="conversation_summary_preparing">Generando resumen...</string>
-    <string name="conversation_summary_writing_title">Generando título...</string>
-    <string name="conversation_summary_core_task">Generando estado de la tarea principal...</string>
-    <string name="conversation_summary_interaction">Generando trama y configuración de interacción...</string>
-    <string name="conversation_summary_progress">Generando historial y resumen de la conversación...</string>
-    <string name="conversation_summary_key_info">Generando información clave y contexto...</string>
-    <string name="conversation_summary_finishing">Finalizando...</string>
     <string name="conversation_summary_completed">Resumen completado</string>
     <string name="plan_mode_executing_deep_search">Ejecutando modo de búsqueda profunda...</string>
     <string name="plan_mode_starting">Iniciando modo de búsqueda profunda...</string>
@@ -7235,19 +7229,6 @@ Ahora puede usar el modo AutoGLM en la interfaz de conversación.</string>
     <string name="notification_kind_review_rejected">Rechazado</string>
     <string name="notification_kind_review_changes">Requiere cambios</string>
     <string name="notification_kind_entry_curated">Seleccionado como destacado</string>
-
-    <string name="settings_summary_custom_rules">Reglas personalizadas de resumen</string>
-    <string name="settings_summary_custom_rules_desc">Reglas adicionales enviadas al resumir la conversación. Déjelo en blanco para no agregar ninguna.</string>
-    <string name="settings_summary_structure">Estructura del resumen</string>
-    <string name="settings_summary_section_enabled_desc">Desactívalo para omitir esta sección de los resúmenes generados</string>
-    <string name="settings_summary_section_title">Título de la sección</string>
-    <string name="settings_summary_section_title_desc">Título mostrado en el resumen</string>
-    <string name="settings_summary_section_instruction">Instrucciones de la sección</string>
-    <string name="settings_summary_section_instruction_desc">Describe qué debe registrar esta sección</string>
-    <string name="settings_summary_dialogue_review">Revisión de la conversación</string>
-    <string name="settings_summary_dialogue_review_desc">Añade al final del resumen un registro generado por el programa de usuarios, asistentes y llamadas a herramientas</string>
-    <string name="settings_summary_dialogue_review_title">Título de la revisión</string>
-    <string name="settings_summary_dialogue_review_title_desc">Título mostrado al final del resumen. Déjalo vacío para usar el predeterminado</string>
     <string name="title_activity_data_recovery">Recuperación de datos</string>
     <string name="shortcut_data_recovery">Recuperación de datos</string>
     <string name="memory_space_select">Seleccionar espacio de memoria</string>

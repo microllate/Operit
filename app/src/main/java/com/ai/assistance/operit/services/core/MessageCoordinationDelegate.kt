@@ -12,7 +12,6 @@ import com.ai.assistance.operit.api.chat.enhance.MultiServiceManager
 import com.ai.assistance.operit.api.chat.llmprovider.AIService
 import com.ai.assistance.operit.data.model.ModelParameter
 import com.ai.assistance.operit.data.model.CharacterCard
-import com.ai.assistance.operit.data.model.ConversationSummaryConfig
 import com.ai.assistance.operit.data.model.FunctionType
 import com.ai.assistance.operit.data.model.PromptFunctionType
 import com.ai.assistance.operit.data.model.ChatMessage
@@ -1682,13 +1681,11 @@ class MessageCoordinationDelegate(
                 val currentChat = chatHistoryDelegate.chatHistories.value.firstOrNull { it.id == originalChatId }
                 val isGroupChat = currentChat?.characterGroupId != null
 
-                val summaryConfig = readSummaryConfig()
                 val summaryMessage = AIMessageManager.summarizeMemory(
                     enhancedAiService = service,
                     messages = snapshotMessages,
                     autoContinue = false,
                     isGroupChat = isGroupChat,
-                    summaryConfig = summaryConfig,
                     chatModelConfigIdOverride = chatModelConfigIdOverride,
                     chatModelIndexOverride = chatModelIndexOverride,
                     sendHiddenSummary = { instruction ->
@@ -1857,14 +1854,12 @@ class MessageCoordinationDelegate(
                 summaryInsertReferenceMessages.getOrNull(insertPosition - 1)?.timestamp
             val afterTimestamp =
                 summaryInsertReferenceMessages.getOrNull(insertPosition)?.timestamp
-            val summaryConfig = readSummaryConfig()
             val summaryMessage =
                 AIMessageManager.summarizeMemory(
                     service,
                     currentMessages,
                     autoContinue,
                     effectiveIsGroupChat,
-                    summaryConfig,
                     chatModelConfigIdOverride = effectiveChatModelConfigIdOverride,
                     chatModelIndexOverride = effectiveChatModelIndexOverride,
                     sendHiddenSummary = { instruction ->
@@ -1995,31 +1990,5 @@ class MessageCoordinationDelegate(
 
     fun setUiBridge(uiBridge: ChatServiceUiBridge) {
         this.uiBridge = uiBridge
-    }
-
-    /** 从当前聊天绑定的模型配置中读取总结配置。 */
-    suspend fun readSummaryConfig(): ConversationSummaryConfig {
-        return try {
-            val functionalConfigManager = FunctionalConfigManager(context)
-            val modelConfigManager = ModelConfigManager(context)
-            val functionMappings = functionalConfigManager.functionConfigMappingWithIndexFlow.first()
-            val chatMapping = functionMappings[FunctionType.CHAT] ?: FunctionConfigMapping()
-            if (chatMapping.configId.isNotBlank()) {
-                val config = modelConfigManager.getModelConfigFlow(chatMapping.configId).first()
-                ConversationSummaryConfig(
-                    globalRules = config.summaryCustomRules.takeIf { it.isNotBlank() },
-                    sectionOverrides = modelConfigManager.getGlobalSummarySectionOverrides(config.summarySectionOverrides),
-                    dialogueReviewEnabled = config.enableSummaryDialogueReview,
-                    dialogueReviewTitle = config.summaryDialogueReviewTitle
-                )
-            } else {
-                ConversationSummaryConfig(
-                    sectionOverrides = modelConfigManager.getGlobalSummarySectionOverrides()
-                )
-            }
-        } catch (e: Exception) {
-            AppLogger.w(TAG, "读取总结配置失败", e)
-            ConversationSummaryConfig()
-        }
     }
 }

@@ -22,7 +22,6 @@ import com.ai.assistance.operit.data.model.AITool
 import com.ai.assistance.operit.data.model.ApiProviderType
 import com.ai.assistance.operit.data.model.AttachmentInfo
 import com.ai.assistance.operit.data.model.ChatMessage
-import com.ai.assistance.operit.data.model.ConversationSummaryConfig
 import com.ai.assistance.operit.data.model.ChatMessageTimestampAllocator
 import com.ai.assistance.operit.data.model.FunctionType
 import com.ai.assistance.operit.data.model.ToolParameter
@@ -57,13 +56,6 @@ internal fun logMessageTiming(
     val elapsed = SystemClock.elapsedRealtime() - startTimeMs
     val suffix = details?.takeIf { it.isNotBlank() }?.let { ", $it" } ?: ""
     AppLogger.d(MESSAGE_PROCESS_TIMING_TAG, "$stage 耗时=${elapsed}ms$suffix")
-}
-
-internal fun formatDialogueReviewHeader(defaultHeader: String, customTitle: String): String {
-    val normalizedTitle =
-        customTitle.replace(Regex("\\s+"), " ").trim().trimEnd(':', '：')
-    val separator = if (defaultHeader.contains('：')) '：' else ':'
-    return if (normalizedTitle.isBlank()) defaultHeader else "\n\n$normalizedTitle$separator\n"
 }
 
 /**
@@ -715,7 +707,6 @@ object AIMessageManager {
         messages: List<ChatMessage>,
         autoContinue: Boolean = false,
         isGroupChat: Boolean = false,
-        summaryConfig: ConversationSummaryConfig = ConversationSummaryConfig(),
         chatModelConfigIdOverride: String? = null,
         chatModelIndexOverride: Int? = null,
         sendHiddenSummary: suspend (String) -> String
@@ -740,7 +731,7 @@ object AIMessageManager {
             // Hidden USER turn goes through the same CHAT sending pipeline as normal messages.
             // Do not add either the instruction or the response to persisted chat messages.
             val useEnglishForPrompt = !LocaleUtils.usesChineseContent(context)
-            summarizeContext(summaryConfig, useEnglishForPrompt, autoContinue, sendHiddenSummary)
+            summarizeContext(useEnglishForPrompt, autoContinue, sendHiddenSummary)
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) {
                 throw e
@@ -751,12 +742,11 @@ object AIMessageManager {
     }
 
     private suspend fun summarizeContext(
-        summaryConfig: ConversationSummaryConfig,
         useEnglish: Boolean,
         autoContinue: Boolean,
         sendHiddenSummary: suspend (String) -> String
     ): ChatMessage? {
-        val instruction = FunctionalPrompts.compactInstruction(summaryConfig.sectionOverrides, useEnglish, summaryConfig.globalRules)
+        val instruction = FunctionalPrompts.compactInstruction(useEnglish)
         val body = cleanSummaryBody(sendHiddenSummary(instruction))
         if (body.isBlank()) return null
         val summary = "==========对话摘要==========\n$body\nFor missing details use search_chat_history."

@@ -573,9 +573,11 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
     val latestIsLoadingDisplayWindow by rememberUpdatedState(isLoadingDisplayWindow)
 
     // 处理来自ViewModel的滚动事件（流式输出时）
-    LaunchedEffect(isCurrentScreen) {
-        if (!isCurrentScreen) return@LaunchedEffect
-        // Cached screens keep the previous reading position and follow flag.
+    val scrollLifecycle by codexLifecycle.currentStateFlow.collectAsState()
+    val chatVisible = isCurrentScreen && scrollLifecycle.isAtLeast(Lifecycle.State.STARTED)
+    LaunchedEffect(chatVisible, currentChatId) {
+        if (!chatVisible) return@LaunchedEffect
+        // A different conversation must not inherit the previous reader's scroll lock.
         requestAutoScrollToBottom()
         scrollToBottomEvent.collect {
             if (

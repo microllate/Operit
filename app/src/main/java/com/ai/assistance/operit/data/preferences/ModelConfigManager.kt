@@ -18,7 +18,6 @@ import com.ai.assistance.operit.data.model.ModelParameter
 import com.ai.assistance.operit.data.model.ParameterCategory
 import com.ai.assistance.operit.data.model.ParameterValueType
 import com.ai.assistance.operit.data.model.StandardModelParameters
-import com.ai.assistance.operit.data.model.SummarySectionOverride
 import com.ai.assistance.operit.data.model.ApiProviderType
 import com.ai.assistance.operit.data.model.ApiKeyInfo
 import java.util.UUID
@@ -66,7 +65,6 @@ class ModelConfigManager(
     companion object {
         // 配置相关key
         val CONFIG_LIST_KEY = stringPreferencesKey("config_list")
-        private val GLOBAL_SUMMARY_SECTIONS_KEY = stringPreferencesKey("global_summary_section_overrides")
 
         // 默认值
         const val DEFAULT_CONFIG_ID = "default"
@@ -164,8 +162,7 @@ class ModelConfigManager(
                 for (field in listOf(
                     "contextLength", "maxContextLength", "enableMaxContextMode",
                     "summaryTokenThreshold", "enableSummary", "enableSummaryByMessageCount",
-                    "summaryMessageCountThreshold", "summaryCustomRules", "summarySectionOverrides",
-                    "enableSummaryDialogueReview", "summaryDialogueReviewTitle"
+                    "summaryMessageCountThreshold"
                 )) {
                     if (raw != null && raw.has(field)) clean.put(field, raw.get(field))
                 }
@@ -327,32 +324,6 @@ class ModelConfigManager(
         val configKey = stringPreferencesKey("config_${config.id}")
         configDataStore.edit { preferences ->
             preferences[configKey] = json.encodeToString(config)
-        }
-    }
-
-    /** 全局总结结构；首次读取时从当前聊天模型迁移，之后所有模型共用。 */
-    suspend fun getGlobalSummarySectionOverrides(fallback: List<SummarySectionOverride> = emptyList()): List<SummarySectionOverride> {
-        var result: List<SummarySectionOverride> = emptyList()
-        configDataStore.edit { preferences ->
-            val stored = preferences[GLOBAL_SUMMARY_SECTIONS_KEY]
-            if (stored == null) {
-                preferences[GLOBAL_SUMMARY_SECTIONS_KEY] = json.encodeToString(fallback)
-                result = fallback
-            } else {
-                result = try {
-                    json.decodeFromString<List<SummarySectionOverride>>(stored)
-                } catch (e: Exception) {
-                    AppLogger.w("ModelConfigManager", "全局总结结构解析失败，使用当前模型旧配置", e)
-                    fallback
-                }
-            }
-        }
-        return result
-    }
-
-    suspend fun updateGlobalSummarySectionOverrides(overrides: List<SummarySectionOverride>) {
-        configDataStore.edit { preferences ->
-            preferences[GLOBAL_SUMMARY_SECTIONS_KEY] = json.encodeToString(overrides)
         }
     }
 
@@ -754,8 +725,6 @@ class ModelConfigManager(
             summaryTokenThreshold: Float,
             enableSummaryByMessageCount: Boolean,
             summaryMessageCountThreshold: Int,
-            summaryCustomRules: String? = null,
-            summarySectionOverrides: List<SummarySectionOverride>? = null
     ): ModelConfigData {
         return updateConfigInternal(configId) { current ->
             current.copy(
@@ -763,22 +732,6 @@ class ModelConfigManager(
                     summaryTokenThreshold = summaryTokenThreshold,
                     enableSummaryByMessageCount = enableSummaryByMessageCount,
                     summaryMessageCountThreshold = summaryMessageCountThreshold,
-                    summaryCustomRules = summaryCustomRules ?: current.summaryCustomRules,
-                    summarySectionOverrides =
-                        summarySectionOverrides ?: current.summarySectionOverrides
-            )
-        }
-    }
-
-    suspend fun updateSummaryDialogueReviewSettings(
-            configId: String,
-            enabled: Boolean,
-            title: String
-    ): ModelConfigData {
-        return updateConfigInternal(configId) {
-            it.copy(
-                    enableSummaryDialogueReview = enabled,
-                    summaryDialogueReviewTitle = title
             )
         }
     }

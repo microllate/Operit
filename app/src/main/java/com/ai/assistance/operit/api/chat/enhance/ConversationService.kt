@@ -16,7 +16,6 @@ import com.ai.assistance.operit.R
 import com.ai.assistance.operit.core.tools.AIToolHandler
 import com.ai.assistance.operit.core.tools.packTool.PackageManager
 import com.ai.assistance.operit.data.model.AITool
-import com.ai.assistance.operit.data.model.ConversationSummaryConfig
 import com.ai.assistance.operit.data.model.FunctionType
 import com.ai.assistance.operit.data.model.ModelParameter
 import com.ai.assistance.operit.data.model.ToolParameter
@@ -115,7 +114,6 @@ class ConversationService(
             messages: List<PromptTurn>,
             previousSummary: String?,
             multiServiceManager: MultiServiceManager,
-            summaryConfig: ConversationSummaryConfig = ConversationSummaryConfig(),
             recordTokenUsage: Boolean = true,
             chatModelConfigIdOverride: String? = null,
             chatModelIndexOverride: Int? = null,
@@ -127,7 +125,6 @@ class ConversationService(
                 FunctionalPrompts.buildSummarySystemPrompt(
                     previousSummary = previousSummary,
                     useEnglish = useEnglish,
-                    summaryConfig = summaryConfig
                 )
             val sanitizedMessages =
                 ChatUtils.stripOpenAiResponsesProtocolMarkupTurns(
@@ -213,62 +210,6 @@ class ConversationService(
                 context.getString(R.string.conversation_summary_preparing)
             )
 
-            data class Stage(
-                val matchers: List<(String) -> Boolean>,
-                val progress: Float,
-                val message: String
-            )
-
-            val stages = listOf(
-                Stage(
-                    matchers = listOf({ it.contains(FunctionalPrompts.SUMMARY_MARKER_EN) || it.contains(FunctionalPrompts.SUMMARY_MARKER_CN) }),
-                    progress = 0.20f,
-                    message = context.getString(R.string.conversation_summary_writing_title)
-                ),
-                Stage(
-                    matchers = listOf({ it.contains(FunctionalPrompts.SUMMARY_SECTION_CORE_TASK_EN) || it.contains(FunctionalPrompts.SUMMARY_SECTION_CORE_TASK_CN) }),
-                    progress = 0.40f,
-                    message = context.getString(R.string.conversation_summary_core_task)
-                ),
-                Stage(
-                    matchers = listOf({ it.contains(FunctionalPrompts.SUMMARY_SECTION_INTERACTION_EN) || it.contains(FunctionalPrompts.SUMMARY_SECTION_INTERACTION_CN) }),
-                    progress = 0.55f,
-                    message = context.getString(R.string.conversation_summary_interaction)
-                ),
-                Stage(
-                    matchers = listOf({ it.contains(FunctionalPrompts.SUMMARY_SECTION_PROGRESS_EN) || it.contains(FunctionalPrompts.SUMMARY_SECTION_PROGRESS_CN) }),
-                    progress = 0.70f,
-                    message = context.getString(R.string.conversation_summary_progress)
-                ),
-                Stage(
-                    matchers = listOf({ it.contains(FunctionalPrompts.SUMMARY_SECTION_KEY_INFO_EN) || it.contains(FunctionalPrompts.SUMMARY_SECTION_KEY_INFO_CN) }),
-                    progress = 0.85f,
-                    message = context.getString(R.string.conversation_summary_key_info)
-                ),
-                Stage(
-                    matchers = listOf({ it.contains("=======================================") || it.contains("============================") }),
-                    progress = 0.95f,
-                    message = context.getString(R.string.conversation_summary_finishing)
-                )
-            )
-
-            var lastStageIndex = -1
-            fun updateStageIfNeeded() {
-                if (lastStageIndex + 1 >= stages.size) return
-                val snapshot = contentBuilder.toString()
-                while (lastStageIndex + 1 < stages.size) {
-                    val next = stages[lastStageIndex + 1]
-                    val matched = next.matchers.any { it(snapshot) }
-                    if (!matched) break
-                    lastStageIndex += 1
-                    ToolProgressBus.update(
-                        ToolProgressBus.SUMMARY_PROGRESS_TOOL_NAME,
-                        next.progress,
-                        next.message
-                    )
-                }
-            }
-
             // 使用新的Stream API
             val stream =
                     summaryService.sendMessage(
@@ -281,7 +222,6 @@ class ConversationService(
             // 收集流中的所有内容
             stream.collect { content ->
                 contentBuilder.append(content)
-                updateStageIfNeeded()
             }
 
             ToolProgressBus.update(

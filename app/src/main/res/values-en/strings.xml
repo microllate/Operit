@@ -934,18 +934,6 @@
     <string name="settings_enable_summary_by_message_count_desc">Trigger summary when new message count reaches threshold</string>
     <string name="settings_summary_message_count_threshold">Message Count Threshold</string>
     <string name="settings_summary_message_count_threshold_subtitle">Number of new messages to trigger summary (1-20)</string>
-    <string name="settings_summary_custom_rules">Custom Summary Rules</string>
-    <string name="settings_summary_custom_rules_desc">Extra rules sent when summarizing the conversation. Leave blank for none</string>
-    <string name="settings_summary_structure">Summary Structure</string>
-    <string name="settings_summary_section_enabled_desc">Turn off to omit this section from generated summaries</string>
-    <string name="settings_summary_section_title">Section Title</string>
-    <string name="settings_summary_section_title_desc">Title shown in the summary</string>
-    <string name="settings_summary_section_instruction">Section Instructions</string>
-    <string name="settings_summary_section_instruction_desc">Describe what this section should record</string>
-    <string name="settings_summary_dialogue_review">Conversation Review</string>
-    <string name="settings_summary_dialogue_review_desc">Append a program-generated record of users, assistants, and tool calls to the end of the summary</string>
-    <string name="settings_summary_dialogue_review_title">Review Title</string>
-    <string name="settings_summary_dialogue_review_title_desc">Title displayed at the end of the summary. Leave blank to use the default title</string>
     
     <string name="settings_section_display">Display and Behavior</string>
 
@@ -6444,12 +6432,6 @@
 
     <!-- Conversation Service (UI progress messages shown to users) -->
     <string name="conversation_summary_preparing">Preparing summary...</string>
-    <string name="conversation_summary_writing_title">Writing title...</string>
-    <string name="conversation_summary_core_task">Core task status...</string>
-    <string name="conversation_summary_interaction">Interaction &amp; scenario...</string>
-    <string name="conversation_summary_progress">Conversation progress...</string>
-    <string name="conversation_summary_key_info">Key info &amp; context...</string>
-    <string name="conversation_summary_finishing">Finishing...</string>
     <string name="conversation_summary_completed">Summary completed</string>
 
     <!-- Plan Mode Manager (UI status messages shown to users) -->

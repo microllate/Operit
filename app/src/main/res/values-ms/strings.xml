@@ -5684,12 +5684,6 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="plan_error_task_cancelled">Tugasan telah dibatalkan</string>
     <string name="plan_error_summary_failed">Gagal membuat ringkasan pelaksanaan</string>
     <string name="conversation_summary_preparing">Sedang menghasilkan ringkasan...</string>
-    <string name="conversation_summary_writing_title">Sedang menghasilkan tajuk...</string>
-    <string name="conversation_summary_core_task">Sedang menghasilkan status tugasan teras...</string>
-    <string name="conversation_summary_interaction">Sedang menghasilkan plot interaksi dan tetapan...</string>
-    <string name="conversation_summary_progress">Sedang menghasilkan perjalanan perbualan dan ringkasan...</string>
-    <string name="conversation_summary_key_info">Sedang menghasilkan maklumat utama dan konteks...</string>
-    <string name="conversation_summary_finishing">Sedang menyelesaikan...</string>
     <string name="conversation_summary_completed">Ringkasan selesai</string>
     <string name="plan_mode_executing_deep_search">Sedang melaksanakan mod carian mendalam...</string>
     <string name="plan_mode_starting">Memulakan mod carian mendalam...</string>
@@ -7164,19 +7158,6 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="notification_kind_review_rejected">Tidak diluluskan</string>
     <string name="notification_kind_review_changes">Perlu pengubahsuaian</string>
     <string name="notification_kind_entry_curated">Dipilih sebagai pilihan</string>
-
-    <string name="settings_summary_custom_rules">Peraturan Ringkasan Tersuai</string>
-    <string name="settings_summary_custom_rules_desc">Peraturan tambahan yang dihantar semasa meringkaskan perbualan, biarkan kosong untuk tidak menambah</string>
-    <string name="settings_summary_structure">Struktur Ringkasan</string>
-    <string name="settings_summary_section_enabled_desc">Matikan untuk mengecualikan bahagian ini daripada ringkasan yang dijana</string>
-    <string name="settings_summary_section_title">Tajuk Bahagian</string>
-    <string name="settings_summary_section_title_desc">Tajuk yang dipaparkan dalam ringkasan</string>
-    <string name="settings_summary_section_instruction">Arahan Bahagian</string>
-    <string name="settings_summary_section_instruction_desc">Terangkan perkara yang perlu direkodkan oleh bahagian ini</string>
-    <string name="settings_summary_dialogue_review">Ulasan Perbualan</string>
-    <string name="settings_summary_dialogue_review_desc">Tambahkan rekod pengguna, pembantu dan panggilan alat yang dijana program pada akhir ringkasan</string>
-    <string name="settings_summary_dialogue_review_title">Tajuk Ulasan</string>
-    <string name="settings_summary_dialogue_review_title_desc">Tajuk yang dipaparkan pada akhir ringkasan. Biarkan kosong untuk menggunakan tajuk lalai</string>
     <string name="title_activity_data_recovery">Pemulihan Data</string>
     <string name="shortcut_data_recovery">Pemulihan Data</string>
     <string name="memory_space_select">Pilih Ruang Memori</string>

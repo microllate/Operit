@@ -92,6 +92,11 @@ import com.ai.assistance.operit.ui.features.chat.components.style.cursor.CursorS
 import com.ai.assistance.operit.ui.theme.LocalThemePreferenceSnapshot
 import com.ai.assistance.operit.util.AppLogger
 import com.ai.assistance.operit.util.ChatMarkupRegex
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 
 /**
@@ -267,7 +272,8 @@ fun ChatArea(
     val showMessageTokenSpeed = themeSnapshot.showMessageTokenSpeed
     val showMessageTimestamp = themeSnapshot.showMessageTimestamp
     val timeZoneId = rememberChatTimeZoneId()
-    val isCurrentScreen = LocalIsCurrentScreen.current
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
+    val isCurrentScreen = LocalIsCurrentScreen.current && lifecycleState.isAtLeast(Lifecycle.State.STARTED)
     var snapOnEntry by remember(currentChatId, isCurrentScreen) { mutableStateOf(isCurrentScreen) }
     var pendingJumpToMessageTimestamp by remember(currentChatId, isCurrentScreen) { mutableStateOf<Long?>(null) }
     val lastMessage = chatHistory.lastOrNull()
@@ -327,6 +333,21 @@ fun ChatArea(
         }
     }
 
+    // A restored list can be measured before history or rich text has its final height.
+    // Follow layout changes only until the reader scrolls or chooses a message.
+    val trackEntry = isCurrentScreen && snapOnEntry && autoScrollToBottom &&
+        !isLoadingDisplayWindow && !hasNewerDisplayHistory && messagesCount > 0
+    LaunchedEffect(scrollState, currentChatId, trackEntry, messagesCount, isLoading) {
+        if (!trackEntry || isLoading) return@LaunchedEffect
+        snapshotFlow {
+            val info = scrollState.layoutInfo
+            info.viewportSize.height > 0 && info.totalItemsCount == messagesCount + 1 &&
+                !scrollState.isScrollInProgress && scrollState.canScrollForward
+        }.collect { offBottom ->
+            if (offBottom && snapOnEntry) scrollState.requestScrollToItem(messagesCount)
+        }
+    }
+
     val lastMessageContentLength = lastMessage?.content?.length
     LaunchedEffect(
         isCurrentScreen,
@@ -350,8 +371,9 @@ fun ChatArea(
             if (snapOnEntry) {
                 // The footer is the item after the messages, even for a tall last reply.
                 // Keep this request pending through loading and history-window changes.
-                scrollState.scrollToItem(messagesCount)
-                snapOnEntry = false
+                scrollState.requestScrollToItem(messagesCount)
+                // Hand streaming updates back to the normal animated follower.
+                if (isLoading) snapOnEntry = false
             } else {
                 pendingJumpToMessageTimestamp = lastMessage?.timestamp
             }

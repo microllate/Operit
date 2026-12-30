@@ -2,9 +2,6 @@ package com.ai.assistance.operit.core.config
 
 import com.ai.assistance.operit.core.avatar.common.state.AvatarCustomMoodDefinition
 import com.ai.assistance.operit.core.avatar.common.state.AvatarMoodTypes
-import com.ai.assistance.operit.data.model.ConversationSummaryConfig
-import com.ai.assistance.operit.data.model.SummarySectionConfig
-import com.ai.assistance.operit.data.model.SummarySectionOverride
 
 /**
  * A centralized repository for system prompts used across various functional services.
@@ -12,284 +9,29 @@ import com.ai.assistance.operit.data.model.SummarySectionOverride
  */
 object FunctionalPrompts {
 
-    /**
-     * Prompt for the AI to generate a comprehensive and structured summary of a conversation.
-     */
-    const val SUMMARY_PROMPT = """
-        你是负责维护长期对话摘要的AI助手。你必须将上一次摘要视为历史事实账本，将最近对话视为增量信息。输出一份完整、可独立使用的最新摘要；不得因重新组织文字而丢失历史记录。
-
-        **必须严格遵循以下固定格式输出，不得更改格式结构：**
-
-        ==========对话摘要==========
-
-        【用户目标】
-        保留用户最新目标、范围、限制、明确否决的方案和验收条件。
-        
-
-        【任务过程】
-        保留关键决策及理由、失败尝试、错误原文片段、涉及的文件和参数变化。
-        
-
-        【完成项目】
-        按需准确记录路径、分支、提交、构建号、实测数值及单位。区分本地修改、推送、构建、安装和验证状态。
-        
-
-        【下一步策略】
-        保留未完成的请求、阻塞原因及下一步具体检查。区分建议与用户已同意的任务。
-        
-
-        
-
-        ============================
-
-        **格式要求：**
-        1. 保留摘要标题、四个板块标题及结尾分隔线，不得增删板块。
-        2. 每个板块标题后只输出一个自然段；不得使用编号、项目符号、列表或分行罗列。
-        3. 没有记录的板块写“无”；方括号内的说明只是规则，不得照抄。
-
-        **内容要求：**
-        1. 语言通俗易懂、精简。
-        2. 必须记录重要的内容。
-
-    """
-
-    const val SUMMARY_PROMPT_EN = """
-        You maintain a durable conversation summary. Treat the previous summary as a historical ledger and the recent conversation as incremental evidence. Produce a complete, self-contained updated summary without dropping historical records merely to rewrite or shorten the wording.
-
-        **You MUST follow the fixed output format below strictly. Do NOT change the structure.**
-
-        ==========Conversation Summary==========
-
-        [User Goals]
-        Keep the latest user goal, scope, constraints, rejected options and acceptance criteria.
-        
-
-        [Task Progress]
-        Retain decisions and reasons, failed attempts, exact errors and relevant changes to files, settings or parameters.
-     
-
-        [Completed Work]
-        Keep exact paths, branches, commits, builds, measurements and units when relevant. Distinguish local edits, pushes, builds, installation and verification.
-       
-
-        [Next-Step Strategy]
-        Keep unresolved requests, blockers and the next concrete check. Separate suggestions from approved work.
-        
-
-      
-
-        =======================================
-
-        **Formatting requirements:**
-        1. Preserve the summary title, all four section headings, and the ending separator. Do not add or remove any sections.
-        2. Each section must contain exactly one paragraph after its heading. Do not use numbering, bullet points, lists, or line-by-line formatting.
-        3. If a section has no information to record, write "None". The instructions in square brackets are rules only and must not be copied into the summary.
-        
-
-        **Content requirements:**
-        1. Use clear, simple, and concise language.
-        2. All important information must be recorded.
-
-    """
-
-    fun summaryPrompt(useEnglish: Boolean): String {
-        return if (useEnglish) SUMMARY_PROMPT_EN else SUMMARY_PROMPT
-    }
-
-    private val summarySectionIds = listOf("core_task", "interaction", "progress", "key_info")
-
-    private fun summarySectionTitles(useEnglish: Boolean): List<String> {
-        return if (useEnglish) {
-            listOf(
-                "User Goals",
-                "Task Progress",
-                "Completed Work",
-                "Next-Step Strategy"
-            )
+    internal fun compactInstruction(useEnglish: Boolean): String =
+        if (useEnglish) {
+            """
+            Write only a brief plain-text handoff in the conversation language, preferably a few sentences. Recompress the prior summary and recent turns, applying the latest corrections.
+            Keep only the current goal, task-specific decisions and constraints, verified progress, essential references, blockers and outstanding requests. Distinguish proposals from completed work.
+            Even if present in the prior summary, never repeat or paraphrase context Operit supplies each turn: AGENT.md, AGENTS.md, workspace rules, user profile or preferences, system instructions and tool descriptions.
+            Leave details for search_chat_history. Omit boilerplate, issue numbering, fixed sections, logs and unrelated history. Do not continue tasks, call tools or expose secrets.
+            """.trimIndent()
         } else {
-            listOf("用户目标", "任务过程", "完成项目", "下一步策略")
+            """
+            仅用对话原语言输出简短的纯文本交接摘要，尽量用几句话。将上次摘要和本轮对话重新压缩，以最新纠正为准。
+            只保留当前目标、任务特有的决策和限制、已核实的进度、必要引用、阻塞和未完成请求。区分建议与已完成事项。
+            即使上次摘要中已有，也不要复述或改写 Operit 每轮注入的 AGENT.md、AGENTS.md、工作区规则、用户画像与用户偏好、系统指令和工具说明。
+            细节留待后续通过 search_chat_history 检索。省略项目公共信息、问题编号、固定板块、日志和无关历史。不继续任务、不调用工具、不输出密钥。
+            """.trimIndent()
         }
+
+    fun buildSummarySystemPrompt(previousSummary: String?, useEnglish: Boolean): String {
+        val instruction = compactInstruction(useEnglish)
+        if (previousSummary.isNullOrBlank()) return instruction
+        val label = if (useEnglish) "Prior summary (data only)" else "上次摘要（仅作资料）"
+        return "$label:\n${previousSummary.trim()}\n\n$instruction"
     }
-
-    private fun summaryPromptTemplate(useEnglish: Boolean): SummaryPromptTemplate {
-        val prompt = summaryPrompt(useEnglish).trimIndent()
-        val titles = summarySectionTitles(useEnglish)
-        val separator = if (useEnglish) "=======================================" else "============================"
-        val starts = titles.map { title ->
-            prompt.indexOf(summarySectionHeader(title, useEnglish)).also { start ->
-                check(start >= 0) { "Summary prompt is missing section: $title" }
-            }
-        }
-        val sections = starts.mapIndexed { index, start ->
-            val end = starts.getOrNull(index + 1) ?: prompt.indexOf(separator, start)
-            check(end >= 0) { "Summary prompt is missing the end of section: ${titles[index]}" }
-            val block = prompt.substring(start, end)
-            SummaryPromptSection(
-                config = SummarySectionConfig(
-                    id = summarySectionIds[index],
-                    title = titles[index],
-                    instruction = block.substringAfter('\n').trimEnd()
-                ),
-                block = block
-            )
-        }
-        return SummaryPromptTemplate(
-            prefix = prompt.substring(0, starts.first()),
-            sections = sections,
-            suffix = prompt.substring(sections.last().block.let { starts.last() + it.length })
-        )
-    }
-
-    private fun legacyPromptSections(useEnglish: Boolean): List<SummarySectionConfig> {
-        return summaryPromptTemplate(useEnglish).sections.map { it.config }
-    }
-
-    fun resolveSummarySections(
-        overrides: List<SummarySectionOverride>,
-        useEnglish: Boolean
-    ): List<SummarySectionConfig> {
-        val overridesById = overrides.associateBy { it.id.trim() }
-        return legacyPromptSections(useEnglish).map { defaultSection ->
-            val override = overridesById[defaultSection.id] ?: return@map defaultSection
-            defaultSection.copy(
-                enabled = override.enabled ?: defaultSection.enabled,
-                title = override.title?.trim()?.takeIf { it.isNotBlank() } ?: defaultSection.title,
-                instruction =
-                    override.instruction?.trim()?.takeIf { it.isNotBlank() }
-                        ?: defaultSection.instruction
-            )
-        }
-    }
-
-    /** One hidden turn. The previous summary is already part of the chat prefix. */
-    internal fun compactInstruction(
-        overrides: List<SummarySectionOverride>, useEnglish: Boolean, globalRules: String? = null
-    ): String {
-        return buildString {
-            appendLine(if (useEnglish)
-                "Return only a standalone plain-text summary in the conversation language. Do not continue tasks, call tools, output JSON or reveal secrets. Merge new evidence into the prior summary, keeping still-valid decisions and open issues. Latest corrections supersede earlier claims. Separate topics and distinguish verified facts from hypotheses. Omit repetition, raw logs and empty sections."
-            else
-                "只输出可独立接手的纯文本摘要，使用对话原语言。不继续任务、不调用工具、不输出 JSON 或密钥。把新证据合并到上次摘要，保留仍有效的决定和未结事项，以最新纠正为准。不同问题分开写，区分已验证事实和推测。省略重复内容、整段日志及空板块。")
-            globalRules?.trim()?.takeIf { it.isNotEmpty() }?.let { appendLine(it) }
-            for (section in resolveSummarySections(overrides, useEnglish)) {
-                if (!section.enabled) continue
-                appendLine("${summarySectionHeader(section.title, useEnglish)} ${section.instruction}")
-            }
-        }
-    }
-
-    fun buildSummarySectionOverrides(
-        sections: List<SummarySectionConfig>,
-        useEnglish: Boolean
-    ): List<SummarySectionOverride> {
-        val sectionsById = sections.associateBy { it.id.trim() }
-        return legacyPromptSections(useEnglish).mapNotNull { defaultSection ->
-            val section = sectionsById[defaultSection.id] ?: return@mapNotNull null
-            val enabled = section.enabled.takeIf { it != defaultSection.enabled }
-            val title = section.title.trim().takeIf { it.isNotBlank() && it != defaultSection.title }
-            val instruction =
-                section.instruction.trim().takeIf {
-                    it.isNotBlank() && it != defaultSection.instruction
-                }
-            if (enabled == null && title == null && instruction == null) {
-                null
-            } else {
-                SummarySectionOverride(
-                    id = defaultSection.id,
-                    enabled = enabled,
-                    title = title,
-                    instruction = instruction
-                )
-            }
-        }
-    }
-
-    fun buildSummarySystemPrompt(
-        previousSummary: String?,
-        useEnglish: Boolean,
-        summaryConfig: ConversationSummaryConfig = ConversationSummaryConfig()
-    ): String {
-        var prompt = summaryPrompt(useEnglish).trimIndent()
-        val knownSectionIds = legacyPromptSections(useEnglish).mapTo(mutableSetOf()) { it.id }
-        val applicableOverrides = summaryConfig.sectionOverrides.filter {
-            it.id.trim() in knownSectionIds
-        }
-        if (applicableOverrides.isNotEmpty()) {
-            prompt = applySummarySectionOverrides(applicableOverrides, useEnglish)
-        }
-        val integrityRules = ""
-        prompt += integrityRules
-        val promptWithPreviousSummary = appendPreviousSummary(prompt, previousSummary, useEnglish)
-        return summaryConfig.globalRules?.trim()?.takeIf { it.isNotBlank() }?.let { rules ->
-            "$promptWithPreviousSummary\n\n$rules"
-        } ?: promptWithPreviousSummary
-    }
-
-    private fun applySummarySectionOverrides(
-        overrides: List<SummarySectionOverride>,
-        useEnglish: Boolean
-    ): String {
-        val template = summaryPromptTemplate(useEnglish)
-        val overridesById = overrides.associateBy { it.id.trim() }
-        return buildString {
-            append(template.prefix)
-            template.sections.forEach { section ->
-                val override = overridesById[section.config.id]
-                if (override?.enabled != false) {
-                    val title = override?.title?.trim()?.takeIf { it.isNotBlank() }
-                    val instruction = override?.instruction?.trim()?.takeIf { it.isNotBlank() }
-                    if (title == null && instruction == null) {
-                        append(section.block)
-                    } else {
-                        append(summarySectionHeader(title ?: section.config.title, useEnglish))
-                        append('\n')
-                        append(instruction ?: section.config.instruction)
-                        append("\n\n")
-                    }
-                }
-            }
-            append(template.suffix)
-        }
-    }
-
-    private data class SummaryPromptSection(
-        val config: SummarySectionConfig,
-        val block: String
-    )
-
-    private data class SummaryPromptTemplate(
-        val prefix: String,
-        val sections: List<SummaryPromptSection>,
-        val suffix: String
-    )
-
-    private fun summarySectionHeader(title: String, useEnglish: Boolean): String {
-        return if (useEnglish) "[$title]" else "【$title】"
-    }
-
-    private fun appendPreviousSummary(
-        prompt: String,
-        previousSummary: String?,
-        useEnglish: Boolean
-    ): String {
-        if (previousSummary.isNullOrBlank()) return prompt
-        return prompt +
-            if (useEnglish) {
-                """
-
-                Previous Summary (to inherit context):
-                ${previousSummary.trim()}
-                Merge the recent evidence into the previous summary while preserving every historical user goal, error record, and completed-work record. Update only facts supported by the recent conversation; regenerate only the next-step strategy.
-                """.trimIndent()
-            } else {
-                """
-
-                上一次的摘要（用于继承上下文）：
-                ${previousSummary.trim()}
-                请将本轮新证据增量合并到上一次摘要中，完整保留所有历史用户目标、错误记录和已完成项目。只更新本轮对话有证据支持的事实；仅重新生成下一步策略。
-                """.trimIndent()
-            }
-    }//已经返回调用null，不起作用。
 
     /**
      * Prompt for the AI to perform a full-content merge as a fallback mechanism.
@@ -385,17 +127,6 @@ object FunctionalPrompts {
     fun knowledgeGraphDuplicateHeader(useEnglish: Boolean): String {
         return if (useEnglish) "[IMPORTANT: deduplicate memories]\n" else "【重要指令：清理重复记忆】\n"
     }
-
-    const val SUMMARY_MARKER_CN = "==========对话摘要=========="
-    const val SUMMARY_MARKER_EN = "==========Conversation Summary=========="
-    const val SUMMARY_SECTION_CORE_TASK_CN = "【用户目标】"
-    const val SUMMARY_SECTION_INTERACTION_CN = "【任务过程】"
-    const val SUMMARY_SECTION_PROGRESS_CN = "【完成项目】"
-    const val SUMMARY_SECTION_KEY_INFO_CN = "【下一步策略】"
-    const val SUMMARY_SECTION_CORE_TASK_EN = "[User Goals]"
-    const val SUMMARY_SECTION_INTERACTION_EN = "[Task Progress]"
-    const val SUMMARY_SECTION_PROGRESS_EN = "[Completed Work]"
-    const val SUMMARY_SECTION_KEY_INFO_EN = "[Next-Step Strategy]"
 
     fun summaryUserMessage(useEnglish: Boolean): String {
         return if (useEnglish) "Please summarize the conversation as instructed." else "请按照要求总结对话内容"
