@@ -19,6 +19,10 @@ import com.ai.assistance.operit.util.AppLogger
 import java.util.UUID
 import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -42,12 +46,16 @@ internal class VirtualAgentSession(
     val allowsBatch: Boolean get() = calculator && stable && reference != null && overlay.agentTargetPackage() == CALCULATOR
     @Volatile private var reference: IntArray? = null
     @Volatile private var motion: FrameMotion? = null
+    private val frames = MutableSharedFlow<IntArray>()
     private var stable = false
     private var size: Pair<Int, Int>? = null
 
     fun close() = socket.retire()
 
-    fun prompt(): String = if (!calculator) "" else """
+    fun prompt(): String = if (!calculator) """
+        Prefer one concise action. For a search box tap a stable empty area away from rotating
+        suggestions and icons. Verify the next screen before typing. Never guess a missing target.
+    """.trimIndent() else """
         Launch com.miui.calculator before batching. Only on the visible Xiaomi calculator numeric keypad, arithmetic keys may be batched.
         Output one <answer>keys(x,y;x,y)</answer> with 2-8 actual key centers on the 0..999 grid,
         y=520..959. No other text inside answer. Never batch navigation, dialogs or sensitive actions.
@@ -129,28 +137,67 @@ internal class VirtualAgentSession(
         return size != null
     }
 
-    // Run only while the transport is waiting for the first text. No main-screen capture,
-    // files, or image-pool entries. A cancelled candidate must not replace the reference.
+    // Send the decoder bitmap directly to the image pool. Avoid a PNG round trip on Main.
+    suspend fun registerFrame(save: (Bitmap) -> String?): String? = withContext(Dispatchers.Default) {
+        val dims = size ?: return@withContext null
+        if (paused() || !sameDisplay() || dims != ShowerController.getVideoSize(id)) return@withContext null
+        val bitmap = capture(dims.first, dims.second) ?: return@withContext null
+        try {
+            if (!sameDisplay() || dims != ShowerController.getVideoSize(id)) return@withContext null
+            save(bitmap)
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    // Share a single thumbnail stream with the transport. Keep learning during text output,
+    // then join the observer before validation so a candidate cannot train its own guard.
+    suspend fun duringInference(read: suspend () -> Unit) = coroutineScope {
+        val observer = launch(Dispatchers.Default) {
+            var previous: IntArray? = null
+            var activeHistory = motion
+            while (true) {
+                delay(125)
+                if (!sameDisplay() || size != ShowerController.getVideoSize(id)) {
+                    throw IOException("Virtual display changed during inference")
+                }
+                if (paused()) {
+                    previous = null
+                    continue
+                }
+                val next = sample() ?: continue
+                val history = motion
+                if (history === activeHistory) previous?.let { history?.observe(it, next) }
+                activeHistory = history
+                previous = next
+                frames.emit(next)
+            }
+        }
+        try {
+            read()
+        } finally {
+            observer.cancel()
+        }
+    }
+
     private suspend fun nextUpdate(): CodexScreenUpdate {
         val original = reference ?: throw IOException("Missing virtual frame")
         val dimensions = size ?: throw IOException("Missing virtual display size")
         while (true) {
-            delay(125)
+            val next = frames.first()
             if (paused()) continue
             if (!sameDisplay() || dimensions != ShowerController.getVideoSize(id)) {
                 throw IOException("Virtual display changed during screen monitoring")
             }
-            val next = sample() ?: continue
             if (!differs(original, next)) continue
-            delay(80)
-            val settled = sample() ?: continue
+            val settled = frames.first()
             if (paused() || differs(next, settled) || !differs(original, settled)) continue
             val url = encodeScreen(dimensions) ?: continue
             val verified = sample() ?: continue
             if (paused() || differs(settled, verified) || !sameDisplay() ||
                 dimensions != ShowerController.getVideoSize(id)) continue
             return CodexScreenUpdate(url) {
-                motion = null
+                motion = if (calculator || target.isNullOrBlank()) null else FrameMotion()
                 reference = verified
                 AppLogger.d("PhoneAgent", "[$id] updated frame queued for inference")
             }
@@ -174,10 +221,11 @@ internal class VirtualAgentSession(
     }
 
     // Re-sample transient key highlights, never retry an input or adopt a changed screen.
-    private suspend fun matchesReference(expected: IntArray, keypadOnly: Boolean, header: FrameMotion? = null): Boolean {
+    private suspend fun matchesReference(expected: IntArray, keypadOnly: Boolean, point: Pair<Int, Int>? = null): Boolean {
         var reason = "timeout"
         val matched = withTimeoutOrNull(if (keypadOnly) 550L else 300L) {
-            var previousHeader = false
+            val history = motion
+            var previousLocal = false
             var recovering = false
             var previousMatch = false
             repeat(if (keypadOnly) 10 else 4) { attempt ->
@@ -188,21 +236,22 @@ internal class VirtualAgentSession(
                 }
                 val frame = sample()
                 val matches = frame != null && !differs(expected, frame, if (keypadOnly) W * H / 2 else 0)
-                if (matches && (!recovering || previousMatch)) return@withTimeoutOrNull true
-                if (!matches && frame != null && header != null && overlay.agentTargetPackage() == target &&
-                    header.headerMatches(expected, frame)) {
-                    if (previousHeader) {
-                        AppLogger.d("PhoneAgent", "[$id] stable header, recurring motion below")
-                        return@withTimeoutOrNull true
-                    }
-                    previousHeader = true
-                } else previousHeader = false
+                val local = point?.takeIf { it.second in 30..899 && overlay.agentTargetPackage() == target }
+                val problem = if (local != null && frame != null) history?.check(expected, frame, local) else null
+                if (matches && problem == null && (!recovering || previousMatch)) return@withTimeoutOrNull true
+                val accepted = local != null && history != null && frame != null && problem == null
+                if (accepted && previousLocal) {
+                    AppLogger.d("PhoneAgent", "[$id] target stable across two samples; background motion")
+                    return@withTimeoutOrNull true
+                }
+                previousLocal = accepted
                 reason = when {
                     frame == null -> "capture unavailable"
-                    matches -> "unconfirmed recovery"
+                    problem != null -> problem
+                    matches || accepted -> "unconfirmed recovery"
                     else -> "frame changed"
                 }
-                previousMatch = matches
+                previousMatch = matches && problem == null
                 recovering = true
             }
             false
@@ -213,10 +262,13 @@ internal class VirtualAgentSession(
 
     suspend fun stillCurrent(action: ParsedAgentAction): Boolean {
         val expected = reference ?: return false
-        val header = if (action.metadata == "do" && action.actionName == "Tap" &&
-            FrameMotion.isHeaderPoint(action.fields["element"].orEmpty())) motion else null
-        return matchesReference(expected, keypadOnly = false, header = header) &&
-            (header == null || overlay.agentTargetPackage() == target)
+        val tap = action.metadata == "do" && action.actionName == "Tap"
+        val point = if (tap) FrameMotion.point(action.fields["element"].orEmpty()) ?: return false else null
+        val local = point?.takeIf { motion != null && overlay.agentTargetPackage() == target }
+        val ok = matchesReference(expected, keypadOnly = false, point = local) &&
+            (local == null || overlay.agentTargetPackage() == target)
+        if (!ok) AppLogger.d("PhoneAgent", "[$id] discarded: tap=$tap local=${local != null}")
+        return ok
     }
 
     // Match the whole envelope, not examples inside thinking or a partial streaming token.

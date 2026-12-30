@@ -621,7 +621,8 @@ class PhoneAgent(
         if (session != null && !session.awaitKeyframe()) {
             return StepResult(false, true, null, null, "Virtual display frame unavailable")
         }
-        val screenshotLink = actionHandler.captureScreenshotForAgent(virtualOnly = session != null)
+        val screenshotLink = if (session == null) actionHandler.captureScreenshotForAgent()
+            else actionHandler.captureVirtualFrame(session)
         if (session != null && screenshotLink.isNullOrBlank()) {
             return StepResult(false, true, null, null, "Virtual screenshot unavailable")
         }
@@ -673,7 +674,9 @@ class PhoneAgent(
                 }
             }
         }
-        if (session == null) readAction() else withContext(session.request) { readAction() }
+        if (session == null) readAction() else withContext(session.request) {
+            session.duringInference { readAction() }
+        }
         if (session != null) {
             val ttft = firstOutput?.minus(requested)
             val elapsed = SystemClock.elapsedRealtime() - started
@@ -893,16 +896,19 @@ class ActionHandler(
         return ShowerUsageContext(isAdbOrHigher = permissionState.isAdbOrHigher, showerDisplayId = showerId)
     }
 
-    suspend fun captureScreenshotForAgent(virtualOnly: Boolean = false): String? {
-        // Decoder frames do not include the physical overlay. Never substitute a main-screen image.
-        if (virtualOnly) {
-            if (isMainScreenAgent() || !resolveShowerUsageContext().canUseShowerForInput) return null
-            val (link, dims) = captureScreenshotViaShower()
-            if (dims == null) return null
-            screenWidth = dims.first
-            screenHeight = dims.second
-            return link
+    internal suspend fun captureVirtualFrame(session: VirtualAgentSession): String? {
+        if (isMainScreenAgent() || !resolveShowerUsageContext().canUseShowerForInput) return null
+        return session.registerFrame { bitmap ->
+            val (link, dims) = saveCompressedScreenshotFromBitmap(bitmap)
+            if (dims != null) {
+                screenWidth = dims.first
+                screenHeight = dims.second
+            }
+            link
         }
+    }
+
+    suspend fun captureScreenshotForAgent(): String? {
         val showerCtx = resolveShowerUsageContext()
         val floatingService = FloatingChatService.getInstance()
         val progressOverlay = UIAutomationProgressOverlay.getInstance(context)
