@@ -2080,6 +2080,42 @@ class MemoryRepository(private val context: Context, profileId: String) {
                 memoryBox.query(Memory_.uuid.equal(uuid)).build().findUnique()
             }
 
+    // This is a virtual ObjectBox folder, never a filesystem workspace.
+    private fun legacyWorkspaceRows() = memoryBox.all.filter { memory ->
+        val path = normalizeFolderPath(memory.folderPath)
+        path != null && (path == "工作区" || path.startsWith("工作区/")) &&
+            memory.source != com.ai.assistance.operit.api.chat.library.MemoryLibrary.COMMON_FACT_SOURCE
+    }
+
+    suspend fun legacyWorkspaceSnapshot(): Map<Long, String> = withContext(Dispatchers.IO) {
+        legacyWorkspaceRows().associate { it.id to it.uuid }
+    }
+
+    suspend fun clearLegacyWorkspace(confirmed: Map<Long, String>) = withContext(Dispatchers.IO) {
+        require(confirmed.isNotEmpty())
+        val removed = mutableListOf<Memory>()
+        store.runInTx {
+            removed.addAll(legacyWorkspaceRows())
+            check(removed.associate { it.id to it.uuid } == confirmed) { "Workspace changed; reopen the library." }
+            val links = collectLinkIdsForDeletion(confirmed.keys, includeDangling = false)
+            if (links.isNotEmpty()) linkBox.removeByIds(links)
+            val chunks = removed.filter { it.isDocumentNode }.flatMap { doc ->
+                doc.documentChunks.reset()
+                doc.documentChunks.map { it.id }
+            }
+            if (chunks.isNotEmpty()) chunkBox.removeByIds(chunks)
+            memoryBox.removeByIds(confirmed.keys.toList())
+        }
+        // Only remove generated index files, never paths supplied by imported records.
+        for (doc in removed.filter { it.isDocumentNode }) {
+            val file = doc.chunkIndexFilePath?.let(::File) ?: continue
+            val dimension = file.nameWithoutExtension.substringAfterLast('_').toIntOrNull() ?: continue
+            val generated = documentIndexFile(doc.id, dimension)
+            if (file.absolutePath == generated.absolutePath) deleteIndexFileIfExists(generated)
+        }
+        rebuildAffectedMemoryVectorIndices(removed.map { it.embedding?.vector?.size })
+    }
+
     /**
      * 获取所有唯一的文件夹路径。
      * @return 所有唯一的文件夹路径列表。

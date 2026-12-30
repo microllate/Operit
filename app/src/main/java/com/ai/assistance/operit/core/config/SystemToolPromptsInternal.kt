@@ -629,62 +629,6 @@ object SystemToolPromptsInternal {
                 tools =
                     listOf(
                         ToolPrompt(
-                            name = "create_memory",
-                            description = "Creates a new memory node in the library. Use this when you want to save important information for future reference.",
-                            parametersStructured = listOf(
-                                ToolParameterSchema(name = "title", type = "string", description = "required, string", required = true),
-                                ToolParameterSchema(name = "content", type = "string", description = "required, string", required = true),
-                                ToolParameterSchema(name = "content_type", type = "string", description = "optional", required = false, default = "\"text/plain\""),
-                                ToolParameterSchema(name = "source", type = "string", description = "optional", required = false, default = "\"ai_created\""),
-                                ToolParameterSchema(name = "folder_path", type = "string", description = "optional", required = false, default = "\"\""),
-                                ToolParameterSchema(name = "tags", type = "string", description = "optional, comma-separated string。For project notes, include one `问题:<key>` tag. Reuse a key only after confirming it refers to the same issue.", required = false)
-                            )
-                        ),
-                        ToolPrompt(
-                            name = "update_memory",
-                            description = "Updates an existing memory node by title. Use this to modify an existing memory's content or metadata.",
-                            parametersStructured = listOf(
-                                ToolParameterSchema(name = "old_title", type = "string", description = "required, string to identify the memory", required = true),
-                                ToolParameterSchema(name = "new_title", type = "string", description = "optional, string, new title if renaming", required = false),
-                                ToolParameterSchema(name = "content", type = "string", description = "optional, string", required = false),
-                                ToolParameterSchema(name = "content_type", type = "string", description = "optional, string", required = false),
-                                ToolParameterSchema(name = "source", type = "string", description = "optional, string", required = false),
-                                ToolParameterSchema(name = "credibility", type = "number", description = "optional, float 0-1", required = false),
-                                ToolParameterSchema(name = "importance", type = "number", description = "optional, float 0-1", required = false),
-                                ToolParameterSchema(name = "folder_path", type = "string", description = "optional, string", required = false),
-                                ToolParameterSchema(name = "tags", type = "string", description = "optional, comma-separated string", required = false)
-                            )
-                        ),
-                        ToolPrompt(
-                            name = "delete_memory",
-                            description = "Deletes a memory node from the library by title. Use with caution as this operation is irreversible.",
-                            parametersStructured = listOf(
-                                ToolParameterSchema(name = "title", type = "string", description = "required, string to identify the memory", required = true)
-                            )
-                        ),
-                        ToolPrompt(
-                            name = "link_memories",
-                            description = "Creates a semantic link between two memories in the library. Use this to establish relationships between related concepts, facts, or pieces of information. This helps build a knowledge graph structure for better memory retrieval and understanding.",
-                            parametersStructured = listOf(
-                                ToolParameterSchema(name = "source_title", type = "string", description = "required, string, the title of the source memory", required = true),
-                                ToolParameterSchema(name = "target_title", type = "string", description = "required, string, the title of the target memory", required = true),
-                                ToolParameterSchema(name = "link_type", type = "string", description = "optional, string, the type of relationship such as \"related\", \"causes\", \"explains\", \"part_of\", \"contradicts\", etc.", required = false, default = "\"related\""),
-                                ToolParameterSchema(name = "weight", type = "number", description = "optional, float 0.0-1.0, the strength of the link with 1.0 being strongest", required = false, default = "0.7"),
-                                ToolParameterSchema(name = "description", type = "string", description = "optional, string, additional context about the relationship", required = false, default = "\"\"")
-                            )
-                        ),
-                        ToolPrompt(
-                            name = "query_memory_links",
-                            description = "Queries links in the memory graph. Supports filtering by link_id, source_title, target_title, and link_type. Use this before updating/deleting links to precisely identify targets.",
-                            parametersStructured = listOf(
-                                ToolParameterSchema(name = "link_id", type = "integer", description = "optional, exact link id", required = false),
-                                ToolParameterSchema(name = "source_title", type = "string", description = "optional, exact source memory title", required = false),
-                                ToolParameterSchema(name = "target_title", type = "string", description = "optional, exact target memory title", required = false),
-                                ToolParameterSchema(name = "link_type", type = "string", description = "optional, relation type filter", required = false),
-                                ToolParameterSchema(name = "limit", type = "integer", description = "optional, int 1-200, maximum links to return", required = false, default = "20")
-                            )
-                        ),
-                        ToolPrompt(
                             name = "update_user_profile",
                             description = "Replaces the active memory-space user.md profile after the user approves the tool call. Preserve useful existing content and write the complete Markdown document.",
                             parametersStructured = listOf(
@@ -3577,62 +3521,6 @@ object SystemToolPromptsInternal {
                 categoryName = "拓展记忆工具",
                 tools =
                     listOf(
-                        ToolPrompt(
-                            name = "create_memory",
-                            description = "在记忆库中创建新的记忆节点。当你想保存重要信息供将来参考时使用。",
-                            parametersStructured = listOf(
-                                ToolParameterSchema(name = "title", type = "string", description = "必需, 字符串", required = true),
-                                ToolParameterSchema(name = "content", type = "string", description = "必需, 字符串", required = true),
-                                ToolParameterSchema(name = "content_type", type = "string", description = "可选", required = false, default = "\"text/plain\""),
-                                ToolParameterSchema(name = "source", type = "string", description = "可选", required = false, default = "\"ai_created\""),
-                                ToolParameterSchema(name = "folder_path", type = "string", description = "可选", required = false, default = "\"\""),
-                                ToolParameterSchema(name = "tags", type = "string", description = "可选, 逗号分隔的字符串。项目记忆请加一个「问题:<编号>」标签。确认是同一个问题后才沿用原编号。", required = false)
-                            )
-                        ),
-                        ToolPrompt(
-                            name = "update_memory",
-                            description = "通过标题更新现有的记忆节点。用于修改现有记忆的内容或元数据。",
-                            parametersStructured = listOf(
-                                ToolParameterSchema(name = "old_title", type = "string", description = "必需, 字符串，用于识别记忆", required = true),
-                                ToolParameterSchema(name = "new_title", type = "string", description = "可选, 字符串, 重命名时的新标题", required = false),
-                                ToolParameterSchema(name = "content", type = "string", description = "可选, 字符串", required = false),
-                                ToolParameterSchema(name = "content_type", type = "string", description = "可选, 字符串", required = false),
-                                ToolParameterSchema(name = "source", type = "string", description = "可选, 字符串", required = false),
-                                ToolParameterSchema(name = "credibility", type = "number", description = "可选, 浮点数 0-1", required = false),
-                                ToolParameterSchema(name = "importance", type = "number", description = "可选, 浮点数 0-1", required = false),
-                                ToolParameterSchema(name = "folder_path", type = "string", description = "可选, 字符串", required = false),
-                                ToolParameterSchema(name = "tags", type = "string", description = "可选, 逗号分隔的字符串", required = false)
-                            )
-                        ),
-                        ToolPrompt(
-                            name = "delete_memory",
-                            description = "通过标题从记忆库中删除记忆节点。谨慎使用，此操作不可逆。",
-                            parametersStructured = listOf(
-                                ToolParameterSchema(name = "title", type = "string", description = "必需, 字符串，用于识别记忆", required = true)
-                            )
-                        ),
-                        ToolPrompt(
-                            name = "link_memories",
-                            description = "在记忆库中的两个记忆之间创建语义链接。用于建立相关概念、事实或信息片段之间的关系。这有助于构建知识图谱结构，以便更好地检索和理解记忆。",
-                            parametersStructured = listOf(
-                                ToolParameterSchema(name = "source_title", type = "string", description = "必需, 字符串, 源记忆的标题", required = true),
-                                ToolParameterSchema(name = "target_title", type = "string", description = "必需, 字符串, 目标记忆的标题", required = true),
-                                ToolParameterSchema(name = "link_type", type = "string", description = "可选, 字符串, 关系类型，如\"related\"（相关）、\"causes\"（导致）、\"explains\"（解释）、\"part_of\"（部分）、\"contradicts\"（矛盾）等", required = false, default = "\"related\""),
-                                ToolParameterSchema(name = "weight", type = "number", description = "可选, 浮点数 0.0-1.0, 链接强度，1.0表示最强", required = false, default = "0.7"),
-                                ToolParameterSchema(name = "description", type = "string", description = "可选, 字符串, 关于关系的额外上下文", required = false, default = "\"\"")
-                            )
-                        ),
-                        ToolPrompt(
-                            name = "query_memory_links",
-                            description = "查询记忆图谱中的链接。支持按 link_id、source_title、target_title、link_type 过滤。适合在更新/删除链接前先精确定位目标。",
-                            parametersStructured = listOf(
-                                ToolParameterSchema(name = "link_id", type = "integer", description = "可选, 精确链接ID", required = false),
-                                ToolParameterSchema(name = "source_title", type = "string", description = "可选, 源记忆精确标题", required = false),
-                                ToolParameterSchema(name = "target_title", type = "string", description = "可选, 目标记忆精确标题", required = false),
-                                ToolParameterSchema(name = "link_type", type = "string", description = "可选, 关系类型过滤", required = false),
-                                ToolParameterSchema(name = "limit", type = "integer", description = "可选, 整数 1-200, 返回链接数量上限", required = false, default = "20")
-                            )
-                        ),
                         ToolPrompt(
                             name = "update_user_profile",
                             description = "在用户批准工具调用后替换当前记忆空间的 user.md。保留仍然有用的现有内容，并写入完整的 Markdown 文档。",

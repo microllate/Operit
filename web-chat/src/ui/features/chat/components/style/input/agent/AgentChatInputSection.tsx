@@ -14,7 +14,6 @@ import {
   LockIcon,
   PersonIcon,
   PlusIcon,
-  SaveIcon,
   SendIcon,
   StopIcon,
   TuneIcon
@@ -70,14 +69,6 @@ const INFO_COPY = {
   memory: {
     title: '记忆',
     description: '切换当前对话使用的记忆配置。'
-  },
-  memoryAutoUpdate: {
-    title: '自动保存记忆',
-    description: '开启后，当前轮回复结束时会把候选内容加入长期记忆队列。'
-  },
-  manualMemoryUpdate: {
-    title: '手动更新记忆',
-    description: '立即基于当前对话内容触发一次记忆保存。'
   },
   autoRead: {
     title: '自动朗读',
@@ -211,29 +202,6 @@ function AgentSimpleToggleSettingItem({
       <AgentInfoSpacer />
       <span className="agent-settings-title">{title}</span>
       <AgentSwitch checked={checked} />
-    </AgentSettingsRow>
-  );
-}
-
-function AgentActionSettingItem({
-  icon: Icon,
-  onClick,
-  onInfoClick,
-  title
-}: {
-  icon: IconComponent;
-  onClick: () => void;
-  onInfoClick: () => void;
-  title: string;
-}) {
-  return (
-    <AgentSettingsRow onClick={onClick}>
-      <span className="agent-settings-icon">
-        <Icon size={16} />
-      </span>
-      <AgentInfoButton onClick={onInfoClick} />
-      <AgentInfoSpacer />
-      <span className="agent-settings-title">{title}</span>
     </AgentSettingsRow>
   );
 }
@@ -690,7 +658,6 @@ export function AgentChatInputSection({
   onSelectModelConfig,
   memorySelector,
   onSelectMemoryProfile,
-  onRunManualMemoryUpdate,
   inputSettings,
   onUpdateInputSettings
 }: {
@@ -722,7 +689,6 @@ export function AgentChatInputSection({
   ) => Promise<WebSelectModelResponse | null>;
   memorySelector: WebMemorySelectorState | null;
   onSelectMemoryProfile: (profileId: string) => Promise<void>;
-  onRunManualMemoryUpdate: () => Promise<void>;
   contextPercent: number;
   contextCurrentValue: number;
   contextMaxValue: number;
@@ -781,7 +747,6 @@ export function AgentChatInputSection({
     }
   }, [onUpdateInputSettings, thinkingQuality?.mapping, thinkingQuality?.optionId]);
   const enableMaxContextMode = inputSettings?.enable_max_context_mode ?? false;
-  const enableMemoryAutoUpdate = inputSettings?.enable_memory_auto_update ?? false;
   const enableAutoRead = inputSettings?.enable_auto_read ?? false;
   const enableTools = inputSettings?.enable_tools ?? false;
   const disableStreamOutput = inputSettings?.disable_stream_output ?? false;
@@ -1017,26 +982,6 @@ export function AgentChatInputSection({
                 onExpandedChange={setShowMemoryDropdown}
                 onInfoClick={() => setInfoPopupContent(INFO_COPY.memory)}
                 onSelectProfile={onSelectMemoryProfile}
-              />
-
-              <AgentSimpleToggleSettingItem
-                checked={enableMemoryAutoUpdate}
-                icon={SaveIcon}
-                onInfoClick={() => setInfoPopupContent(INFO_COPY.memoryAutoUpdate)}
-                onToggle={() => {
-                  void onUpdateInputSettings({ enable_memory_auto_update: !enableMemoryAutoUpdate });
-                }}
-                title="自动保存记忆"
-              />
-
-              <AgentActionSettingItem
-                icon={SaveIcon}
-                onClick={() => {
-                  void onRunManualMemoryUpdate();
-                  setShowExtraSettings(false);
-                }}
-                onInfoClick={() => setInfoPopupContent(INFO_COPY.manualMemoryUpdate)}
-                title="手动更新记忆"
               />
 
               <AgentSimpleToggleSettingItem

@@ -154,8 +154,6 @@ fun AgentChatInputSection(
     inputMenuRuntime: String = "main",
     permissionLevel: PermissionLevel = PermissionLevel.ASK,
     onSetPermissionLevel: (PermissionLevel) -> Unit = {},
-    enableMemoryAutoUpdate: Boolean = false,
-    onToggleMemoryAutoUpdate: () -> Unit = {},
     isAutoReadEnabled: Boolean = false,
     onToggleAutoRead: () -> Unit = {},
     onToggleTools: () -> Unit = {},
@@ -169,7 +167,6 @@ fun AgentChatInputSection(
     onSaveToolPromptVisibilityMap: (Map<String, Boolean>) -> Unit = {},
     toolOrder: List<String> = emptyList(),
     onSaveToolOrder: (List<String>) -> Unit = {},
-    onManualMemoryUpdate: () -> Unit = {},
     onNavigateToModelConfig: () -> Unit = {},
     characterCardBoundChatModelConfigId: String? = null,
     characterCardBoundChatModelIndex: Int = 0,
@@ -1378,8 +1375,6 @@ fun AgentChatInputSection(
                     showExtraSettingsPopup.value = false
                     onNavigateToMemoryBase()
                 },
-                enableMemoryAutoUpdate = enableMemoryAutoUpdate,
-                onToggleMemoryAutoUpdate = onToggleMemoryAutoUpdate,
                 currentChatId = currentChatId,
                 featureStates = featureStates,
                 onToggleFeature = onToggleFeature,
@@ -1399,7 +1394,6 @@ fun AgentChatInputSection(
                 toolOrder = toolOrder,
                 onSaveToolOrder = onSaveToolOrder,
                 onNavigateToPackageManager = onNavigateToPackageManager,
-                onManualMemoryUpdate = onManualMemoryUpdate,
                 onDismiss = { showExtraSettingsPopup.value = false },
             )
 

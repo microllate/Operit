@@ -854,7 +854,6 @@ class ChatViewModel(private val context: Context) : ViewModel() {
                     uiStateDelegate.showToast(context.getString(R.string.chat_no_active_conversation))
                     return@launch
                 }
-                val summaryWorkspace = messageCoordinationDelegate.summaryWorkspaceOrNotify(currentChatId) ?: return@launch
                 if (message.sender != "user" && message.sender != "ai") {
                     uiStateDelegate.showToast(context.getString(R.string.chat_no_messages_to_summarize))
                     return@launch
@@ -903,9 +902,6 @@ class ChatViewModel(private val context: Context) : ViewModel() {
                     autoContinue = false,
                     isGroupChat = isGroupChat,
                     summaryConfig = summaryConfig,
-                    workspacePath = summaryWorkspace,
-                    chatId = currentChatId,
-                    summarySpaceId = messageCoordinationDelegate.summaryMemorySpace(currentChatId),
                     sendHiddenSummary = { instruction ->
                         messageCoordinationDelegate.sendManualSummaryThroughChat(currentChatId, instruction)
                     }
@@ -3234,14 +3230,6 @@ class ChatViewModel(private val context: Context) : ViewModel() {
     /** 清除回复状态 */
     fun clearReplyToMessage() {
         _replyToMessage.value = null
-    }
-
-    fun manuallyUpdateMemory() {
-        messageCoordinationDelegate.manuallyUpdateMemory()
-    }
-
-    fun enqueueSelectedMessagesForMemoryAutoSave(messages: List<ChatMessage>) {
-        messageCoordinationDelegate.enqueueSelectedMessagesForMemoryAutoSave(messages)
     }
 
     fun manuallySummarizeConversation() {

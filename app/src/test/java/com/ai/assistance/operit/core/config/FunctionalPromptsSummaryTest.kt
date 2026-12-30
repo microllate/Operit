@@ -9,6 +9,21 @@ import org.junit.Test
 
 class FunctionalPromptsSummaryTest {
     @Test
+    fun compactInstruction_preservesEvidenceAndOverrides() {
+        val prompt = FunctionalPrompts.compactInstruction(emptyList(), false)
+        assertTrue(prompt.contains("上次摘要"))
+        assertTrue(prompt.contains("实测数值及单位"))
+        assertTrue(prompt.contains("阻塞原因"))
+        val custom = FunctionalPrompts.compactInstruction(listOf(
+            SummarySectionOverride("core_task", title = "Scope", instruction = "Keep dates"),
+            SummarySectionOverride("interaction", enabled = false)
+        ), true)
+        assertTrue(custom.contains("[Scope] Keep dates"))
+        assertFalse(custom.contains("[Task Progress]"))
+        assertTrue(custom.contains("[Completed Work]"))
+    }
+
+    @Test
     fun buildSummarySystemPrompt_withoutOverridesKeepsLegacyPrompt() {
         val prompt = FunctionalPrompts.buildSummarySystemPrompt(
             previousSummary = null,

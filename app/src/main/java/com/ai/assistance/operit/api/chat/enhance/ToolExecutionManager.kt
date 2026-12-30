@@ -636,7 +636,7 @@ object ToolExecutionManager {
         val independentReads = setOf(
             "list_files", "read_file", "read_file_part", "read_file_full", "file_exists",
             "find_files", "file_info", "grep_code", "grep_context", "calculate", "ffmpeg_info",
-            "query_memory", "get_memory_by_title", "device_info", "visit_web", "wait_hidden_terminal", "package_wait"
+            "search_chat_history", "query_memory", "get_memory_by_title", "device_info", "visit_web", "wait_hidden_terminal", "package_wait"
         )
         suspend fun runOne(item: IndexedValue<ToolInvocation>) {
             val result = executeTool(item.value, toolHandler, packageManager, toolRuntimeContext)

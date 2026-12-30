@@ -1670,7 +1670,6 @@
     <string name="clear_selection">Anulare</string>
     <string name="delete_selected">Șterge selecția</string>
     <string name="share_selected">Distribuie</string>
-    <string name="add_selected_to_memory">Includere în memoria de sinteză</string>
     <string name="selected_count">A fost selectat %d articol</string>
     <string name="generating_image">Se generează imaginea...</string>
     <string name="share_failed">Eșecul partajării</string>
@@ -3108,7 +3107,6 @@ Acum poate fi utilizat în interfața de dialog AutoGLM A devenit un model.</str
     <string name="memory_space_select">Selectați spațiul de stocare</string>
     <string name="memory_auto_update">Salvarea automată a datelor</string>
     <string name="memory_auto_update_desc">După activare, la finalul rundei curente, conținutul propus va fi mai întâi adăugat în coada de memorie pe termen lung, iar pe durata de funcționare a aplicației va fi organizat periodic în fundal și înregistrat în baza de date.</string>
-    <string name="memory_auto_update_runtime_status">Numărul de amintiri care urmează să fie extrase%1$d, până la următoarea salvare%2$dminute</string>
     <string name="chat_summarizing_memory">Se face un rezumat al amintirilor...</string>
     <string name="chat_input_processing_collect_failed">Eșec la colectarea stării procesării datelor introduse: %1$s</string>
     <string name="chat_input_hint">Introduceți mesajul...</string>
@@ -3381,29 +3379,6 @@ Acum poate fi utilizat în interfața de dialog AutoGLM A devenit un model.</str
     <string name="chat_history_batch_management">Gestionare în bloc</string>
     <string name="chat_history_selected_actions">Acțiuni pentru conversațiile selectate (%1$d)</string>
     <string name="chat_history_selected_actions_title">Acțiuni pentru conversațiile selectate</string>
-    <string name="chat_memory_rebuild_title">Construiește biblioteca de memorie pe ferestre</string>
-    <string name="chat_memory_rebuild_subtitle">Alege un interval de timp și extrage amintiri din ferestre limitate de mesaje originale ale utilizatorului și asistentului</string>
-    <string name="chat_memory_rebuild_window_size">Mesaje per fereastră</string>
-    <string name="chat_memory_rebuild_window_size_value">%1$d mesaje</string>
-    <string name="chat_memory_rebuild_start">Construiește memoria pentru %1$d conversații selectate</string>
-    <string name="chat_memory_rebuild_preparing">Se citesc înregistrările de chat și se planifică ferestrele...</string>
-    <string name="chat_memory_rebuild_progress">%1$s · Fereastra %2$d/%3$d · Mesaje %4$d/%5$d · Eșuate %6$d</string>
-    <string name="chat_memory_rebuild_completed">Construire finalizată: %1$d conversații, %2$d ferestre, %3$d eșuate</string>
-    <string name="chat_memory_rebuild_cancel">Anulează construirea</string>
-    <string name="chat_memory_rebuild_cancelled">Construire anulată, %1$d/%2$d ferestre finalizate</string>
-    <string name="chat_memory_rebuild_failed">Construire eșuată: %1$s</string>
-    <string name="chat_memory_rebuild_confirm_title">Confirmă construirea memoriei</string>
-    <string name="chat_memory_rebuild_confirm_message">Cele %1$d conversații selectate vor fi trimise modelului de memorie în ordine, cu %2$d mesaje pe fereastră. Procesul face solicitări către model și scrie în spațiul de memorie corespunzător.</string>
-    <string name="chat_memory_rebuild_confirm_message_range">Mesajele din %2$s până în %3$s din cele %1$d conversații selectate vor fi trimise modelului de memorie în ordine, cu %4$d mesaje pe fereastră. Procesul face solicitări către model și scrie în spațiul de memorie corespunzător.</string>
-    <string name="chat_memory_rebuild_confirm_action">Începe construirea</string>
-    <string name="chat_memory_rebuild_time_scope">Intervalul de timp al mesajelor</string>
-    <string name="chat_memory_rebuild_time_scope_all">Toate mesajele</string>
-    <string name="chat_memory_rebuild_time_scope_range">Interval personalizat</string>
-    <string name="chat_memory_rebuild_time_scope_pick">Alege datele de început și de sfârșit</string>
-    <string name="chat_memory_rebuild_time_scope_value">%1$s – %2$s</string>
-    <string name="chat_memory_rebuild_date_range_title">Alege un interval de memorie</string>
-    <string name="chat_memory_rebuild_date_range_confirm">OK</string>
-    <string name="chat_memory_rebuild_empty_range">Intervalul selectat nu conține mesaje ale utilizatorului pentru construirea memoriei</string>
     <string name="long_press_to_manage">Apăsați lung pe „Gestionare”</string>
     <string name="edit_title_desc">Editează titlul</string>
     <string name="reorder">Reorder</string>
@@ -4903,8 +4878,6 @@ Acum poate fi utilizat în interfața de dialog AutoGLM A devenit un model.</str
     <string name="api_key_pool_test_failed">Testul a eșuat: %1$s</string>
 
     <!-- 手动更新记忆 -->
-    <string name="manual_memory_update">Salvarea manuală a setărilor memorate</string>
-    <string name="manual_memory_update_desc">Atunci când este necesar să se salveze imediat conținutul valoros al acestei conversații, se poate declanșa manual procesul de memorare, care va fi stocat direct în baza de date a memoriei pe termen lung.</string>
     <string name="manual_conversation_summary">Rezumatul manual al conversației</string>
     <string name="manual_conversation_summary_desc">Generează imediat un rezumat al conversației, care ajută la sintetizarea contextului și la păstrarea punctelor esențiale ale ambelor părți; este util în cazul conversațiilor lungi sau pentru curățarea istoricului înainte de trimitere.</string>
 
@@ -5984,12 +5957,6 @@ Acum poate fi utilizat în interfața de dialog AutoGLM A devenit un model.</str
     <string name="memory_search_settings_title">Setări pentru căutarea în istoric</string>
     <string name="memory_search_calc_mode">Metoda de calcul</string>
     <string name="memory_search_weight_section">Ponderea</string>
-    <string name="memory_auto_save_settings_title">Salvarea automată a datelor</string>
-    <string name="memory_auto_save_interval_minutes">Intervalul de salvare automată (minute)</string>
-    <string name="memory_auto_save_interval_value">%1$d minute · interval %2$d-%3$d</string>
-    <string name="memory_auto_save_interval_hint">Intervalul de reglare %1$d-%2$d minute, implicit %3$d minute</string>
-    <string name="memory_extraction_custom_rules">Reguli suplimentare de extragere a memoriei</string>
-    <string name="memory_extraction_custom_rules_placeholder">De exemplu: păstrează doar deciziile proiectului și preferințele utilizatorului; organizează după proiect.</string>
     <string name="memory_search_mode_balanced">Modul de echilibru</string>
     <string name="memory_search_mode_keyword_first">Prioritate pentru cuvintele-cheie</string>
     <string name="memory_search_mode_semantic_first">Prioritate vectorială</string>

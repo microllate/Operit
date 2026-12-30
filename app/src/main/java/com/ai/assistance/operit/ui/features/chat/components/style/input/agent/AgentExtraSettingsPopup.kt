@@ -54,10 +54,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import com.ai.assistance.operit.R
-import com.ai.assistance.operit.api.chat.library.MemoryAutoSaveScheduler
 import com.ai.assistance.operit.data.model.MemorySpace
-import com.ai.assistance.operit.data.preferences.MemorySearchSettingsPreferences
-import com.ai.assistance.operit.data.repository.MemoryAutoSaveCandidateRepository
 import com.ai.assistance.operit.ui.common.icons.MaterialIconNameResolver
 import com.ai.assistance.operit.ui.features.chat.components.style.input.common.InputMenuToggleHookParams
 import com.ai.assistance.operit.ui.features.chat.components.style.input.common.InputMenuToggleDefinition
@@ -76,8 +73,6 @@ internal fun AgentExtraSettingsPopup(
     currentProfileId: String,
     onSelectMemory: (String) -> Unit,
     onManageMemory: () -> Unit,
-    enableMemoryAutoUpdate: Boolean,
-    onToggleMemoryAutoUpdate: () -> Unit,
     currentChatId: String?,
     featureStates: Map<String, Boolean>,
     onToggleFeature: (String) -> Unit,
@@ -97,7 +92,6 @@ internal fun AgentExtraSettingsPopup(
     toolOrder: List<String> = emptyList(),
     onSaveToolOrder: (List<String>) -> Unit = {},
     onNavigateToPackageManager: () -> Unit,
-    onManualMemoryUpdate: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     if (!visible) return
@@ -126,18 +120,6 @@ internal fun AgentExtraSettingsPopup(
         inputMenuTogglesBySlot[InputMenuToggleSlots.GENERAL].orEmpty() + defaultInputMenuToggles
     val scope = rememberCoroutineScope()
 
-    val buildMemoryAutoSaveDetail: suspend () -> String = {
-        val pendingCandidateCount =
-            MemoryAutoSaveCandidateRepository(context, currentProfileId).countPendingAndFailedCandidates()
-        val minutesUntilNextSave =
-            MemoryAutoSaveScheduler.getInstance()?.getMinutesUntilNextRun(currentProfileId)
-                ?: MemorySearchSettingsPreferences(context, currentProfileId).loadAutoSaveIntervalMinutes().toLong()
-        context.getString(
-            R.string.memory_auto_update_runtime_status,
-            pendingCandidateCount,
-            minutesUntilNextSave
-        )
-    }
 
     Popup(
         alignment = Alignment.TopStart,
@@ -192,35 +174,17 @@ internal fun AgentExtraSettingsPopup(
                         expanded = showMemoryDropdown,
                         onExpandedChange = { showMemoryDropdown = it },
                         onManageClick = onManageMemory,
-                        enableMemoryAutoUpdate = enableMemoryAutoUpdate,
-                        onToggleMemoryAutoUpdate = onToggleMemoryAutoUpdate,
                         disableUserPreferenceDescription = disableUserPreferenceDescription,
                         onToggleDisableUserPreferenceDescription = onToggleDisableUserPreferenceDescription,
-                        onManualMemoryUpdate = {
-                            onManualMemoryUpdate()
-                            onDismiss()
-                        },
                         onInfoClick = {
                             infoPopupContent =
                                 context.getString(R.string.memory) to
                                     context.getString(R.string.memory_desc)
                         },
-                        onMemoryAutoUpdateInfoClick = {
-                            scope.launch {
-                                infoPopupContent =
-                                    context.getString(R.string.memory_auto_update) to
-                                        buildMemoryAutoSaveDetail()
-                            }
-                        },
                         onDisableUserPreferenceDescriptionInfoClick = {
                             infoPopupContent =
                                 context.getString(R.string.disable_user_preference_description) to
                                     context.getString(R.string.disable_user_preference_description_desc)
-                        },
-                        onManualMemoryUpdateInfoClick = {
-                            infoPopupContent =
-                                context.getString(R.string.manual_memory_update) to
-                                    context.getString(R.string.manual_memory_update_desc)
                         },
                     )
 
@@ -326,15 +290,10 @@ private fun AgentMemorySelectorItem(
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
     onManageClick: () -> Unit,
-    enableMemoryAutoUpdate: Boolean,
-    onToggleMemoryAutoUpdate: () -> Unit,
     disableUserPreferenceDescription: Boolean,
     onToggleDisableUserPreferenceDescription: () -> Unit,
-    onManualMemoryUpdate: () -> Unit,
     onInfoClick: () -> Unit,
-    onMemoryAutoUpdateInfoClick: () -> Unit,
     onDisableUserPreferenceDescriptionInfoClick: () -> Unit,
-    onManualMemoryUpdateInfoClick: () -> Unit,
 ) {
     val currentProfileName =
         preferenceProfiles.find { it.id == currentProfileId }?.name ?: stringResource(R.string.not_selected)
@@ -444,24 +403,11 @@ private fun AgentMemorySelectorItem(
                 )
             }
             AgentSimpleToggleSettingItem(
-                title = stringResource(R.string.memory_auto_update),
-                icon = if (enableMemoryAutoUpdate) Icons.Rounded.Save else Icons.Outlined.Save,
-                isChecked = enableMemoryAutoUpdate,
-                onToggle = onToggleMemoryAutoUpdate,
-                onInfoClick = onMemoryAutoUpdateInfoClick,
-            )
-            AgentSimpleToggleSettingItem(
                 title = stringResource(R.string.disable_user_preference_description),
                 icon = Icons.Outlined.DataObject,
                 isChecked = disableUserPreferenceDescription,
                 onToggle = onToggleDisableUserPreferenceDescription,
                 onInfoClick = onDisableUserPreferenceDescriptionInfoClick,
-            )
-            AgentActionSettingItem(
-                title = stringResource(R.string.manual_memory_update),
-                icon = Icons.Outlined.Save,
-                onClick = onManualMemoryUpdate,
-                onInfoClick = onManualMemoryUpdateInfoClick,
             )
         }
     }

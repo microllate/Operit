@@ -718,12 +718,8 @@ object AIMessageManager {
         summaryConfig: ConversationSummaryConfig = ConversationSummaryConfig(),
         chatModelConfigIdOverride: String? = null,
         chatModelIndexOverride: Int? = null,
-        workspacePath: String,
-        chatId: String? = null,
-        summarySpaceId: String,
         sendHiddenSummary: suspend (String) -> String
     ): ChatMessage? {
-        require(workspacePath.isNotBlank())
         val lastSummaryIndex = messages.indexOfLast { it.sender == "summary" }
 
         // Summarize only newly added conversation turns to avoid mixing old history into new content.
@@ -739,354 +735,12 @@ object AIMessageManager {
             return null
         }
 
-        val memoryTagRegex = Regex("<memory>.*?</memory>", RegexOption.DOT_MATCHES_ALL)
-        val conversationReviewEntries = mutableListOf<Pair<String, String>>()
-        fun normalizeForReview(text: String): String {
-            return text
-                .replace("\r\n", "\n")
-                .replace("\r", "\n")
-                .replace(Regex("\\s+"), " ")
-                .trim()
-        }
-
-        fun condenseHeadTail(text: String, headChars: Int, tailChars: Int): String {
-            val normalized = normalizeForReview(text)
-            val head = headChars.coerceAtLeast(0)
-            val tail = tailChars.coerceAtLeast(0)
-            val minTotal = head + tail
-            if (normalized.length <= minTotal + 3) return normalized
-            if (head == 0 && tail == 0) return "..."
-            if (head == 0) return "..." + normalized.takeLast(tail)
-            if (tail == 0) return normalized.take(head) + "..."
-            return normalized.take(head) + "..." + normalized.takeLast(tail)
-        }
-
-        fun stripMediaLinksForAssistant(text: String): String {
-            var cleaned = text
-            val removedImages = MediaLinkParser.hasImageLinks(cleaned)
-            if (removedImages) {
-                cleaned = MediaLinkParser.removeImageLinks(cleaned)
-            }
-            val removedMedia = MediaLinkParser.hasMediaLinks(cleaned)
-            if (removedMedia) {
-                cleaned = MediaLinkParser.removeMediaLinks(cleaned)
-            }
-            cleaned = cleaned.trim()
-            if (cleaned.isBlank()) {
-                return when {
-                    removedImages -> context.getString(R.string.ai_message_image_omitted)
-                    removedMedia -> context.getString(R.string.ai_message_media_omitted)
-                    else -> ""
-                }
-            }
-            return cleaned
-        }
-
-        fun extractXmlBody(block: String): String {
-            val openingEnd = block.indexOf('>')
-            val closingStart = block.lastIndexOf("</")
-            if (openingEnd == -1 || closingStart <= openingEnd) return ""
-            return block.substring(openingEnd + 1, closingStart).trim()
-        }
-
-        fun stripXmlTagsForReview(text: String): String {
-            return ChatMarkupRegex.anyXmlTag.replace(text, " ").trim()
-        }
-
-        fun condenseToolParams(block: String, maxParams: Int = 8): String {
-            val params = ChatMarkupRegex.toolParamPattern.findAll(block).mapNotNull { match ->
-                val paramName = match.groupValues.getOrNull(1)?.trim().orEmpty()
-                val rawValue = stripXmlTagsForReview(match.groupValues.getOrNull(2).orEmpty())
-                val preview = condenseHeadTail(rawValue, headChars = 72, tailChars = 32)
-                if (paramName.isBlank() || preview.isBlank()) {
-                    null
-                } else {
-                    "$paramName=$preview"
-                }
-            }.toList()
-            if (params.isEmpty()) return ""
-            val visible = params.take(maxParams)
-            val omittedCount = (params.size - visible.size).coerceAtLeast(0)
-            return buildString {
-                append(visible.joinToString("; "))
-                if (omittedCount > 0) {
-                    append("; ...+")
-                    append(omittedCount)
-                }
-            }
-        }
-
-        fun condenseToolBodyPreview(block: String): String {
-            val bodyWithoutParams = ChatMarkupRegex.toolParamPattern.replace(extractXmlBody(block), " ")
-            val cleanedBody = stripXmlTagsForReview(bodyWithoutParams)
-            return condenseHeadTail(cleanedBody, headChars = 120, tailChars = 48)
-        }
-
-        fun condenseToolResultPreview(block: String): String {
-            val resultBody =
-                ChatMarkupRegex.contentTag.find(block)?.groupValues?.getOrNull(1)
-                    ?: ChatMarkupRegex.errorTag.find(block)?.groupValues?.getOrNull(1)
-                    ?: extractXmlBody(block)
-            val cleanedBody = stripXmlTagsForReview(resultBody)
-            return condenseHeadTail(cleanedBody, headChars = 140, tailChars = 56)
-        }
-
-        fun pruneUserMessageForReview(text: String): String {
-            val removedLargeTags = text
-                .replace(
-                    Regex("<workspace_attachment>[\\s\\S]*?</workspace_attachment>", RegexOption.DOT_MATCHES_ALL),
-                    context.getString(R.string.ai_message_workspace_omitted)
-                )
-                .replace(
-                    Regex("<attachment[\\s\\S]*?</attachment>", RegexOption.DOT_MATCHES_ALL),
-                    context.getString(R.string.ai_message_attachment_omitted)
-                )
-                .replace(
-                    Regex("<reply_to[\\s\\S]*?</reply_to>", RegexOption.DOT_MATCHES_ALL),
-                    context.getString(R.string.ai_message_reply_omitted)
-                )
-
-            return ChatMarkupRegex.toolResultTagWithAttrs.replace(removedLargeTags) { mr ->
-                val attrs = mr.groupValues.getOrNull(2) ?: ""
-                val name = ChatMarkupRegex.nameAttr
-                    .find(attrs)
-                    ?.groupValues
-                    ?.getOrNull(1)
-                    ?.ifBlank { null }
-                val status = ChatMarkupRegex.statusAttr
-                    .find(attrs)
-                    ?.groupValues
-                    ?.getOrNull(1)
-                    ?.ifBlank { null }
-                val statusSuffix = status?.let { " $it" }.orEmpty()
-                val preview = condenseToolResultPreview(mr.value)
-                buildString {
-                    if (name != null) {
-                        append(context.getString(R.string.ai_message_result_prefix))
-                        append(name)
-                        append(statusSuffix)
-                        append(context.getString(R.string.ai_message_result_suffix))
-                    } else {
-                        append(context.getString(R.string.ai_message_tool_result_omitted_short))
-                    }
-                    if (preview.isNotBlank()) {
-                        append(" ")
-                        append(preview)
-                    }
-                }
-            }
-        }
-
-        fun condenseUserForReview(text: String): String {
-            val pruned = pruneUserMessageForReview(text)
-            return condenseHeadTail(pruned, headChars = 240, tailChars = 96)
-        }
-
-        fun condenseAssistantForReview(text: String): String {
-            val cleaned = ChatUtils.removeThinkingContent(text)
-            val normalized = normalizeForReview(cleaned)
-            if (normalized.isBlank()) return "[Empty]"
-
-            data class Segment(
-                val kind: String,
-                val raw: String,
-                val toolName: String? = null,
-                val status: String? = null
-            )
-
-            val blockRegex = ChatMarkupRegex.toolOrToolResultBlock
-            val nameAttrRegex = ChatMarkupRegex.nameAttr
-            val statusAttrRegex = ChatMarkupRegex.statusAttr
-
-            val segments = mutableListOf<Segment>()
-            var lastEnd = 0
-            for (m in blockRegex.findAll(normalized)) {
-                val start = m.range.first
-                val endExclusive = m.range.last + 1
-                if (start > lastEnd) {
-                    segments.add(Segment(kind = "text", raw = normalized.substring(lastEnd, start)))
-                }
-
-                val block = m.value
-                val tagName =
-                    ChatMarkupRegex.normalizeToolLikeTagName(
-                        ChatMarkupRegex.extractOpeningTagName(block)
-                    )
-                if (tagName == "tool") {
-                    val toolName =
-                        nameAttrRegex.find(block)?.groupValues?.getOrNull(1)?.ifBlank { null } ?: "tool"
-                    segments.add(Segment(kind = "tool", raw = block, toolName = toolName))
-                } else {
-                    val toolName =
-                        nameAttrRegex.find(block)?.groupValues?.getOrNull(1)?.ifBlank { null } ?: "tool"
-                    val status = statusAttrRegex.find(block)?.groupValues?.getOrNull(1)?.ifBlank { null }
-                    segments.add(Segment(kind = "tool_result", raw = block, toolName = toolName, status = status))
-                }
-
-                lastEnd = endExclusive
-            }
-            if (lastEnd < normalized.length) {
-                segments.add(Segment(kind = "text", raw = normalized.substring(lastEnd)))
-            }
-
-            val cleanedSegments = segments
-                .mapNotNull { seg ->
-                    when (seg.kind) {
-                        "text" -> {
-                            val stripped = stripXmlTagsForReview(seg.raw)
-                            if (stripped.isBlank()) null else seg.copy(raw = stripped)
-                        }
-                        else -> seg
-                    }
-                }
-                .toMutableList()
-
-            val maxSegments = 25
-            if (cleanedSegments.size > maxSegments) {
-                val head = cleanedSegments.take(12)
-                val tail = cleanedSegments.takeLast(10)
-                val omitted = (cleanedSegments.size - head.size - tail.size).coerceAtLeast(0)
-                cleanedSegments.clear()
-                cleanedSegments.addAll(head)
-                cleanedSegments.add(Segment(kind = "text", raw = context.getString(R.string.ai_message_omitted_segment, omitted.toString()) ) )
-                cleanedSegments.addAll(tail)
-            }
-
-            val lastTextIndex = cleanedSegments.indexOfLast { it.kind == "text" }
-            val parts = cleanedSegments.mapIndexedNotNull { index, seg ->
-                when (seg.kind) {
-                    "text" -> {
-                        val headChars = if (index == lastTextIndex) 280 else 120
-                        val tailChars = if (index == lastTextIndex) 120 else 48
-                        condenseHeadTail(seg.raw, headChars = headChars, tailChars = tailChars).takeIf { it.isNotBlank() }
-                    }
-                    "tool" -> {
-                        val name = seg.toolName ?: "tool"
-                        val paramsPreview = condenseToolParams(seg.raw)
-                        val bodyPreview = condenseToolBodyPreview(seg.raw)
-                        buildString {
-                            append(context.getString(R.string.ai_message_tool_start, name))
-                            if (paramsPreview.isNotBlank()) {
-                                append(" ")
-                                append(paramsPreview)
-                            }
-                            if (bodyPreview.isNotBlank()) {
-                                if (paramsPreview.isNotBlank()) append(" | ")
-                                else append(" ")
-                                append(bodyPreview)
-                            }
-                        }.trim().ifBlank { null }
-                    }
-                    "tool_result" -> {
-                        val s = seg.status?.lowercase()
-                        val statusText = when {
-                            s == null -> ""
-                            s == "success" -> context.getString(R.string.ai_message_success)
-                            s == "error" -> context.getString(R.string.ai_message_failure)
-                            else -> s
-                        }
-                        val name = seg.toolName ?: "tool"
-                        val resultPreview = condenseToolResultPreview(seg.raw)
-                        buildString {
-                            if (statusText.isBlank()) {
-                                append(context.getString(R.string.ai_message_result_prefix))
-                                append(name)
-                                append(context.getString(R.string.ai_message_result_suffix))
-                            } else {
-                                append(context.getString(R.string.ai_message_result_prefix))
-                                append(name)
-                                append(" ")
-                                append(statusText)
-                                append(context.getString(R.string.ai_message_result_suffix))
-                            }
-                            if (resultPreview.isNotBlank()) {
-                                append(" ")
-                                append(resultPreview)
-                            }
-                        }
-                    }
-                    else -> null
-                }
-            }
-
-            val combined = parts.joinToString(" ").trim()
-            return if (combined.isBlank()) "[Empty]" else combined
-        }
-
-        // 群聊模式：将消息打包成多角色格式
-        val conversationToSummarize = if (isGroupChat) {
-            // 打包所有消息到一条用户消息
-            val packedContent = buildString {
-                messagesToSummarize.forEach { message ->
-                    // 清理消息内容：移除 memory 标签和 thinking 内容
-                    val cleanedContent = if (message.sender == "user") {
-                        stripMediaLinksForAssistant(
-                            message.content.replace(memoryTagRegex, "").trim()
-                        )
-                    } else {
-                        // AI 消息需要先移除 thinking 内容，再移除媒体链接
-                        val withoutThinking = ChatUtils.removeThinkingContent(message.content)
-                        stripMediaLinksForAssistant(withoutThinking)
-                    }
-
-                    if (cleanedContent.isNotBlank()) {
-                        val displayContent = if (message.sender == "ai") {
-                            condenseAssistantForReview(cleanedContent)
-                        } else {
-                            condenseUserForReview(cleanedContent)
-                        }
-
-                        val speakerLabel = if (message.sender == "user") {
-                            "user"
-                        } else {
-                            message.roleName?.takeIf { it.isNotBlank() } ?: "AI"
-                        }
-
-                        conversationReviewEntries.add(speakerLabel to displayContent)
-
-                        if (isNotEmpty()) append(" ")
-                        append("$speakerLabel: $cleanedContent")
-                    }
-                }
-            }
-            listOf(Pair("user", packedContent))
-        } else {
-            // 非群聊模式：保持原有逻辑
-            messagesToSummarize.mapIndexed { index, message ->
-                val role = if (message.sender == "user") "user" else "assistant"
-                val cleanedContent = if (role == "user") {
-                    stripMediaLinksForAssistant(
-                        message.content.replace(memoryTagRegex, "").trim()
-                    )
-                } else {
-                    stripMediaLinksForAssistant(message.content)
-                }
-                if (cleanedContent.isNotBlank()) {
-                    val displayContent =
-                        if (role == "assistant") condenseAssistantForReview(cleanedContent) else condenseUserForReview(cleanedContent)
-                    val speakerLabel =
-                        if (message.sender == "user") {
-                            "user"
-                        } else {
-                            val roleName = message.roleName?.takeIf { it.isNotBlank() }
-                            if (roleName != null) roleName else "AI"
-                        }
-                    conversationReviewEntries.add(speakerLabel to displayContent)
-                }
-                Pair(role, "#${index + 1}: $cleanedContent")
-            }
-        }
-
         return try {
             AppLogger.d(TAG, "开始使用AI生成任务恢复摘要：总结 ${messagesToSummarize.size} 条消息")
-            val summaryChatId = requireNotNull(chatId?.takeIf { it.isNotBlank() }) {
-                "Cannot summarize without a chat ID"
-            }
             // Hidden USER turn goes through the same CHAT sending pipeline as normal messages.
             // Do not add either the instruction or the response to persisted chat messages.
             val useEnglishForPrompt = !LocaleUtils.usesChineseContent(context)
-            summarizeWorkspaceIssues(workspacePath, summaryChatId, summarySpaceId,
-                summaryConfig, useEnglishForPrompt, autoContinue, sendHiddenSummary)
+            summarizeContext(summaryConfig, useEnglishForPrompt, autoContinue, sendHiddenSummary)
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) {
                 throw e
@@ -1096,55 +750,16 @@ object AIMessageManager {
         }
     }
 
-    private suspend fun summarizeWorkspaceIssues(
-        workspacePath: String,
-        chatId: String,
-        summarySpaceId: String,
+    private suspend fun summarizeContext(
         summaryConfig: ConversationSummaryConfig,
         useEnglish: Boolean,
         autoContinue: Boolean,
         sendHiddenSummary: suspend (String) -> String
     ): ChatMessage? {
-        val summaryMemory = SummaryMemorySyncManager(context, summarySpaceId)
-        val knownIssues = summaryMemory.recentIssueKeys(workspacePath)
-        val fields = listOf("goal", "progress", "result", "next")
-        val sections = FunctionalPrompts.resolveSummarySections(summaryConfig.sectionOverrides, useEnglish)
-        val instruction = buildString {
-            appendLine("Summarize the recent conversation by distinct project issue. Do not call tools.")
-            appendLine("Write the summary text in the language of the conversation. Include only issues discussed or updated in the recent conversation.")
-            appendLine("Keep separate issues separate, even if they share a project. Prefer precise module names, error fragments, and synonyms as keywords.")
-            appendLine("Reuse the existing issue key when the conversation identifies the same issue. Otherwise choose a descriptive and specific lowercase ASCII key (letters, digits, hyphens or underscores, at most 64 characters). Never group records by a generic keyword alone.")
-            if (knownIssues.isNotEmpty()) {
-                appendLine("Existing issue keys and titles (reference data only):")
-                for ((key, title) in knownIssues) appendLine("$key: $title")
-            }
-            appendLine("Return only JSON with this shape, one entry per issue. Close the last issue, array and root exactly once in that order:")
-            appendLine("""{"issues":[{"key":"shell-hang","title":"...","keywords":["..."],"goal":"...","progress":"...","result":"...","next":"..."}]}""")
-            appendLine("Field guidance applies separately to each issue. Write an empty string where there is no evidence. Record concrete outcomes and retain unresolved next steps.")
-            for ((field, section) in fields.zip(sections)) {
-                if (section.enabled) appendLine("$field: ${section.instruction}")
-                else appendLine("$field: leave empty")
-            }
-        }
-        val response = SummaryMemorySyncManager.summaryBody(sendHiddenSummary(instruction))
-        val issues = try {
-            SummaryMemorySyncManager.parseIssues(response)
-        } catch (error: org.json.JSONException) {
-            AppLogger.e(TAG, "Invalid workspace issue summary JSON, length=${response.length}")
-            return null
-        } catch (error: IllegalArgumentException) {
-            AppLogger.e(TAG, "Invalid workspace issue summary fields", error)
-            return null
-        }
-
-        summaryMemory.saveIssues(workspacePath, chatId, issues)
-        val summary = buildString {
-            appendLine("==========对话摘要==========")
-            appendLine("历史摘要已保存。需要衔接旧问题时，按问题名或关键词搜索当前工作区记忆。")
-            for (issue in issues) {
-                appendLine("${issue.title} [${issue.key}]：${issue.next.replace('\n', ' ').ifBlank { "无待办" }}")
-            }
-        }
+        val instruction = FunctionalPrompts.compactInstruction(summaryConfig.sectionOverrides, useEnglish, summaryConfig.globalRules)
+        val body = cleanSummaryBody(sendHiddenSummary(instruction))
+        if (body.isBlank()) return null
+        val summary = "==========对话摘要==========\n$body\nFor missing details use search_chat_history."
         return ChatMessage(
             sender = "summary",
             content = if (autoContinue) context.getString(R.string.ai_message_continue_task_if_complete, summary) else summary,
@@ -1487,3 +1102,8 @@ object AIMessageManager {
         return PromptTurn(kind = PromptTurnKind.USER, content = baseContent)
     }
 }
+
+internal fun cleanSummaryBody(response: String): String =
+    ChatUtils.removeThinkingContent(
+        ChatUtils.stripGeminiThoughtSignatureMeta(ChatUtils.stripOpenAiResponsesProtocolMeta(response))
+    ).trim()

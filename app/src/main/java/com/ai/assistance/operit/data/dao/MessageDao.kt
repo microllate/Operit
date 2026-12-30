@@ -11,6 +11,18 @@ import com.ai.assistance.operit.data.model.MessageEntity
 /** 消息DAO接口，定义对消息表的数据访问方法 */
 @Dao
 interface MessageDao {
+    // Literal substring matching avoids tokenizer dependencies for Chinese and identifiers.
+    @Query("""
+        SELECT * FROM messages
+        WHERE chatId = :chatId AND sender IN ('user','ai') AND displayMode != 'HIDDEN_PLACEHOLDER'
+          AND timestamp <= :beforeTime AND (timestamp < :beforeTime OR messageId < :beforeId)
+          AND INSTR(LOWER(content), LOWER(:query)) > 0
+        ORDER BY timestamp DESC, messageId DESC LIMIT :batchSize
+    """)
+    suspend fun historyCandidates(
+        chatId: String, query: String, beforeTime: Long, beforeId: Long, batchSize: Int
+    ): List<MessageEntity>
+
     /** 获取消息总数 */
     @Query("SELECT COUNT(*) FROM messages")
     suspend fun getTotalMessageCount(): Int

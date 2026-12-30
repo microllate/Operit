@@ -2507,6 +2507,36 @@ class ChatHistoryManager private constructor(private val context: Context) {
         }
     }
 
+    suspend fun searchVisibleHistory(
+        chatId: String, query: String, beforeTime: Long, beforeId: Long, limit: Int
+    ): String = withContext(Dispatchers.IO) {
+        var time = beforeTime
+        var id = beforeId
+        val hits = org.json.JSONArray()
+        val result = org.json.JSONObject().put("hits", hits)
+        // Filter replay payloads before slicing; slicing first can expose partial metadata.
+        while (true) {
+            val rows = messageDao.historyCandidates(chatId, query, time, id, 8)
+            for (row in rows) {
+                val text = com.ai.assistance.operit.core.chat.cleanSummaryBody(row.content)
+                    .replace(com.ai.assistance.operit.util.ChatMarkupRegex.toolOrToolResultBlock, " ")
+                val match = text.indexOf(query, ignoreCase = true)
+                if (match >= 0) {
+                    if (hits.length() == limit) {
+                        result.put("next_cursor", "$time:$id")
+                        return@withContext result.toString()
+                    }
+                    hits.put(org.json.JSONObject().put("timestamp", row.timestamp).put("sender", row.sender)
+                        .put("snippet", text.substring(maxOf(0, match - 180), minOf(text.length, match + query.length + 240))))
+                }
+                time = row.timestamp
+                id = row.messageId
+            }
+            if (rows.size < 8) break
+        }
+        result.toString()
+    }
+
     suspend fun loadChatMessageLocatorPreviews(
         chatId: String,
         query: String = "",

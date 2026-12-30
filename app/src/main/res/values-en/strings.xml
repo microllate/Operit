@@ -773,7 +773,6 @@
     <string name="multi_select_actions">Actions</string>
     <string name="delete_selected">Delete Selected</string>
     <string name="share_selected">Share</string>
-    <string name="add_selected_to_memory">Add to summary memory</string>
     <string name="selected_count">%d selected</string>
     <string name="generating_image">Generating image...</string>
     <string name="share_failed">Share failed</string>
@@ -2085,8 +2084,6 @@
     <string name="nav_memory_base">Memory Base</string>
     
     <!-- Manual Memory Update -->
-    <string name="manual_memory_update">Manual Memory Save</string>
-    <string name="manual_memory_update_desc">If you need to store valuable content from this conversation immediately, manually trigger memory saving to write it directly into the long-term memory library.</string>
     <string name="manual_conversation_summary">Manual Conversation Summary</string>
     <string name="manual_conversation_summary_desc">Immediately trigger a conversation summary to compress context and keep key points from both sides. Useful for long chats or before sending new messages.</string>
     
@@ -3382,7 +3379,6 @@
     <string name="memory_space_select">Select memory space</string>
     <string name="memory_auto_update">Auto Save Memory</string>
     <string name="memory_auto_update_desc">When enabled, candidate content from the current conversation is queued after the reply is finalized, then written into the memory library by periodic background processing while the app process remains alive.</string>
-    <string name="memory_auto_update_runtime_status">Pending memory extraction items: %1$d, next save in %2$d minute(s)</string>
     <string name="chat_summarizing_memory">Summarizing memory...</string>
     <string name="chat_input_processing_collect_failed">Failed to collect input processing state: %1$s</string>
     <string name="chat_input_hint">Type a message...</string>
@@ -3408,7 +3404,6 @@
     <string name="chat_no_messages_to_summarize">No messages to summarize</string>
     <string name="chat_ai_service_not_initialized">AI service is not initialized</string>
     <string name="chat_summary_inserted">Summary inserted</string>
-    <string name="chat_summary_workspace_required">Assign a workspace to this chat before summarizing.</string>
     <string name="chat_summary_generation_failed">Failed to generate summary</string>
     <string name="chat_insert_summary_failed">Failed to insert summary: %1$s</string>
     <string name="chat_invalid_message_index">Invalid message index</string>
@@ -3659,29 +3654,6 @@
     <string name="chat_history_batch_management">Batch management</string>
     <string name="chat_history_selected_actions">Actions for selected chats (%1$d)</string>
     <string name="chat_history_selected_actions_title">Selected chat actions</string>
-    <string name="chat_memory_rebuild_title">Build Memory Library in Windows</string>
-    <string name="chat_memory_rebuild_subtitle">Choose a time range and extract memories from bounded windows of original user and assistant messages</string>
-    <string name="chat_memory_rebuild_window_size">Messages per window</string>
-    <string name="chat_memory_rebuild_window_size_value">%1$d messages</string>
-    <string name="chat_memory_rebuild_start">Build memory for %1$d selected chats</string>
-    <string name="chat_memory_rebuild_preparing">Reading chat records and planning windows...</string>
-    <string name="chat_memory_rebuild_progress">%1$s · Window %2$d/%3$d · Messages %4$d/%5$d · Failed %6$d</string>
-    <string name="chat_memory_rebuild_completed">Build complete: %1$d chats, %2$d windows, %3$d failed</string>
-    <string name="chat_memory_rebuild_cancel">Cancel build</string>
-    <string name="chat_memory_rebuild_cancelled">Build cancelled, %1$d/%2$d windows completed</string>
-    <string name="chat_memory_rebuild_failed">Build failed: %1$s</string>
-    <string name="chat_memory_rebuild_confirm_title">Confirm memory build</string>
-    <string name="chat_memory_rebuild_confirm_message">The %1$d selected chats will be sent to the memory model in order, with %2$d messages per window. The process makes model requests and writes to the corresponding memory space.</string>
-    <string name="chat_memory_rebuild_confirm_message_range">Messages from %2$s to %3$s in the %1$d selected chats will be sent to the memory model in order, with %4$d messages per window. The process makes model requests and writes to the corresponding memory space.</string>
-    <string name="chat_memory_rebuild_confirm_action">Start build</string>
-    <string name="chat_memory_rebuild_time_scope">Message time range</string>
-    <string name="chat_memory_rebuild_time_scope_all">All messages</string>
-    <string name="chat_memory_rebuild_time_scope_range">Custom time range</string>
-    <string name="chat_memory_rebuild_time_scope_pick">Choose start and end dates</string>
-    <string name="chat_memory_rebuild_time_scope_value">%1$s – %2$s</string>
-    <string name="chat_memory_rebuild_date_range_title">Choose a memory time range</string>
-    <string name="chat_memory_rebuild_date_range_confirm">OK</string>
-    <string name="chat_memory_rebuild_empty_range">The selected time range contains no user messages that can be used to build memory</string>
     <string name="long_press_to_manage">Long press to manage</string>
     <string name="edit_title_desc">Edit title</string>
     <string name="reorder">Reorder</string>
@@ -5954,12 +5926,6 @@
     <string name="memory_search_settings_title">Memory Search Settings</string>
     <string name="memory_search_calc_mode">Scoring Mode</string>
     <string name="memory_search_weight_section">Weights</string>
-    <string name="memory_auto_save_settings_title">Auto Save Memory</string>
-    <string name="memory_auto_save_interval_minutes">Autosave interval (minutes)</string>
-    <string name="memory_auto_save_interval_value">%1$d min · range %2$d-%3$d</string>
-    <string name="memory_auto_save_interval_hint">Adjustable range %1$d-%2$d minutes, default %3$d minutes</string>
-    <string name="memory_extraction_custom_rules">Memory Extraction Rules</string>
-    <string name="memory_extraction_custom_rules_placeholder">For example: Store project decisions and user preferences only; organize by project.</string>
     <string name="memory_search_mode_balanced">Balanced</string>
     <string name="memory_search_mode_keyword_first">Keyword First</string>
     <string name="memory_search_mode_semantic_first">Semantic First</string>
@@ -6056,6 +6022,8 @@
     <string name="memory_error_create_memory">Failed to create memory: %1$s</string>
     <string name="memory_error_update_memory">Failed to update memory: %1$s</string>
     <string name="memory_error_delete_memory">Failed to delete memory: %1$s</string>
+    <string name="memory_workspace_cleanup_title">Remove old workspace memories?</string>
+    <string name="memory_workspace_cleanup_body">Permanently delete %2$d entries (including manually added items) and related links under 工作区 in %1$s? Common Facts, chat history and workspace files are unaffected. This cannot be undone.</string>
     <string name="memory_error_delete_selected">Failed to batch delete: %1$s</string>
     <string name="memory_error_update_link">Failed to update link: %1$s</string>
     <string name="memory_error_delete_link">Failed to delete link: %1$s</string>

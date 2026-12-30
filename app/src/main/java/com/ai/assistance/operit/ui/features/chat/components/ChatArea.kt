@@ -48,6 +48,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import com.ai.assistance.operit.ui.main.components.LocalIsCurrentScreen
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -266,7 +267,9 @@ fun ChatArea(
     val showMessageTokenSpeed = themeSnapshot.showMessageTokenSpeed
     val showMessageTimestamp = themeSnapshot.showMessageTimestamp
     val timeZoneId = rememberChatTimeZoneId()
-    var pendingJumpToMessageTimestamp by remember(currentChatId) { mutableStateOf<Long?>(null) }
+    val isCurrentScreen = LocalIsCurrentScreen.current
+    var snapOnEntry by remember(currentChatId, isCurrentScreen) { mutableStateOf(isCurrentScreen) }
+    var pendingJumpToMessageTimestamp by remember(currentChatId, isCurrentScreen) { mutableStateOf<Long?>(null) }
     val lastMessage = chatHistory.lastOrNull()
     val pagingScope = key(currentChatId, scrollState) { rememberCoroutineScope() }
     val messageKeys = remember(currentChatId, chatHistory) {
@@ -281,6 +284,7 @@ fun ChatArea(
     val requestPage = rememberUpdatedState<(HistoryScrollConnection, Boolean, Boolean) -> Unit> { connection, older, nearEdge ->
         // Only gestures change follow mode. Prepending/removing a page also changes
         // list indices, but that must never be interpreted as a scroll to the end.
+        snapOnEntry = false
         val follow = !older && !scrollState.canScrollForward && !hasNewerDisplayHistory
         if (follow != autoScrollToBottom) onAutoScrollToBottomChange?.invoke(follow)
         val load = if (older) onLoadOlderDisplayWindow else onLoadNewerDisplayWindow
@@ -325,6 +329,7 @@ fun ChatArea(
 
     val lastMessageContentLength = lastMessage?.content?.length
     LaunchedEffect(
+        isCurrentScreen,
         currentChatId,
         lastMessage?.timestamp,
         autoScrollToBottom,
@@ -333,6 +338,7 @@ fun ChatArea(
         isLoadingDisplayWindow,
         lastMessageContentLength,
     ) {
+        if (!isCurrentScreen) return@LaunchedEffect
         if (
             autoScrollToBottom &&
                 hasNewerDisplayHistory &&
@@ -341,7 +347,14 @@ fun ChatArea(
         ) {
             onShowLatestDisplayWindow.invoke()
         } else if (autoScrollToBottom && !isLoadingDisplayWindow && !hasNewerDisplayHistory && messagesCount > 0) {
-            pendingJumpToMessageTimestamp = lastMessage?.timestamp
+            if (snapOnEntry) {
+                // The footer is the item after the messages, even for a tall last reply.
+                // Keep this request pending through loading and history-window changes.
+                scrollState.scrollToItem(messagesCount)
+                snapOnEntry = false
+            } else {
+                pendingJumpToMessageTimestamp = lastMessage?.timestamp
+            }
         }
     }
 
@@ -514,6 +527,7 @@ fun ChatArea(
             onAutoScrollToBottomChange = onAutoScrollToBottomChange,
             onToggleFavoriteMessage = onToggleFavoriteMessage,
             onJumpToMessageTimestamp = { targetTimestamp ->
+                snapOnEntry = false
                 pendingJumpToMessageTimestamp = targetTimestamp
                 val targetIndex = chatHistory.indexOfFirst { it.timestamp == targetTimestamp }
                 if (targetIndex >= 0) {
@@ -537,6 +551,7 @@ fun ChatArea(
                 }
             },
             onJumpToMessage = { targetIndex ->
+                snapOnEntry = false
                 chatHistory.getOrNull(targetIndex)?.let { targetMessage ->
                     val isActualLatestMessage =
                         targetIndex == messagesCount - 1 && !hasNewerDisplayHistory

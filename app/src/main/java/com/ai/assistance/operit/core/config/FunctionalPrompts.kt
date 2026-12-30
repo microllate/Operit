@@ -23,15 +23,19 @@ object FunctionalPrompts {
         ==========对话摘要==========
 
         【用户目标】
+        保留用户最新目标、范围、限制、明确否决的方案和验收条件。
         
 
         【任务过程】
+        保留关键决策及理由、失败尝试、错误原文片段、涉及的文件和参数变化。
         
 
         【完成项目】
+        按需准确记录路径、分支、提交、构建号、实测数值及单位。区分本地修改、推送、构建、安装和验证状态。
         
 
         【下一步策略】
+        保留未完成的请求、阻塞原因及下一步具体检查。区分建议与用户已同意的任务。
         
 
         
@@ -57,15 +61,19 @@ object FunctionalPrompts {
         ==========Conversation Summary==========
 
         [User Goals]
+        Keep the latest user goal, scope, constraints, rejected options and acceptance criteria.
         
 
         [Task Progress]
+        Retain decisions and reasons, failed attempts, exact errors and relevant changes to files, settings or parameters.
      
 
         [Completed Work]
+        Keep exact paths, branches, commits, builds, measurements and units when relevant. Distinguish local edits, pushes, builds, installation and verification.
        
 
         [Next-Step Strategy]
+        Keep unresolved requests, blockers and the next concrete check. Separate suggestions from approved work.
         
 
       
@@ -150,6 +158,23 @@ object FunctionalPrompts {
                     override.instruction?.trim()?.takeIf { it.isNotBlank() }
                         ?: defaultSection.instruction
             )
+        }
+    }
+
+    /** One hidden turn. The previous summary is already part of the chat prefix. */
+    internal fun compactInstruction(
+        overrides: List<SummarySectionOverride>, useEnglish: Boolean, globalRules: String? = null
+    ): String {
+        return buildString {
+            appendLine(if (useEnglish)
+                "Return only a standalone plain-text summary in the conversation language. Do not continue tasks, call tools, output JSON or reveal secrets. Merge new evidence into the prior summary, keeping still-valid decisions and open issues. Latest corrections supersede earlier claims. Separate topics and distinguish verified facts from hypotheses. Omit repetition, raw logs and empty sections."
+            else
+                "只输出可独立接手的纯文本摘要，使用对话原语言。不继续任务、不调用工具、不输出 JSON 或密钥。把新证据合并到上次摘要，保留仍有效的决定和未结事项，以最新纠正为准。不同问题分开写，区分已验证事实和推测。省略重复内容、整段日志及空板块。")
+            globalRules?.trim()?.takeIf { it.isNotEmpty() }?.let { appendLine(it) }
+            for (section in resolveSummarySections(overrides, useEnglish)) {
+                if (!section.enabled) continue
+                appendLine("${summarySectionHeader(section.title, useEnglish)} ${section.instruction}")
+            }
         }
     }
 

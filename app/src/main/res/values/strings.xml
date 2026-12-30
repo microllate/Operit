@@ -1834,7 +1834,6 @@
     <string name="multi_select_actions">操作</string>
     <string name="delete_selected">删除选中</string>
     <string name="share_selected">分享</string>
-    <string name="add_selected_to_memory">纳入总结记忆</string>
     <string name="selected_count">已选择 %d 条</string>
     <string name="generating_image">正在生成图片...</string>
     <string name="share_failed">分享失败</string>
@@ -3288,7 +3287,6 @@
     <string name="memory_space_select">选择记忆空间</string>
     <string name="memory_auto_update">自动保存记忆</string>
     <string name="memory_auto_update_desc">开启后，当前轮回复结束时会先把候选内容加入长期记忆队列，并在应用存活期间由后台定时整理写入记忆库。</string>
-    <string name="memory_auto_update_runtime_status">待提取记忆的条数%1$d，距离下次保存%2$d分钟</string>
     <string name="chat_summarizing_memory">正在总结记忆...</string>
     <string name="chat_input_processing_collect_failed">输入处理状态收集失败: %1$s</string>
     <string name="chat_input_hint">输入消息...</string>
@@ -3314,7 +3312,6 @@
     <string name="chat_no_messages_to_summarize">没有可总结的消息</string>
     <string name="chat_ai_service_not_initialized">AI服务未初始化</string>
     <string name="chat_summary_inserted">总结已插入</string>
-    <string name="chat_summary_workspace_required">请先为当前对话指定工作区，再进行总结。</string>
     <string name="chat_summary_generation_failed">生成总结失败</string>
     <string name="chat_insert_summary_failed">插入总结失败: %1$s</string>
     <string name="chat_invalid_message_index">无效的消息索引</string>
@@ -3569,29 +3566,6 @@
     <string name="chat_history_batch_management">批量管理</string>
     <string name="chat_history_selected_actions">操作已选聊天 (%1$d)</string>
     <string name="chat_history_selected_actions_title">已选聊天操作</string>
-    <string name="chat_memory_rebuild_title">分窗口构建记忆库</string>
-    <string name="chat_memory_rebuild_subtitle">可指定时间段，并按有限的原始用户和助手消息窗口依次提取记忆</string>
-    <string name="chat_memory_rebuild_window_size">每个窗口的消息数</string>
-    <string name="chat_memory_rebuild_window_size_value">%1$d 条消息</string>
-    <string name="chat_memory_rebuild_start">为已选 %1$d 条聊天构建记忆</string>
-    <string name="chat_memory_rebuild_preparing">正在读取聊天记录并规划窗口...</string>
-    <string name="chat_memory_rebuild_progress">%1$s · 窗口 %2$d/%3$d · 消息 %4$d/%5$d · 失败 %6$d</string>
-    <string name="chat_memory_rebuild_completed">构建完成：%1$d 条聊天，%2$d 个窗口，失败 %3$d 个</string>
-    <string name="chat_memory_rebuild_cancel">取消构建</string>
-    <string name="chat_memory_rebuild_cancelled">构建已取消，已完成 %1$d/%2$d 个窗口</string>
-    <string name="chat_memory_rebuild_failed">构建失败：%1$s</string>
-    <string name="chat_memory_rebuild_confirm_title">确认构建记忆库</string>
-    <string name="chat_memory_rebuild_confirm_message">将把已选的 %1$d 条聊天按每窗 %2$d 条消息顺序交给记忆模型处理。过程会产生模型请求并写入对应记忆空间。</string>
-    <string name="chat_memory_rebuild_confirm_message_range">将把已选的 %1$d 条聊天中 %2$s 至 %3$s 的消息按每窗 %4$d 条顺序交给记忆模型处理。过程会产生模型请求并写入对应记忆空间。</string>
-    <string name="chat_memory_rebuild_confirm_action">开始构建</string>
-    <string name="chat_memory_rebuild_time_scope">消息时间范围</string>
-    <string name="chat_memory_rebuild_time_scope_all">全部消息</string>
-    <string name="chat_memory_rebuild_time_scope_range">指定时间段</string>
-    <string name="chat_memory_rebuild_time_scope_pick">选择起止日期</string>
-    <string name="chat_memory_rebuild_time_scope_value">%1$s – %2$s</string>
-    <string name="chat_memory_rebuild_date_range_title">选择记忆时间段</string>
-    <string name="chat_memory_rebuild_date_range_confirm">确定</string>
-    <string name="chat_memory_rebuild_empty_range">所选时间段内没有可用于构建记忆的用户消息</string>
     <string name="long_press_to_manage">长按管理</string>
     <string name="edit_title_desc">编辑标题</string>
     <string name="reorder">Reorder</string>
@@ -5210,8 +5184,6 @@
     <string name="api_key_pool_test_failed">测试失败: %1$s</string>
 
     <!-- 手动更新记忆 -->
-    <string name="manual_memory_update">手动触发记忆保存</string>
-    <string name="manual_memory_update_desc">需要立即补存本次对话的有价值内容时，可手动触发记忆保存，直接写入长期记忆库。</string>
     <string name="manual_conversation_summary">手动总结对话</string>
     <string name="manual_conversation_summary_desc">立即触发一次对话总结，帮助压缩上下文并保留双方重点内容，适用于长对话或发送前清理历史。</string>
 
@@ -6302,12 +6274,6 @@
     <string name="memory_search_settings_title">记忆搜索设置</string>
     <string name="memory_search_calc_mode">计算方式</string>
     <string name="memory_search_weight_section">权重</string>
-    <string name="memory_auto_save_settings_title">自动保存记忆</string>
-    <string name="memory_auto_save_interval_minutes">自动保存间隔（分钟）</string>
-    <string name="memory_auto_save_interval_value">%1$d 分钟 · 范围 %2$d-%3$d</string>
-    <string name="memory_auto_save_interval_hint">可调范围 %1$d-%2$d 分钟，默认 %3$d 分钟</string>
-    <string name="memory_extraction_custom_rules">记忆提取附加规则</string>
-    <string name="memory_extraction_custom_rules_placeholder">例如：只记录项目决策和用户偏好，按项目分类。</string>
     <string name="memory_search_mode_balanced">平衡模式</string>
     <string name="memory_search_mode_keyword_first">关键词优先</string>
     <string name="memory_search_mode_semantic_first">向量优先</string>
@@ -6404,6 +6370,8 @@
     <string name="memory_error_create_memory">创建记忆失败: %1$s</string>
     <string name="memory_error_update_memory">更新记忆失败: %1$s</string>
     <string name="memory_error_delete_memory">删除记忆失败: %1$s</string>
+    <string name="memory_workspace_cleanup_title">清理旧工作区记忆？</string>
+    <string name="memory_workspace_cleanup_body">将永久删除「%1$s」记忆空间中“工作区”及其子目录下的 %2$d 条记录（含手动添加的内容）和相关链接。常识库、聊天原文和工作区文件不受影响。此操作不可撤销。</string>
     <string name="memory_error_delete_selected">批量删除失败: %1$s</string>
     <string name="memory_error_update_link">更新连接失败: %1$s</string>
     <string name="memory_error_delete_link">删除连接失败: %1$s</string>

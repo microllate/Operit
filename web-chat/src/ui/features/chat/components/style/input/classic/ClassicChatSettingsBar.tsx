@@ -8,7 +8,6 @@ import {
   LinkIcon,
   LockIcon,
   PersonIcon,
-  SaveIcon,
   TuneIcon
 } from '../../../../util/chatIcons';
 import type {
@@ -56,14 +55,6 @@ const INFO_COPY = {
   memory: {
     title: '记忆',
     description: '切换当前对话使用的记忆配置。'
-  },
-  memoryAutoUpdate: {
-    title: '自动保存记忆',
-    description: '开启后，当前轮回复结束时会把候选内容加入长期记忆队列。'
-  },
-  manualMemoryUpdate: {
-    title: '手动更新记忆',
-    description: '立即基于当前对话内容触发一次记忆保存。'
   },
   manualConversationSummary: {
     title: '手动总结对话',
@@ -643,7 +634,6 @@ export function ClassicChatSettingsBar({
   modelSelector,
   modelSelectorLoading,
   onRunManualConversationSummary,
-  onRunManualMemoryUpdate,
   onSelectModelConfig,
   onSelectMemoryProfile,
   onToggleSettings,
@@ -664,7 +654,6 @@ export function ClassicChatSettingsBar({
   ) => Promise<WebSelectModelResponse | null>;
   onSelectMemoryProfile: (profileId: string) => Promise<void>;
   onRunManualConversationSummary: () => Promise<void>;
-  onRunManualMemoryUpdate: () => Promise<void>;
   onUpdateInputSettings: (
     payload: Partial<{
       enable_thinking_mode: boolean;
@@ -701,7 +690,6 @@ export function ClassicChatSettingsBar({
     }
   }, [onUpdateInputSettings, thinkingQuality?.mapping, thinkingQuality?.optionId]);
   const enableMaxContextMode = inputSettings?.enable_max_context_mode ?? false;
-  const enableMemoryAutoUpdate = inputSettings?.enable_memory_auto_update ?? false;
   const enableAutoRead = inputSettings?.enable_auto_read ?? false;
   const enableTools = inputSettings?.enable_tools ?? false;
   const disableStreamOutput = inputSettings?.disable_stream_output ?? false;
@@ -836,26 +824,6 @@ export function ClassicChatSettingsBar({
                 />
 
                 <div className="classic-settings-divider" />
-
-                <ClassicSettingItem
-                  checked={enableMemoryAutoUpdate}
-                  icon={SaveIcon}
-                  onInfoClick={() => openInfo(INFO_COPY.memoryAutoUpdate)}
-                  onToggle={() => {
-                    void onUpdateInputSettings({ enable_memory_auto_update: !enableMemoryAutoUpdate });
-                  }}
-                  title="自动保存记忆"
-                />
-
-                <ClassicActionSettingItem
-                  icon={SaveIcon}
-                  onClick={() => {
-                    void onRunManualMemoryUpdate();
-                    onToggleSettings();
-                  }}
-                  onInfoClick={() => openInfo(INFO_COPY.manualMemoryUpdate)}
-                  title="手动更新记忆"
-                />
 
                 <ClassicActionSettingItem
                   icon={HistoryIcon}

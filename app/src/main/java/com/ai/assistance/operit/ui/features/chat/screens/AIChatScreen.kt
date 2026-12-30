@@ -573,7 +573,10 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
     val latestIsLoadingDisplayWindow by rememberUpdatedState(isLoadingDisplayWindow)
 
     // 处理来自ViewModel的滚动事件（流式输出时）
-    LaunchedEffect(Unit) {
+    LaunchedEffect(isCurrentScreen) {
+        if (!isCurrentScreen) return@LaunchedEffect
+        // Cached screens keep the previous reading position and follow flag.
+        requestAutoScrollToBottom()
         scrollToBottomEvent.collect {
             if (
                 latestAutoScrollToBottom &&
@@ -887,10 +890,6 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
                                     onContextLengthChange = {
                                         actualViewModel.updateContextLength(it)
                                     },
-                                    enableMemoryAutoUpdate = enableMemoryAutoUpdate,
-                                    onToggleMemoryAutoUpdate = {
-                                        actualViewModel.toggleMemoryAutoUpdate()
-                                    },
                                     enableMaxContextMode = enableMaxContextMode,
                                     onToggleEnableMaxContextMode = {
                                         actualViewModel.toggleEnableMaxContextMode()
@@ -923,9 +922,6 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
                                             disableUserPreferenceDescription,
                                     onToggleDisableUserPreferenceDescription = {
                                         actualViewModel.toggleDisableUserPreferenceDescription()
-                                    },
-                                    onManualMemoryUpdate = {
-                                        actualViewModel.manuallyUpdateMemory()
                                     },
                                     characterCardBoundChatModelConfigId = characterCardBoundChatModelConfigId,
                                     characterCardBoundChatModelIndex = characterCardBoundChatModelIndex,
@@ -1759,8 +1755,6 @@ private fun ChatInputBottomBar(
                 inputMenuRuntime = inputMenuRuntime,
                 permissionLevel = permissionLevel,
                 onSetPermissionLevel = actualViewModel::setMasterPermissionLevel,
-                enableMemoryAutoUpdate = enableMemoryAutoUpdate,
-                onToggleMemoryAutoUpdate = actualViewModel::toggleMemoryAutoUpdate,
                 isAutoReadEnabled = isAutoReadEnabled,
                 onToggleAutoRead = actualViewModel::toggleAutoRead,
                 onToggleTools = actualViewModel::toggleTools,
@@ -1775,7 +1769,6 @@ private fun ChatInputBottomBar(
                 onSaveToolPromptVisibilityMap = actualViewModel::saveToolPromptVisibilityMap,
                 toolOrder = toolPromptOrder,
                 onSaveToolOrder = actualViewModel::saveToolPromptOrder,
-                onManualMemoryUpdate = actualViewModel::manuallyUpdateMemory,
                 onNavigateToModelConfig = onNavigateToModelConfig,
                 characterCardBoundChatModelConfigId = characterCardBoundChatModelConfigId,
                 characterCardBoundChatModelIndex = characterCardBoundChatModelIndex,

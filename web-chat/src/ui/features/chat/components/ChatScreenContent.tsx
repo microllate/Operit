@@ -141,7 +141,6 @@ export function ChatScreenContent({
       onPendingQueueExpandedChange={viewModel.setPendingQueueExpanded}
       onQueueMessage={viewModel.queueDraftMessage}
       onRemovePendingUpload={viewModel.removePendingUpload}
-      onRunManualMemoryUpdate={viewModel.runManualMemoryUpdate}
       onSelectModelConfig={viewModel.selectModelConfig}
       onSelectMemoryProfile={viewModel.selectMemoryProfile}
       onSendMessage={viewModel.sendMessage}
@@ -282,7 +281,6 @@ export function ChatScreenContent({
               modelSelector={viewModel.modelSelector}
               modelSelectorLoading={viewModel.modelSelectorLoading}
               onRunManualConversationSummary={viewModel.runManualConversationSummary}
-              onRunManualMemoryUpdate={viewModel.runManualMemoryUpdate}
               onSelectModelConfig={viewModel.selectModelConfig}
               onSelectMemoryProfile={viewModel.selectMemoryProfile}
               onToggleSettings={() => {
