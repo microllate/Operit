@@ -60,6 +60,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -237,6 +238,7 @@ fun ChatArea(
     onInsertSummary: ((ChatMessage) -> Unit)? = null, // 添加插入总结回调参数
     onMentionRoleFromAvatar: ((String) -> Unit)? = null, // 长按角色头像提及
     autoScrollToBottom: Boolean = true,
+    bottomRequest: Int = 0,
     onAutoScrollToBottomChange: ((Boolean) -> Unit)? = null,
     hasOlderDisplayHistory: Boolean = false,
     hasNewerDisplayHistory: Boolean = false,
@@ -291,6 +293,7 @@ fun ChatArea(
         // Only gestures change follow mode. Prepending/removing a page also changes
         // list indices, but that must never be interpreted as a scroll to the end.
         snapOnEntry = false
+        if (older) pendingJumpToMessageTimestamp = null
         val follow = !older && !scrollState.canScrollForward && !hasNewerDisplayHistory
         if (follow != autoScrollToBottom) onAutoScrollToBottomChange?.invoke(follow)
         val load = if (older) onLoadOlderDisplayWindow else onLoadNewerDisplayWindow
@@ -358,6 +361,8 @@ fun ChatArea(
         hasNewerDisplayHistory,
         isLoadingDisplayWindow,
         lastMessageContentLength,
+        bottomRequest,
+        bottomPadding,
     ) {
         if (!isCurrentScreen) return@LaunchedEffect
         if (
@@ -439,8 +444,13 @@ fun ChatArea(
     Box(modifier = modifier.background(Color.Transparent)) {
         LazyColumn(
             state = scrollState,
-            modifier = Modifier.matchParentSize().padding(horizontal = horizontalPadding).nestedScroll(paging),
-            contentPadding = PaddingValues(top = topPadding, bottom = bottomPadding),
+            // Keep the transparent input/status area outside the viewport even before scrolling.
+            modifier = Modifier
+                .matchParentSize()
+                .padding(start = horizontalPadding, end = horizontalPadding, bottom = bottomPadding)
+                .clipToBounds()
+                .nestedScroll(paging),
+            contentPadding = PaddingValues(top = topPadding),
         ) {
             items(count = messagesCount, key = { messageKeys[it] }) { actualIndex ->
                 val message = chatHistory[actualIndex]

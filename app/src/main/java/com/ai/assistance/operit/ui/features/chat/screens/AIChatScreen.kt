@@ -17,6 +17,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
@@ -563,7 +564,14 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
     // 滚动状态
     var autoScrollToBottom by remember { mutableStateOf(true) }
     val onAutoScrollToBottomChange = remember { { it: Boolean -> autoScrollToBottom = it } }
-    val requestAutoScrollToBottom = remember { { autoScrollToBottom = true } }
+    // Repeated taps and sends must also work when follow mode is already enabled.
+    var bottomRequest by remember { mutableIntStateOf(0) }
+    val requestAutoScrollToBottom: () -> Unit = remember {
+        {
+            autoScrollToBottom = true
+            bottomRequest += 1
+        }
+    }
     val imeBottomPx = WindowInsets.ime.getBottom(density)
     val latestChatHistory by rememberUpdatedState(chatHistory)
     val latestAutoScrollToBottom by rememberUpdatedState(autoScrollToBottom)
@@ -573,6 +581,10 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
     // 处理来自ViewModel的滚动事件（流式输出时）
     val scrollLifecycle by codexLifecycle.currentStateFlow.collectAsState()
     val chatVisible = isCurrentScreen && scrollLifecycle.isAtLeast(Lifecycle.State.STARTED)
+    // Only react to opening, not every frame of the IME animation.
+    LaunchedEffect(imeBottomPx > 0) {
+        if (imeBottomPx > 0 && chatVisible && autoScrollToBottom) bottomRequest += 1
+    }
     LaunchedEffect(chatVisible, currentChatId) {
         if (!chatVisible) return@LaunchedEffect
         // A different conversation must not inherit the previous reader's scroll lock.
@@ -805,6 +817,7 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
                                 dragThreshold = dragThreshold,
                                 scrollState = scrollState,
                                 autoScrollToBottom = autoScrollToBottom,
+                                bottomRequest = bottomRequest,
                                 onAutoScrollToBottomChange = onAutoScrollToBottomChange,
                                 coroutineScope = coroutineScope,
                                 chatHistories = chatHistories,
@@ -1388,6 +1401,13 @@ private fun ChatInputBottomBar(
     val waifuMergeBuffer = remember(currentChatId) { mutableStateListOf<String>() }
     val latestQueueBlocked = rememberUpdatedState(isQueueBlocked)
     val latestCurrentChatId = rememberUpdatedState(currentChatId)
+    val composerInteractions = remember { MutableInteractionSource() }
+    val requestBottom by rememberUpdatedState(onRequestAutoScrollToBottom)
+    LaunchedEffect(composerInteractions) {
+        composerInteractions.interactions.collect { interaction ->
+            if (interaction is PressInteraction.Release) requestBottom()
+        }
+    }
 
     fun buildChatInputHookContext(
         eventName: String,
@@ -1597,6 +1617,7 @@ private fun ChatInputBottomBar(
             isQueueBlocked = isQueueBlocked,
         )
         actualViewModel.updateUserMessage(TextFieldValue(""))
+        onRequestAutoScrollToBottom()
         if (!attachToTurn(chatId)) {
             actualViewModel.showToast(context.getString(R.string.chat_queue_added))
         }
@@ -1684,6 +1705,7 @@ private fun ChatInputBottomBar(
                 onUserMessageChange = { value -> handleUserMessageChange(value) },
                 enableEnterToSend = enableEnterToSend,
                 onSendMessage = sendMessage,
+                composerInteractions = composerInteractions,
                 onQueueMessage = { enqueueDraftToPendingQueue() },
                 onCancelMessage = actualViewModel::cancelCurrentMessage,
                 isLoading = isLoading,
@@ -1771,6 +1793,7 @@ private fun ChatInputBottomBar(
                 onUserMessageChange = { value -> handleUserMessageChange(value) },
                 enableEnterToSend = enableEnterToSend,
                 onSendMessage = sendMessage,
+                composerInteractions = composerInteractions,
                 onQueueMessage = { enqueueDraftToPendingQueue() },
                 onCancelMessage = actualViewModel::cancelCurrentMessage,
                 isLoading = isLoading,

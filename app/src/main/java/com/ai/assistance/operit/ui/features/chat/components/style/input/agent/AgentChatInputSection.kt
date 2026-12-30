@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.runtime.snapshotFlow
@@ -112,6 +113,7 @@ fun AgentChatInputSection(
     onUserMessageChange: (TextFieldValue) -> Unit,
     enableEnterToSend: Boolean = false,
     onSendMessage: () -> Unit,
+    composerInteractions: MutableInteractionSource,
     onQueueMessage: () -> Unit,
     onCancelMessage: () -> Unit,
     isLoading: Boolean,
@@ -795,6 +797,7 @@ fun AgentChatInputSection(
                     PendingAttachmentRow(attachments, onRemoveAttachment, onInsertAttachment)
                     OutlinedTextField(
                         state = richInputState,
+                        interactionSource = composerInteractions,
                         placeholder = {
                             Text(
                                 if (isWorkspaceOpen) {
@@ -1079,6 +1082,7 @@ fun AgentChatInputSection(
                         PendingAttachmentRow(attachments, onRemoveAttachment, onInsertAttachment)
                         OutlinedTextField(
                             state = richInputState,
+                            interactionSource = composerInteractions,
                             placeholder = {
                                 Text(
                                     if (isWorkspaceOpen) {

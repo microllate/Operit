@@ -3,6 +3,7 @@ package com.ai.assistance.operit.ui.features.chat.components.style.input.classic
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
@@ -92,6 +93,7 @@ fun ClassicChatInputSection(
     onUserMessageChange: (TextFieldValue) -> Unit,
     enableEnterToSend: Boolean = false,
     onSendMessage: () -> Unit,
+    composerInteractions: MutableInteractionSource,
     onQueueMessage: () -> Unit,
     onCancelMessage: () -> Unit,
     isLoading: Boolean,
@@ -518,6 +520,7 @@ fun ClassicChatInputSection(
 
                 BasicTextField(
                     state = richInputState,
+                    interactionSource = composerInteractions,
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 30.dp)
