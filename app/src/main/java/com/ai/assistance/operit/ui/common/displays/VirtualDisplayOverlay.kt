@@ -252,6 +252,11 @@ class VirtualDisplayOverlay private constructor(private val context: Context, pr
         }
     }
 
+    // The agent samples the decoder surface, never the physical screen or its overlays.
+    internal fun agentSurface(): android.view.Surface? = surfaceView?.holder?.surface
+
+    internal fun agentTargetPackage(): String? = currentAppPackageName
+
     suspend fun captureCurrentFramePng(): ByteArray? = surfaceView?.captureCurrentFramePng()
 
     fun showAutomationControls(

@@ -8,6 +8,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.core.content.FileProvider
 import com.ai.assistance.operit.R
@@ -36,12 +37,14 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /** Configuration for the PhoneAgent. */
 data class AgentConfig(
-    val maxSteps: Int = 20
+    val maxSteps: Int = 20,
+    val fastVirtualCodex: Boolean = false
 )
 
 /** Result of a single agent step. */
@@ -124,6 +127,9 @@ class PhoneAgent(
     val agentId: String = "default",
     private val cleanupOnFinish: Boolean = (agentId != "default"),
 ) {
+    // Startup errors can be localized; the tool must not infer completion from their text.
+    internal var completedVirtualTask = false
+        private set
     private var _stepCount = 0
     val stepCount: Int
         get() = _stepCount
@@ -360,6 +366,7 @@ class PhoneAgent(
         targetApp: String? = null
     ): String {
         val floatingService = FloatingChatService.getInstance()
+        completedVirtualTask = false
         val job = currentCoroutineContext()[Job]
 
         if (job != null) {
@@ -399,6 +406,9 @@ class PhoneAgent(
         } else null
 
         val pausedMutable = isPausedFlow as? MutableStateFlow<Boolean>
+        val session = if (config.fastVirtualCodex && requiresVirtualScreen) {
+            VirtualAgentSession(context, agentId, targetApp) { isPausedFlow?.value == true }
+        } else null
 
         try {
             // Setup UI for agent run: hide window, then choose indicator based on whether Shower virtual display is active
@@ -431,13 +441,15 @@ class PhoneAgent(
             }
 
             reset()
-            _contextHistory.add("system" to systemPrompt)
+            val extra = session?.prompt().orEmpty()
+            _contextHistory.add("system" to if (extra.isEmpty()) systemPrompt else "$systemPrompt\n$extra")
             pauseFlow = isPausedFlow
 
             // First step with user prompt
             AppLogger.d("PhoneAgent", "[$agentId] run: starting first step for task='$task', hasShowerDisplayAtStart=$hasShowerDisplayAtStart")
             awaitIfPaused()
-            var result = _executeStep(task, isFirst = true)
+            var result = _executeStep(task, isFirst = true, session = session)
+            if (session != null) completedVirtualTask = result.finished && result.success
             val firstAction = result.action
             val firstStatusText = when {
                 result.finished -> result.message ?: context.getString(R.string.phone_agent_completed)
@@ -506,7 +518,8 @@ class PhoneAgent(
             // Continue until finished or max steps reached
             while (_stepCount < config.maxSteps) {
                 awaitIfPaused()
-                result = _executeStep(null, isFirst = false)
+                result = _executeStep(null, isFirst = false, session = session)
+                if (session != null) completedVirtualTask = result.finished && result.success
                 val action = result.action
                 val statusText = when {
                     result.finished -> result.message ?: context.getString(R.string.phone_agent_completed)
@@ -565,6 +578,7 @@ class PhoneAgent(
 
             return "Max steps reached"
         } finally {
+            session?.close()
             AppLogger.d("PhoneAgent", "[$agentId] run: finishing, restoring UI")
             pauseFlow = null
             floatingService?.setFloatingWindowVisible(true)
@@ -599,11 +613,18 @@ class PhoneAgent(
     }
 
     /** Execute a single step of the agent loop. */
-    private suspend fun _executeStep(userPrompt: String?, isFirst: Boolean): StepResult {
+    private suspend fun _executeStep(userPrompt: String?, isFirst: Boolean, session: VirtualAgentSession?): StepResult {
         _stepCount++
         AppLogger.d("PhoneAgent", "[$agentId] _executeStep: begin, step=$_stepCount")
 
-        val screenshotLink = actionHandler.captureScreenshotForAgent()
+        val started = SystemClock.elapsedRealtime()
+        if (session != null && !session.awaitKeyframe()) {
+            return StepResult(false, true, null, null, "Virtual display frame unavailable")
+        }
+        val screenshotLink = actionHandler.captureScreenshotForAgent(virtualOnly = session != null)
+        if (session != null && screenshotLink.isNullOrBlank()) {
+            return StepResult(false, true, null, null, "Virtual screenshot unavailable")
+        }
         val screenInfo = buildString {
             if (screenshotLink != null) {
                 appendLine("[SCREENSHOT] Below is the latest screen image:")
@@ -621,21 +642,66 @@ class PhoneAgent(
 
         _contextHistory.add("user" to userMessage)
 
-        val responseStream = uiService.sendMessage(
-            context = context,
-            chatHistory = _contextHistory.toList().toPromptTurns(),
-            enableThinking = false,
-            stream = true,
-            preserveThinkInHistory = true
-        )
-
+        val requested = SystemClock.elapsedRealtime()
         val contentBuilder = StringBuilder()
-        responseStream.collect { chunk -> contentBuilder.append(chunk) }
+        var firstOutput: Long? = null
+        val allowBatch = session?.allowsBatch == true
+        var batchResult: StepResult? = null
+        suspend fun readAction() {
+            val responseStream = uiService.sendMessage(
+                context = context,
+                chatHistory = _contextHistory.toList().toPromptTurns(),
+                enableThinking = false,
+                stream = true,
+                // A lost steer acknowledgement or a committed keypad action must not be retried.
+                enableRetry = session == null,
+                preserveThinkInHistory = true
+            )
+            responseStream.collect { chunk ->
+                if (firstOutput == null && chunk.isNotBlank()) firstOutput = SystemClock.elapsedRealtime()
+                contentBuilder.append(chunk)
+                if (session != null && allowBatch && batchResult == null && '>' in chunk) {
+                    val keys = session.keys(contentBuilder.toString())
+                    if (keys != null) {
+                        val budget = config.maxSteps - _stepCount + 1
+                        val count = if (keys.size <= budget) session.tapKeys(keys, ::awaitIfPaused) else 0
+                        _stepCount += (count - 1).coerceAtLeast(0)
+                        val ok = count == keys.size
+                        batchResult = StepResult(ok, !ok, ParsedAgentAction("do", "Keys", emptyMap()), null,
+                            if (ok) null else "Stopped keypad batch after $count of ${keys.size} taps; check display or step budget.")
+                    }
+                }
+            }
+        }
+        if (session == null) readAction() else withContext(session.request) { readAction() }
+        if (session != null) {
+            val ttft = firstOutput?.minus(requested)
+            val elapsed = SystemClock.elapsedRealtime() - started
+            AppLogger.d("PhoneAgent", "[$agentId] frameMs=${requested - started} firstOutputMs=$ttft stepReadMs=$elapsed")
+        }
         val fullResponse = contentBuilder.toString().trim()
         AppLogger.d("PhoneAgent", "[$agentId] _executeStep: AI response collected, length=${fullResponse.length}")
 
+        batchResult?.let { result ->
+            actionHandler.removeImagesFromLastUserMessage(_contextHistory)
+            _contextHistory.add("assistant" to fullResponse)
+            return result
+        }
+        if (session != null && fullResponse.contains("<answer>keys(")) {
+            actionHandler.removeImagesFromLastUserMessage(_contextHistory)
+            return StepResult(false, true, null, null, "Keypad batch rejected: check format, target or frame stability")
+        }
+        if (session != null) {
+            awaitIfPaused()
+            if (!session.stillCurrent()) {
+                // Do not record a discarded model command as if it had executed.
+                actionHandler.removeImagesFromLastUserMessage(_contextHistory)
+                AppLogger.d("PhoneAgent", "[$agentId] stale action discarded; observing again")
+                return StepResult(false, false, null, null, "Screen changed; action discarded")
+            }
+        }
         val (thinking, answer) = parseThinkingAndAction(fullResponse)
-        val historyEntry = "<think>$thinking</think><answer>$answer</answer>"
+        val historyEntry = if (session != null) fullResponse else "<think>$thinking</think><answer>$answer</answer>"
         _contextHistory.add("assistant" to historyEntry)
 
         val parsedAction = parseAgentAction(answer)
@@ -647,8 +713,11 @@ class PhoneAgent(
         }
 
         if (parsedAction.metadata == "do") {
-            awaitIfPaused()
-            val execResult = actionHandler.executeAgentAction(parsedAction)
+            if (session == null) awaitIfPaused()
+            if (session != null && !session.sameDisplay()) {
+                return StepResult(false, true, parsedAction, thinking, "Virtual display changed during inference")
+            }
+            val execResult = actionHandler.executeAgentAction(parsedAction, adaptiveVirtual = session != null)
             if (execResult.shouldFinish) {
                  return StepResult(success = execResult.success, finished = true, action = parsedAction, thinking = thinking, message = execResult.message)
             }
@@ -823,7 +892,16 @@ class ActionHandler(
         return ShowerUsageContext(isAdbOrHigher = permissionState.isAdbOrHigher, showerDisplayId = showerId)
     }
 
-    suspend fun captureScreenshotForAgent(): String? {
+    suspend fun captureScreenshotForAgent(virtualOnly: Boolean = false): String? {
+        // Decoder frames do not include the physical overlay. Never substitute a main-screen image.
+        if (virtualOnly) {
+            if (isMainScreenAgent() || !resolveShowerUsageContext().canUseShowerForInput) return null
+            val (link, dims) = captureScreenshotViaShower()
+            if (dims == null) return null
+            screenWidth = dims.first
+            screenHeight = dims.second
+            return link
+        }
         val showerCtx = resolveShowerUsageContext()
         val floatingService = FloatingChatService.getInstance()
         val progressOverlay = UIAutomationProgressOverlay.getInstance(context)
@@ -957,11 +1035,14 @@ class ActionHandler(
         }
     }
 
-    suspend fun executeAgentAction(parsed: ParsedAgentAction): ActionExecResult {
+    suspend fun executeAgentAction(parsed: ParsedAgentAction, adaptiveVirtual: Boolean = false): ActionExecResult {
         val actionName = parsed.actionName ?: return fail(message = "Missing action name")
         val fields = parsed.fields
 
         val showerCtx = resolveShowerUsageContext()
+        if (adaptiveVirtual && (isMainScreenAgent() || !showerCtx.canUseShowerForInput || (showerCtx.showerDisplayId ?: 0) <= 0)) {
+            return fail(shouldFinish = true, message = "Virtual display disconnected")
+        }
         return when (actionName) {
             "Launch" -> {
                 val app = fields["app"]?.takeIf { it.isNotBlank() } ?: return fail(message = "No app name specified for Launch")
@@ -1041,7 +1122,7 @@ class ActionHandler(
                         if (result.success) ok() else fail(message = result.error ?: "Tap failed")
                     }
                 }
-                if (exec.success && !exec.shouldFinish) delay(POST_NON_WAIT_ACTION_DELAY_MS)
+                if (!adaptiveVirtual && exec.success && !exec.shouldFinish) delay(POST_NON_WAIT_ACTION_DELAY_MS)
                 exec
             }
             "Type" -> {
@@ -1082,7 +1163,7 @@ class ActionHandler(
                         if (result.success) ok() else fail(message = result.error ?: "Type failed")
                     }
                 }
-                if (exec.success && !exec.shouldFinish) delay(POST_NON_WAIT_ACTION_DELAY_MS)
+                if (!adaptiveVirtual && exec.success && !exec.shouldFinish) delay(POST_NON_WAIT_ACTION_DELAY_MS)
                 exec
             }
             "Swipe" -> {
@@ -1103,7 +1184,7 @@ class ActionHandler(
                         if (result.success) ok() else fail(message = result.error ?: "Swipe failed")
                     }
                 }
-                if (exec.success && !exec.shouldFinish) delay(POST_NON_WAIT_ACTION_DELAY_MS)
+                if (!adaptiveVirtual && exec.success && !exec.shouldFinish) delay(POST_NON_WAIT_ACTION_DELAY_MS)
                 exec
             }
             "Back" -> {
@@ -1117,7 +1198,7 @@ class ActionHandler(
                         if (result.success) ok() else fail(message = result.error ?: "Back failed")
                     }
                 }
-                if (exec.success && !exec.shouldFinish) delay(POST_NON_WAIT_ACTION_DELAY_MS)
+                if (!adaptiveVirtual && exec.success && !exec.shouldFinish) delay(POST_NON_WAIT_ACTION_DELAY_MS)
                 exec
             }
             "Home" -> {
@@ -1131,7 +1212,7 @@ class ActionHandler(
                         if (result.success) ok() else fail(message = result.error ?: "Home failed")
                     }
                 }
-                if (exec.success && !exec.shouldFinish) delay(POST_NON_WAIT_ACTION_DELAY_MS)
+                if (!adaptiveVirtual && exec.success && !exec.shouldFinish) delay(POST_NON_WAIT_ACTION_DELAY_MS)
                 exec
             }
             "Wait" -> {

@@ -3,8 +3,12 @@ package com.ai.assistance.operit.api.chat.llmprovider
 import com.ai.assistance.operit.util.AppLogger
 import java.io.IOException
 import java.net.SocketTimeoutException
+import java.util.ArrayDeque
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
@@ -17,8 +21,14 @@ import okio.Buffer
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Holds one foreground chat's socket and the last response on that socket. */
-internal class CodexWebSocketTransport(private val ownerChatId: String) {
+/** A screen update becomes authoritative only when selected over the original response. */
+internal class CodexScreenUpdate(val imageUrl: String, val onSent: () -> Unit)
+
+/** Screen steering is opt-in and owned by one virtual agent, never a foreground chat. */
+internal class CodexWebSocketTransport(
+    private val ownerChatId: String,
+    private val screenUpdate: (suspend () -> CodexScreenUpdate)? = null,
+) {
     private val mutex = Mutex()
     @Volatile private var connection: Connection? = null
     @Volatile private var retired = false
@@ -169,6 +179,9 @@ internal class CodexWebSocketTransport(private val ownerChatId: String) {
             "Turn sent: incremental=${wireRequest.has("previous_response_id")}, items=${wireRequest.getJSONArray("input").length()}$requestLabel"
         )
 
+        val update = screenUpdate
+        val pending = if (update != null && wireRequest.optString("model").startsWith("gpt-6")) ArrayDeque<Frame>() else null
+        val steered = update != null && pending != null && selectScreenResponse(connection, update, pending)
         var terminal = false
         var sawFirstFrame = false
         var sawResponseCreated = false
@@ -181,8 +194,7 @@ internal class CodexWebSocketTransport(private val ownerChatId: String) {
             if (terminal) {
                 null
             } else {
-                val frame = withTimeoutOrNull(connection.readTimeoutMs) { connection.events.receive() }
-                    ?: throw SocketTimeoutException("Codex WebSocket response timed out")
+                val frame = pending?.pollFirst() ?: readFrame(connection)
                 val event = JSONObject(frame.text)
                 val type = event.optString("type")
                 val elapsedMs = (frame.receivedAtNanos - sentAtNanos) / 1_000_000
@@ -245,7 +257,8 @@ internal class CodexWebSocketTransport(private val ownerChatId: String) {
         } else {
             (0 until output.length()).mapNotNull { output.optJSONObject(it) }
         }
-        connection.baseline = if (responseId.isNotBlank()) {
+        // The injected image is not in the agent's replay history. Never reuse that prefix.
+        connection.baseline = if (!steered && responseId.isNotBlank()) {
             Baseline(
                 responseId = responseId,
                 options = options,
@@ -262,6 +275,65 @@ internal class CodexWebSocketTransport(private val ownerChatId: String) {
             )
         } else {
             null
+        }
+    }
+
+    private suspend fun readFrame(connection: Connection): Frame =
+        withTimeoutOrNull(connection.readTimeoutMs) { connection.events.receive() }
+            ?: throw SocketTimeoutException("Codex WebSocket response timed out")
+
+    // A single receiver owns the socket. Hold the preamble until first text or a new
+    // screen wins, so the ordinary Responses parser never sees two generations mixed.
+    private suspend fun selectScreenResponse(
+        connection: Connection,
+        update: suspend () -> CodexScreenUpdate,
+        pending: ArrayDeque<Frame>,
+    ): Boolean = coroutineScope {
+        val first = readFrame(connection)
+        pending.add(first)
+        val created = JSONObject(first.text)
+        if (created.optString("type") != "response.created") return@coroutineScope false
+        val original = created.optJSONObject("response")?.optString("id").orEmpty()
+        if (original.isBlank()) throw IOException("Missing Codex response ID")
+        val watch = async { update() }
+        try {
+            while (pending.size < 128) {
+                // Already queued output takes precedence over a late screen capture.
+                val winner = withTimeoutOrNull(connection.readTimeoutMs) {
+                    select<Pair<Frame?, CodexScreenUpdate?>> {
+                        connection.events.onReceive { it to null }
+                        watch.onAwait { null to it }
+                    }
+                } ?: throw SocketTimeoutException("Codex screen response timed out")
+                val (frame, snapshot) = winner
+                if (snapshot != null) {
+                    val steer = ScreenSteer(original)
+                    if (!connection.socket.send(steer.message(snapshot.imageUrl))) {
+                        throw IOException("Codex screen update could not be sent")
+                    }
+                    snapshot.onSent()
+                    pending.clear()
+                    // Accepted is not a new response. The old completion may arrive first.
+                    while (true) {
+                        val next = readFrame(connection)
+                        if (steer.isSuccessor(JSONObject(next.text))) {
+                            pending.add(next)
+                            AppLogger.d("CodexWebSocket", "Screen steer: successor selected")
+                            return@coroutineScope true
+                        }
+                    }
+                }
+                requireNotNull(frame)
+                pending.add(frame)
+                when (JSONObject(frame.text).optString("type")) {
+                    "response.output_text.delta", "response.output_text.done", "response.function_call_arguments.delta",
+                    "response.completed", "response.incomplete", "response.failed", "response.cancelled",
+                    "response.error", "error" -> break
+                }
+            }
+            false
+        } finally {
+            watch.cancel()
         }
     }
 
