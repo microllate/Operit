@@ -2508,6 +2508,56 @@ class ChatHistoryManager private constructor(private val context: Context) {
         }
     }
 
+    private fun visibleHistoryText(row: MessageEntity): String =
+        com.ai.assistance.operit.core.chat.cleanSummaryBody(row.content)
+            .replace(com.ai.assistance.operit.util.ChatMarkupRegex.toolOrToolResultBlock, " ")
+
+    suspend fun expandVisibleHistory(
+        chatId: String, messageId: Long, radius: Int, offset: Int
+    ): String? = withContext(Dispatchers.IO) {
+        require(radius in 0..3 && offset >= 0)
+        val target = messageDao.visibleHistoryMessage(chatId, messageId) ?: return@withContext null
+        val body = visibleHistoryText(target)
+        if (body.isBlank() || offset >= body.length || body[offset].isLowSurrogate()) return@withContext null
+
+        fun entry(row: MessageEntity, text: String, start: Int, size: Int): org.json.JSONObject {
+            var end = start + minOf(size, text.length - start)
+            if (end < text.length && text[end].isLowSurrogate()) end--
+            return org.json.JSONObject().put("message_id", row.messageId.toString())
+                .put("timestamp", row.timestamp).put("sender", row.sender)
+                .put("content", text.substring(start, end)).apply {
+                    if (end < text.length) put("next_offset", end)
+                }
+        }
+
+        // Continue beyond tool-only rows, using the same stable ordering as keyword search.
+        suspend fun neighbors(older: Boolean): List<org.json.JSONObject> {
+            val found = mutableListOf<org.json.JSONObject>()
+            var edge = target
+            while (found.size < radius) {
+                val count = radius - found.size
+                val rows = if (older) {
+                    messageDao.historyCandidates(chatId, "", edge.timestamp, edge.messageId, count)
+                } else {
+                    messageDao.historyAfter(chatId, edge.timestamp, edge.messageId, count)
+                }
+                for (row in rows) {
+                    edge = row
+                    val text = visibleHistoryText(row)
+                    if (text.isNotBlank()) found.add(entry(row, text, 0, 2000))
+                }
+                if (rows.size < count) break
+            }
+            return found
+        }
+
+        val messages = org.json.JSONArray()
+        for (item in neighbors(true).asReversed()) messages.put(item)
+        messages.put(entry(target, body, offset, 8000).put("target", true))
+        for (item in neighbors(false)) messages.put(item)
+        org.json.JSONObject().put("messages", messages).toString()
+    }
+
     suspend fun searchVisibleHistory(
         chatId: String, query: String, beforeTime: Long, beforeId: Long, limit: Int, beforeScore: Int?
     ): String = withContext(Dispatchers.IO) {
@@ -2524,8 +2574,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
                 time = row.timestamp
                 id = row.messageId
                 // Clean replay metadata and tool payloads before matching or slicing.
-                val text = com.ai.assistance.operit.core.chat.cleanSummaryBody(row.content)
-                    .replace(com.ai.assistance.operit.util.ChatMarkupRegex.toolOrToolResultBlock, " ")
+                val text = visibleHistoryText(row)
                 if (text.isBlank()) continue
                 val match = search.match(text) ?: continue
                 if (beforeScore != null && (match.score > beforeScore ||
@@ -2546,7 +2595,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
         val result = org.json.JSONObject().put("hits", hits)
         for (hit in page.take(limit)) {
             hits.put(org.json.JSONObject().put("timestamp", hit.time).put("sender", hit.sender)
-                .put("snippet", hit.snippet))
+                .put("message_id", hit.id.toString()).put("snippet", hit.snippet))
         }
         if (page.size > limit) {
             val last = page[limit - 1]

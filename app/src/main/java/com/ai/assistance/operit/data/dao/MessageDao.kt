@@ -23,6 +23,21 @@ interface MessageDao {
         chatId: String, query: String, beforeTime: Long, beforeId: Long, batchSize: Int
     ): List<MessageEntity>
 
+    @Query("""
+        SELECT * FROM messages
+        WHERE chatId = :chatId AND sender IN ('user','ai') AND displayMode != 'HIDDEN_PLACEHOLDER'
+          AND messageId = :messageId
+    """)
+    suspend fun visibleHistoryMessage(chatId: String, messageId: Long): MessageEntity?
+
+    @Query("""
+        SELECT * FROM messages
+        WHERE chatId = :chatId AND sender IN ('user','ai') AND displayMode != 'HIDDEN_PLACEHOLDER'
+          AND timestamp >= :afterTime AND (timestamp > :afterTime OR messageId > :afterId)
+        ORDER BY timestamp ASC, messageId ASC LIMIT :batchSize
+    """)
+    suspend fun historyAfter(chatId: String, afterTime: Long, afterId: Long, batchSize: Int): List<MessageEntity>
+
     /** 获取消息总数 */
     @Query("SELECT COUNT(*) FROM messages")
     suspend fun getTotalMessageCount(): Int
