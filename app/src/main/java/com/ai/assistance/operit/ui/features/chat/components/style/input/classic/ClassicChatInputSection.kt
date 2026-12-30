@@ -92,7 +92,6 @@ fun ClassicChatInputSection(
     onUserMessageChange: (TextFieldValue) -> Unit,
     enableEnterToSend: Boolean = false,
     onSendMessage: () -> Unit,
-    composerTapModifier: Modifier,
     onQueueMessage: () -> Unit,
     onCancelMessage: () -> Unit,
     isLoading: Boolean,
@@ -519,7 +518,7 @@ fun ClassicChatInputSection(
 
                 BasicTextField(
                     state = richInputState,
-                    modifier = composerTapModifier
+                    modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 30.dp)
                         .contentReceiver(imagePasteReceiver)

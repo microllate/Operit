@@ -16,8 +16,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -29,8 +27,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import com.ai.assistance.operit.ui.components.CustomScaffold
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -563,7 +559,7 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
     // 滚动状态
     var autoScrollToBottom by remember { mutableStateOf(true) }
     val onAutoScrollToBottomChange = remember { { it: Boolean -> autoScrollToBottom = it } }
-    // Repeated taps and sends must also work when follow mode is already enabled.
+    // Explicit bottom requests and sends must also work when follow mode is already enabled.
     var bottomRequest by remember { mutableIntStateOf(0) }
     val requestAutoScrollToBottom: () -> Unit = remember {
         {
@@ -1376,25 +1372,6 @@ private fun ChatInputBottomBar(
     val waifuMergeBuffer = remember(currentChatId) { mutableStateListOf<String>() }
     val latestQueueBlocked = rememberUpdatedState(isQueueBlocked)
     val latestCurrentChatId = rememberUpdatedState(currentChatId)
-    // Only a completed tap requests a jump. Focus and IME changes are layout events.
-    val composerTapModifier = Modifier
-        .pointerInput(onRequestAutoScrollToBottom) {
-            awaitEachGesture {
-                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                while (true) {
-                    val change = awaitPointerEvent(PointerEventPass.Initial).changes.singleOrNull()
-                        ?: break
-                    if (change.id != down.id ||
-                        (change.position - down.position).getDistance() > viewConfiguration.touchSlop ||
-                        change.uptimeMillis - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis
-                    ) break
-                    if (!change.pressed) {
-                        onRequestAutoScrollToBottom()
-                        break
-                    }
-                }
-            }
-        }
 
     fun buildChatInputHookContext(
         eventName: String,
@@ -1691,7 +1668,6 @@ private fun ChatInputBottomBar(
                 onUserMessageChange = { value -> handleUserMessageChange(value) },
                 enableEnterToSend = enableEnterToSend,
                 onSendMessage = sendMessage,
-                composerTapModifier = composerTapModifier,
                 onQueueMessage = { enqueueDraftToPendingQueue() },
                 onCancelMessage = actualViewModel::cancelCurrentMessage,
                 isLoading = isLoading,
@@ -1779,7 +1755,6 @@ private fun ChatInputBottomBar(
                 onUserMessageChange = { value -> handleUserMessageChange(value) },
                 enableEnterToSend = enableEnterToSend,
                 onSendMessage = sendMessage,
-                composerTapModifier = composerTapModifier,
                 onQueueMessage = { enqueueDraftToPendingQueue() },
                 onCancelMessage = actualViewModel::cancelCurrentMessage,
                 isLoading = isLoading,
