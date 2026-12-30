@@ -2,6 +2,7 @@ package com.ai.assistance.operit.ui.features.chat.components
 
 import android.content.Intent
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -14,8 +15,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -656,6 +659,9 @@ private fun MessageItem(
     bubbleUserContentPaddingRight: Float = 12f,
 ) {
     var showContextMenu by remember { mutableStateOf(false) }
+    val imeInsets = WindowInsets.ime
+    val menuDensity = LocalDensity.current
+    var menuFocusable by remember { mutableStateOf(true) }
     var showMessageInfoDialog by remember { mutableStateOf(false) }
     var showHiddenUserMessageDialog by remember { mutableStateOf(false) }
     var showDeleteMessageConfirmDialog by remember { mutableStateOf(false) }
@@ -691,6 +697,8 @@ private fun MessageItem(
     }
 
     fun openMessageMenu() {
+        // Sample only on open: changing popup focus during IME animation can dismiss the menu.
+        menuFocusable = imeInsets.getBottom(menuDensity) == 0
         pluginMenuItems = if (isHiddenUserMessage) {
             emptyList()
         } else {
@@ -845,6 +853,10 @@ private fun MessageItem(
             }
         }
 
+        // A non-focusable popup leaves Back handling to the host window.
+        if (showContextMenu && !menuFocusable) {
+            BackHandler { showContextMenu = false }
+        }
         DropdownMenu(
             expanded = showContextMenu,
             onDismissRequest = { showContextMenu = false },
@@ -852,7 +864,7 @@ private fun MessageItem(
                 .width(180.dp)
                 .background(MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(6.dp)),
             properties = PopupProperties(
-                focusable = true,
+                focusable = menuFocusable,
                 dismissOnBackPress = true,
                 dismissOnClickOutside = true
             )
