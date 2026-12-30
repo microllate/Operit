@@ -4,6 +4,10 @@ import android.net.Uri
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Row
@@ -147,6 +151,28 @@ fun AttachmentChip(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+internal fun PendingAttachmentRow(
+    attachments: List<AttachmentInfo>,
+    onRemoveAttachment: (String) -> Unit,
+    onInsertAttachment: (AttachmentInfo) -> Unit,
+) {
+    if (attachments.isEmpty()) return
+    LazyRow(
+        modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        items(attachments) { attachment ->
+            AttachmentChip(
+                attachmentInfo = attachment,
+                onRemove = { onRemoveAttachment(attachment.filePath) },
+                onInsert = { onInsertAttachment(attachment) },
+            )
         }
     }
 }

@@ -17,8 +17,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -88,7 +86,7 @@ import com.ai.assistance.operit.data.preferences.FunctionalConfigManager
 import com.ai.assistance.operit.data.preferences.ModelConfigManager
 import com.ai.assistance.operit.data.preferences.UserPreferencesManager
 import com.ai.assistance.operit.ui.common.animations.SimpleAnimatedVisibility
-import com.ai.assistance.operit.ui.features.chat.components.AttachmentChip
+import com.ai.assistance.operit.ui.features.chat.components.PendingAttachmentRow
 import com.ai.assistance.operit.ui.features.chat.components.AttachmentSelectorPopupPanel
 import com.ai.assistance.operit.ui.features.chat.components.style.input.common.CharacterCardMemoryBindingSwitchConfirmDialog
 import com.ai.assistance.operit.ui.features.chat.components.style.input.common.CharacterCardModelBindingSwitchConfirmDialog
@@ -717,24 +715,6 @@ fun AgentChatInputSection(
                 }
             }
 
-            if (attachments.isNotEmpty()) {
-                LazyRow(
-                    modifier =
-                        Modifier.fillMaxWidth()
-                            .padding(start = 12.dp, end = 12.dp, top = 0.dp, bottom = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.Bottom,
-                ) {
-                    items(attachments) { attachment ->
-                        AttachmentChip(
-                            attachmentInfo = attachment,
-                            onRemove = { onRemoveAttachment(attachment.filePath) },
-                            onInsert = { onInsertAttachment(attachment) },
-                        )
-                    }
-                }
-            }
-
             val inputCardShape =
                 if (chatInputFloating) {
                     RoundedCornerShape(26.dp)
@@ -812,6 +792,7 @@ fun AgentChatInputSection(
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                 ) {
+                    PendingAttachmentRow(attachments, onRemoveAttachment, onInsertAttachment)
                     OutlinedTextField(
                         state = richInputState,
                         placeholder = {
@@ -1095,6 +1076,7 @@ fun AgentChatInputSection(
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                     ) {
+                        PendingAttachmentRow(attachments, onRemoveAttachment, onInsertAttachment)
                         OutlinedTextField(
                             state = richInputState,
                             placeholder = {

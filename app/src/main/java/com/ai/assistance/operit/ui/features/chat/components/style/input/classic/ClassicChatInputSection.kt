@@ -15,8 +15,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -70,7 +68,7 @@ import com.ai.assistance.operit.data.model.InputProcessingState
 import com.ai.assistance.operit.data.model.ChatMessage
 import com.ai.assistance.operit.core.tools.ToolProgressBus
 import com.ai.assistance.operit.ui.common.animations.SimpleAnimatedVisibility
-import com.ai.assistance.operit.ui.features.chat.components.AttachmentChip
+import com.ai.assistance.operit.ui.features.chat.components.PendingAttachmentRow
 import com.ai.assistance.operit.ui.features.chat.components.AttachmentSelectorPanel
 import com.ai.assistance.operit.ui.features.chat.components.style.input.common.rememberMentionVisualTransformation
 import com.ai.assistance.operit.ui.features.chat.components.SimpleLinearProgressIndicator
@@ -495,37 +493,6 @@ fun ClassicChatInputSection(
             }
 
 
-            // Attachment chips row - only show if there are attachments
-            if (attachments.isNotEmpty()) {
-                LazyRow(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(
-                                start = 16.dp,
-                                end = 16.dp,
-                                top = 0.dp,
-                                bottom = 6.dp
-                            ),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.Bottom
-                ) {
-                    items(attachments) { attachment ->
-                        AttachmentChip(
-                            attachmentInfo = attachment,
-                            onRemove = {
-                                onRemoveAttachment(
-                                    attachment.filePath
-                                )
-                            },
-                            onInsert = {
-                                onInsertAttachment(attachment)
-                            }
-                        )
-                    }
-                }
-            }
-
             val classicInputRowHorizontalPadding = if (chatInputFloating) 14.dp else 22.dp
             val classicInputRowVerticalPadding = if (chatInputFloating) 6.dp else 8.dp
 
@@ -577,7 +544,7 @@ fun ClassicChatInputSection(
                     onKeyboardAction = { if (enableEnterToSend) handleEnterSendAction() },
                     enabled = classicInputEnabled,
                     decorator = { innerTextField ->
-                        Row(
+                        Column(
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
@@ -595,12 +562,12 @@ fun ClassicChatInputSection(
                                         }
                                     )
                                     .padding(start = 14.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            PendingAttachmentRow(attachments, onRemoveAttachment, onInsertAttachment)
                             Box(
                                 modifier =
                                     Modifier
-                                        .weight(1f)
+                                        .fillMaxWidth()
                                         .padding(end = 6.dp, top = 7.dp, bottom = 7.dp),
                                 contentAlignment = Alignment.CenterStart,
                             ) {
