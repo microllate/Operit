@@ -407,7 +407,7 @@ class PhoneAgent(
 
         val pausedMutable = isPausedFlow as? MutableStateFlow<Boolean>
         val session = if (config.fastVirtualCodex && requiresVirtualScreen) {
-            VirtualAgentSession(context, agentId, targetApp) { isPausedFlow?.value == true }
+            VirtualAgentSession(context, agentId, targetApp, task) { isPausedFlow?.value == true }
         } else null
 
         try {
@@ -627,6 +627,7 @@ class PhoneAgent(
             return StepResult(false, true, null, null, "Virtual screenshot unavailable")
         }
         val screenInfo = buildString {
+            session?.consumeFeedback()?.let { appendLine(it) }
             if (screenshotLink != null) {
                 appendLine("[SCREENSHOT] Below is the latest screen image:")
                 appendLine(screenshotLink)
@@ -1122,6 +1123,7 @@ class ActionHandler(
                 val (x, y) = parseRelativePoint(element) ?: return fail(message = "Invalid coordinates for Tap: $element")
                 val exec = withAgentUiHiddenForAction(showerCtx) {
                     if (showerCtx.canUseShowerForInput) {
+                        if (adaptiveVirtual && fields["role"] == "search_field") AppLogger.d("PhoneAgent", "[$agentId] dispatch tap px=$x,$y size=${screenWidth}x$screenHeight")
                         val okTap = input.tap(x, y)
                         if (okTap) ok() else fail(message = "Shower TAP failed at ($x,$y)")
                     } else {
