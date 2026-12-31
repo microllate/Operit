@@ -264,8 +264,8 @@ fun ChatArea(
     hasOlderDisplayHistory: Boolean = false,
     hasNewerDisplayHistory: Boolean = false,
     isLoadingDisplayWindow: Boolean = false,
-    onLoadOlderDisplayWindow: (suspend () -> Boolean)? = null,
-    onLoadNewerDisplayWindow: (suspend () -> Boolean)? = null,
+    onLoadOlderDisplayWindow: (suspend (Long?) -> Boolean)? = null,
+    onLoadNewerDisplayWindow: (suspend (Long?) -> Boolean)? = null,
     onShowLatestDisplayWindow: (() -> Unit)? = null,
     loadMessageLocatorEntries: (suspend (String, String) -> List<ChatMessageLocatorPreview>)? = null,
     onRevealMessageForLocator: (suspend (Long) -> Boolean)? = null,
@@ -324,10 +324,15 @@ fun ChatArea(
                 connection.requestedWindow = window
                 connection.loading = true
                 pendingJumpToMessageTimestamp = null
+                // Preserve the opposite edge too: a summary page can be shorter than the viewport.
+                val visible = scrollState.layoutInfo.visibleItemsInfo
+                val edge = if (older) visible.lastOrNull { it.index in chatHistory.indices }
+                           else visible.firstOrNull { it.index in chatHistory.indices }
+                val visibleEdge = edge?.let { chatHistory[it.index].timestamp }
                 pagingScope.launch {
                     var loaded = false
                     try {
-                        loaded = load()
+                        loaded = load(visibleEdge)
                     } finally {
                         connection.loading = false
                         if (!loaded) connection.requestedWindow = null

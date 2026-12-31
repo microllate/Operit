@@ -704,11 +704,11 @@ class ChatViewModel(private val context: Context) : ViewModel() {
         }
     }
 
-    suspend fun loadOlderMessagesForCurrentChat(): Boolean =
-        chatHistoryDelegate.loadOlderMessagesForCurrentChat()
+    suspend fun loadOlderMessagesForCurrentChat(visibleEdge: Long?): Boolean =
+        chatHistoryDelegate.loadOlderMessagesForCurrentChat(visibleEdge)
 
-    suspend fun loadNewerMessagesForCurrentChat(): Boolean =
-        chatHistoryDelegate.loadNewerMessagesForCurrentChat()
+    suspend fun loadNewerMessagesForCurrentChat(visibleEdge: Long?): Boolean =
+        chatHistoryDelegate.loadNewerMessagesForCurrentChat(visibleEdge)
 
     fun showLatestMessagesForCurrentChat() {
         viewModelScope.launch {

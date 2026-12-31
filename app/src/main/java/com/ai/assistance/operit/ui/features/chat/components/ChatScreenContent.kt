@@ -291,10 +291,10 @@ fun ChatScreenContent(
                         hasNewerDisplayHistory = hasNewerDisplayHistory,
                         isLoadingDisplayWindow = isLoadingDisplayWindow,
                         onLoadOlderDisplayWindow = {
-                            actualViewModel.loadOlderMessagesForCurrentChat()
+                            actualViewModel.loadOlderMessagesForCurrentChat(it)
                         },
                         onLoadNewerDisplayWindow = {
-                            actualViewModel.loadNewerMessagesForCurrentChat()
+                            actualViewModel.loadNewerMessagesForCurrentChat(it)
                         },
                         onShowLatestDisplayWindow = {
                             actualViewModel.showLatestMessagesForCurrentChat()
@@ -408,10 +408,10 @@ fun ChatScreenContent(
                         hasNewerDisplayHistory = hasNewerDisplayHistory,
                         isLoadingDisplayWindow = isLoadingDisplayWindow,
                         onLoadOlderDisplayWindow = {
-                            actualViewModel.loadOlderMessagesForCurrentChat()
+                            actualViewModel.loadOlderMessagesForCurrentChat(it)
                         },
                         onLoadNewerDisplayWindow = {
-                            actualViewModel.loadNewerMessagesForCurrentChat()
+                            actualViewModel.loadNewerMessagesForCurrentChat(it)
                         },
                         onShowLatestDisplayWindow = {
                             actualViewModel.showLatestMessagesForCurrentChat()
