@@ -2515,7 +2515,8 @@ class ChatHistoryManager private constructor(private val context: Context) {
         chatId: String, messageId: Long, radius: Int, offset: Int
     ): String? = withContext(Dispatchers.IO) {
         require(radius in 0..3 && offset >= 0)
-        val target = messageDao.visibleHistoryMessage(chatId, messageId) ?: return@withContext null
+        val summaryTime = messageDao.getLatestSummaryTimestamp(chatId) ?: return@withContext null
+        val target = messageDao.visibleHistoryMessage(chatId, messageId, summaryTime) ?: return@withContext null
         val body = visibleHistoryText(target)
         if (body.isBlank() || offset >= body.length || body[offset].isLowSurrogate()) return@withContext null
 
@@ -2536,9 +2537,9 @@ class ChatHistoryManager private constructor(private val context: Context) {
             while (found.size < radius) {
                 val count = radius - found.size
                 val rows = if (older) {
-                    messageDao.historyCandidates(chatId, "", edge.timestamp, edge.messageId, count)
+                    messageDao.historyCandidates(chatId, "", edge.timestamp, edge.messageId, count, summaryTime)
                 } else {
-                    messageDao.historyAfter(chatId, edge.timestamp, edge.messageId, count)
+                    messageDao.historyAfter(chatId, edge.timestamp, edge.messageId, count, summaryTime)
                 }
                 for (row in rows) {
                     edge = row
@@ -2561,6 +2562,9 @@ class ChatHistoryManager private constructor(private val context: Context) {
         chatId: String, query: String, beforeTime: Long, beforeId: Long, limit: Int, beforeScore: Int?
     ): String = withContext(Dispatchers.IO) {
         data class Hit(val score: Int, val time: Long, val id: Long, val sender: String, val snippet: String)
+        // A cursor controls pagination, never access to the active context.
+        val summaryTime = messageDao.getLatestSummaryTimestamp(chatId)
+            ?: return@withContext """{"hits":[]}"""
         val search = HistoryQuery(query)
         val order = compareByDescending<Hit> { it.score }.thenByDescending { it.time }.thenByDescending { it.id }
         val page = mutableListOf<Hit>()
@@ -2568,7 +2572,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
         var time = if (beforeScore == null) beforeTime else Long.MAX_VALUE
         var id = if (beforeScore == null) beforeId else Long.MAX_VALUE
         scan@ while (true) {
-            val rows = messageDao.historyCandidates(chatId, search.anchor, time, id, 8)
+            val rows = messageDao.historyCandidates(chatId, search.anchor, time, id, 8, summaryTime)
             for (row in rows) {
                 time = row.timestamp
                 id = row.messageId
