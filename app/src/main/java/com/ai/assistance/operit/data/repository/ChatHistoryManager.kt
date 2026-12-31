@@ -2509,8 +2509,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
     }
 
     private fun visibleHistoryText(row: MessageEntity): String =
-        com.ai.assistance.operit.core.chat.cleanSummaryBody(row.content)
-            .replace(com.ai.assistance.operit.util.ChatMarkupRegex.toolOrToolResultBlock, " ")
+        HistoryText.render(com.ai.assistance.operit.core.chat.cleanSummaryBody(row.content), brief = false)
 
     suspend fun expandVisibleHistory(
         chatId: String, messageId: Long, radius: Int, offset: Int
@@ -2573,17 +2572,22 @@ class ChatHistoryManager private constructor(private val context: Context) {
             for (row in rows) {
                 time = row.timestamp
                 id = row.messageId
-                // Clean replay metadata and tool payloads before matching or slicing.
-                val text = visibleHistoryText(row)
-                if (text.isBlank()) continue
-                val match = search.match(text) ?: continue
+                val source = com.ai.assistance.operit.core.chat.cleanSummaryBody(row.content)
+                var text = HistoryText.render(source, brief = true)
+                val preview = if (text.isBlank()) null else search.match(text)
+                // A log line outside the preview must remain searchable. Prefer the preview on ties.
+                val match = if (preview?.score == 100) preview else {
+                    val full = HistoryText.render(source, brief = false)
+                    val detailed = if (full.isBlank()) null else search.match(full)
+                    if (detailed != null && (preview == null || detailed.score > preview.score)) {
+                        text = full
+                        detailed
+                    } else preview ?: continue
+                }
                 if (beforeScore != null && (match.score > beforeScore ||
                     (match.score == beforeScore && (time > beforeTime || (time == beforeTime && id >= beforeId))))) continue
                 if (page.size > limit && match.score <= page.last().score) continue
-                val left = maxOf(0, match.start - 180)
-                val right = minOf(text.length, match.end + 240)
-                val snippet = if (right - left <= 548) text.substring(left, right) else
-                    text.substring(left, left + 274) + " … " + text.substring(right - 274, right)
+                val snippet = HistoryText.snippet(text, match.start, match.end)
                 page.add(Hit(match.score, time, id, row.sender, snippet))
                 page.sortWith(order)
                 if (page.size > limit + 1) page.removeAt(page.lastIndex)
