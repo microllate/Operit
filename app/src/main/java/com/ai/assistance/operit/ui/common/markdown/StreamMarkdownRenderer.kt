@@ -1080,6 +1080,12 @@ private class SelectionPositionNode : Modifier.Node(), BringIntoViewModifierNode
     }
 }
 
+// A different identity on lazy slot reuse, but a stable composite hash for rememberSaveable
+// descendants when the same message returns to the viewport.
+private class SelectionLifetime {
+    override fun hashCode(): Int = 0
+}
+
 @Composable
 internal fun ChatBodySelection(content: @Composable () -> Unit) {
     if (LocalChatTextSelection.current) {
@@ -1088,7 +1094,12 @@ internal fun ChatBodySelection(content: @Composable () -> Unit) {
         } else {
             Modifier
         }
-        SelectionContainer(modifier = modifier) { content() }
+        // Foundation 1.10.4 can reuse a toolbar node whose derived menu still observes
+        // the previous SelectionManager. Keep them together across normal recompositions,
+        // but recreate the selection subtree when the slot gets a new remember scope.
+        key(remember { SelectionLifetime() }) {
+            SelectionContainer(modifier = modifier) { content() }
+        }
     } else {
         content()
     }
