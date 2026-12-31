@@ -50,6 +50,7 @@ on:
       - tools/native_ripgrep/**
       - tools/packages_whitelist.txt
       - tools/example_packages/sync_example_packages.py
+      - tools/shower/**
       - web-chat/**
 
 concurrency:
@@ -211,6 +212,86 @@ jobs:
         run: |
           set -euo pipefail
           echo "sdk.dir=$ANDROID_HOME" > local.properties
+          echo "sdk.dir=$ANDROID_HOME" > tools/shower/local.properties
+
+      - name: Build and verify Shower server
+        shell: bash
+        run: |
+          set -euo pipefail
+          target_jar="showerclient/src/main/assets/shower-server.jar"
+          # Remove the tracked JAR first so a failed build can never fall back to a stale artifact.
+          rm -f "$target_jar"
+          rm -rf tools/shower/app/build/outputs/apk/release
+          chmod +x tools/shower/gradlew
+          (
+            cd tools/shower
+            ./gradlew :app:assembleRelease --stacktrace --no-daemon
+          )
+
+          mapfile -t shower_apks < <(find tools/shower/app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' | sort)
+          if [[ "${#shower_apks[@]}" -ne 1 ]]; then
+            echo "::error::Expected exactly 1 Shower release APK, found ${#shower_apks[@]}: ${shower_apks[*]}"
+            exit 1
+          fi
+          shower_apk="${shower_apks[0]}"
+          test -s "$shower_apk"
+
+          verify_dir="$RUNNER_TEMP/shower-verify"
+          rm -rf "$verify_dir"
+          mkdir -p "$verify_dir"
+          mapfile -t dex_entries < <(unzip -Z1 "$shower_apk" | grep -E '^classes[0-9]*\.dex$' | sort)
+          if [[ "${#dex_entries[@]}" -eq 0 ]]; then
+            echo "::error::Shower APK contains no classes*.dex: $shower_apk"
+            exit 1
+          fi
+          unzip -q -o "$shower_apk" "${dex_entries[@]}" -d "$verify_dir"
+
+          dexdump_bin=""
+          for candidate in "$ANDROID_HOME"/build-tools/*/dexdump; do
+            if [[ -x "$candidate" ]]; then
+              dexdump_bin="$candidate"
+            fi
+          done
+          if [[ -z "$dexdump_bin" ]]; then
+            echo "::error::dexdump not found under $ANDROID_HOME/build-tools"
+            exit 1
+          fi
+
+          found_main_class=0
+          found_main_method=0
+          for dex_file in "$verify_dir"/classes*.dex; do
+            dump_file="${dex_file}.dump"
+            "$dexdump_bin" -d "$dex_file" > "$dump_file"
+            if awk '
+              /Class descriptor[[:space:]]*:[[:space:]]*'\''Lcom\/ai\/assistance\/shower\/Main;'\''/ { in_main = 1; found_class = 1; next }
+              in_main && /^[[:space:]]*Class descriptor[[:space:]]*:/ { in_main = 0 }
+              in_main && /name[[:space:]]*:[[:space:]]*'\''main'\''/ { found_method = 1 }
+              END {
+                if (found_class && found_method) exit 0
+                if (found_class) exit 10
+                exit 20
+              }
+            ' "$dump_file"; then
+              found_main_class=1
+              found_main_method=1
+              break
+            else
+              status=$?
+              if [[ "$status" -eq 10 ]]; then
+                found_main_class=1
+              fi
+            fi
+          done
+          if [[ "$found_main_class" -ne 1 || "$found_main_method" -ne 1 ]]; then
+            echo "::error::Shower DEX is missing com.ai.assistance.shower.Main.main entry (class=$found_main_class, method=$found_main_method)"
+            exit 1
+          fi
+
+          install -Dm644 "$shower_apk" "$target_jar"
+          test -s "$target_jar"
+          expected_sha=$(sha256sum "$target_jar" | awk '{print $1}')
+          echo "$expected_sha" > "$RUNNER_TEMP/shower-server.jar.sha256"
+          echo "Shower server built: $target_jar (sha256=$expected_sha, dex=${dex_entries[*]})" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Run Gradle build
         env:
@@ -256,6 +337,15 @@ jobs:
             fi
             grep -Fxq assets/setup_fake_sysdata.sh "$RUNNER_TEMP/operit-assets.txt"
             grep -Fxq assets/templates/android/tools/aapt2/aapt2-arm64-v8a "$RUNNER_TEMP/operit-assets.txt"
+            grep -Fxq assets/shower-server.jar "$RUNNER_TEMP/operit-assets.txt"
+            expected_shower_sha=$(cat "$RUNNER_TEMP/shower-server.jar.sha256")
+            unzip -p "$apk" assets/shower-server.jar > "$RUNNER_TEMP/packaged-shower-server.jar"
+            actual_shower_sha=$(sha256sum "$RUNNER_TEMP/packaged-shower-server.jar" | awk '{print $1}')
+            if [[ -z "$expected_shower_sha" || "$actual_shower_sha" != "$expected_shower_sha" ]]; then
+              echo "::error::Packaged shower-server.jar mismatch in $apk (expected=$expected_shower_sha, actual=$actual_shower_sha)"
+              exit 1
+            fi
+            echo "Verified packaged shower-server.jar sha256=$actual_shower_sha in $apk" >> "$GITHUB_STEP_SUMMARY"
           done
 
       - name: Upload Android reports

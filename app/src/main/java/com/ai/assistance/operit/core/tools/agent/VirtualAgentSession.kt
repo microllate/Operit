@@ -154,12 +154,25 @@ internal class VirtualAgentSession(
     suspend fun registerFrame(save: (Bitmap) -> String?): String? = withContext(Dispatchers.Default) {
         val dims = size ?: return@withContext null
         if (paused() || !sameDisplay() || dims != ShowerController.getVideoSize(id)) return@withContext null
+        val totalStart = SystemClock.elapsedRealtime()
+        val captureStart = totalStart
         val bitmap = capture(dims.first, dims.second) ?: return@withContext null
+        val captureMs = SystemClock.elapsedRealtime() - captureStart
         try {
             if (!sameDisplay() || dims != ShowerController.getVideoSize(id)) return@withContext null
-            observedHeader = if (awaitingSearch && target != null && overlay.agentTargetPackage() == target)
-                readHeader(bitmap, dims.first, dims.second) else emptyList()
-            save(bitmap)
+            val ocrStart = SystemClock.elapsedRealtime()
+            val runOcr = awaitingSearch && target != null && overlay.agentTargetPackage() == target
+            observedHeader = if (runOcr) readHeader(bitmap, dims.first, dims.second) else emptyList()
+            val ocrMs = if (runOcr) SystemClock.elapsedRealtime() - ocrStart else 0L
+            val saveStart = SystemClock.elapsedRealtime()
+            val link = save(bitmap)
+            val saveMs = SystemClock.elapsedRealtime() - saveStart
+            val totalMs = SystemClock.elapsedRealtime() - totalStart
+            AppLogger.d(
+                "VirtualAgentSession",
+                "[$id] registerFrame(${dims.first}x${dims.second}): capture=${captureMs}ms ocr=${ocrMs}ms(ran=$runOcr) save=${saveMs}ms total=${totalMs}ms"
+            )
+            link
         } finally {
             bitmap.recycle()
         }

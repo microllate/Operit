@@ -66,10 +66,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.StrokeCap
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.math.*
 import kotlin.random.Random
@@ -536,12 +534,62 @@ class VirtualDisplayOverlay private constructor(private val context: Context, pr
         }
     }
 
+    private data class RemoteTouchEvent(
+        val action: Int,
+        val x: Float,
+        val y: Float,
+        val downTime: Long,
+        val eventTime: Long,
+        val pressure: Float,
+        val size: Float,
+        val metaState: Int,
+        val xPrecision: Float,
+        val yPrecision: Float,
+        val deviceId: Int,
+        val edgeFlags: Int,
+    )
+
     @Composable
     @OptIn(ExperimentalComposeUiApi::class)
     private fun OverlayCard(id: Int, isFullscreen: Boolean, previewPath: String?, currentAppPackageName: String?) {
         var overlaySize by remember { mutableStateOf(IntSize.Zero) }
-        val touchForwardMutex = remember { Mutex() }
-        val touchForwardScope = rememberCoroutineScope()
+        val touchChannel = remember(agentId) { Channel<RemoteTouchEvent>(Channel.UNLIMITED) }
+        LaunchedEffect(touchChannel, agentId) {
+            withContext(Dispatchers.IO) {
+                var pendingEvent: RemoteTouchEvent? = null
+                while (true) {
+                    var current = pendingEvent ?: touchChannel.receiveCatching().getOrNull() ?: break
+                    pendingEvent = null
+                    // Coalesce backlogged MOVE events while preserving exact DOWN/UP/CANCEL order.
+                    if (current.action == MotionEvent.ACTION_MOVE) {
+                        while (true) {
+                            val next = touchChannel.tryReceive().getOrNull() ?: break
+                            if (next.action == MotionEvent.ACTION_MOVE) {
+                                current = next
+                            } else {
+                                pendingEvent = next
+                                break
+                            }
+                        }
+                    }
+                    ShowerController.injectTouchEvent(
+                        agentId = agentId,
+                        action = current.action,
+                        x = current.x,
+                        y = current.y,
+                        downTime = current.downTime,
+                        eventTime = current.eventTime,
+                        pressure = current.pressure,
+                        size = current.size,
+                        metaState = current.metaState,
+                        xPrecision = current.xPrecision,
+                        yPrecision = current.yPrecision,
+                        deviceId = current.deviceId,
+                        edgeFlags = current.edgeFlags
+                    )
+                }
+            }
+        }
         val snapped = isSnapped
 
         Box(
@@ -680,63 +728,28 @@ class VirtualDisplayOverlay private constructor(private val context: Context, pr
                                         val vs = ShowerController.getVideoSize(agentId) ?: return@pointerInteropFilter false
                                         if (os.width <= 0 || os.height <= 0) return@pointerInteropFilter false
 
-                                        val copied = MotionEvent.obtain(event)
+                                        val pt = mapOffsetToRemote(Offset(event.getX(0), event.getY(0)), os, vs)
+                                            ?: return@pointerInteropFilter false
                                         val vw = vs.first
                                         val vh = vs.second
-                                        val xPrec = copied.xPrecision * (vw - 1).toFloat() / os.width.toFloat()
-                                        val yPrec = copied.yPrecision * (vh - 1).toFloat() / os.height.toFloat()
-
-                                        touchForwardScope.launch(Dispatchers.IO) {
-                                            try {
-                                                touchForwardMutex.withLock {
-                                                    if (action == MotionEvent.ACTION_MOVE) {
-                                                        for (i in 0 until copied.historySize) {
-                                                            val hx = copied.getHistoricalX(0, i)
-                                                            val hy = copied.getHistoricalY(0, i)
-                                                            val pt = mapOffsetToRemote(Offset(hx, hy), os, vs) ?: continue
-                                                            ShowerController.injectTouchEvent(
-                                                                agentId = agentId,
-                                                                action = MotionEvent.ACTION_MOVE,
-                                                                x = pt.first.toFloat(),
-                                                                y = pt.second.toFloat(),
-                                                                downTime = copied.downTime,
-                                                                eventTime = copied.getHistoricalEventTime(i),
-                                                                pressure = copied.getHistoricalPressure(0, i),
-                                                                size = copied.getHistoricalSize(0, i),
-                                                                metaState = copied.metaState,
-                                                                xPrecision = xPrec,
-                                                                yPrecision = yPrec,
-                                                                deviceId = copied.deviceId,
-                                                                edgeFlags = copied.edgeFlags
-                                                            )
-                                                        }
-                                                    }
-
-                                                    val cx = copied.getX(0)
-                                                    val cy = copied.getY(0)
-                                                    val pt = mapOffsetToRemote(Offset(cx, cy), os, vs)
-                                                    if (pt != null) {
-                                                        ShowerController.injectTouchEvent(
-                                                            agentId = agentId,
-                                                            action = action,
-                                                            x = pt.first.toFloat(),
-                                                            y = pt.second.toFloat(),
-                                                            downTime = copied.downTime,
-                                                            eventTime = copied.eventTime,
-                                                            pressure = copied.getPressure(0),
-                                                            size = copied.getSize(0),
-                                                            metaState = copied.metaState,
-                                                            xPrecision = xPrec,
-                                                            yPrecision = yPrec,
-                                                            deviceId = copied.deviceId,
-                                                            edgeFlags = copied.edgeFlags
-                                                        )
-                                                    }
-                                                }
-                                            } finally {
-                                                copied.recycle()
-                                            }
-                                        }
+                                        val xPrec = event.xPrecision * (vw - 1).toFloat() / os.width.toFloat()
+                                        val yPrec = event.yPrecision * (vh - 1).toFloat() / os.height.toFloat()
+                                        touchChannel.trySend(
+                                            RemoteTouchEvent(
+                                                action = action,
+                                                x = pt.first.toFloat(),
+                                                y = pt.second.toFloat(),
+                                                downTime = event.downTime,
+                                                eventTime = event.eventTime,
+                                                pressure = event.getPressure(0),
+                                                size = event.getSize(0),
+                                                metaState = event.metaState,
+                                                xPrecision = xPrec,
+                                                yPrecision = yPrec,
+                                                deviceId = event.deviceId,
+                                                edgeFlags = event.edgeFlags
+                                            )
+                                        )
 
                                         true
                                     }

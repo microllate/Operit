@@ -916,7 +916,22 @@ class ActionHandler(
     internal suspend fun captureVirtualFrame(session: VirtualAgentSession): String? {
         if (isMainScreenAgent() || !resolveShowerUsageContext().canUseShowerForInput) return null
         return session.registerFrame { bitmap ->
-            val (link, dims) = saveCompressedScreenshotFromBitmap(bitmap)
+            val saveStart = SystemClock.elapsedRealtime()
+            val (link, dims) = saveCompressedScreenshotFromBitmap(
+                bitmap = bitmap,
+                optionsOverride = ImageRegistrationOptions(
+                    scalePercent = 100,
+                    outputFormat = ImageOutputFormat.JPEG,
+                    jpegQuality = 80,
+                    normalizeExif = true,
+                    maxLongEdge = 1280
+                )
+            )
+            val saveMs = SystemClock.elapsedRealtime() - saveStart
+            AppLogger.d(
+                "PhoneAgent",
+                "[$agentId] virtual upload image encode+save=${saveMs}ms src=${bitmap.width}x${bitmap.height} maxLongEdge=1280 jpegQ=80"
+            )
             if (dims != null) {
                 screenWidth = dims.first
                 screenHeight = dims.second
@@ -1011,14 +1026,23 @@ class ActionHandler(
         }
     }
 
-    private fun saveCompressedScreenshotFromBitmap(bitmap: Bitmap): Pair<String?, Pair<Int, Int>?> {
+    private fun saveCompressedScreenshotFromBitmap(
+        bitmap: Bitmap,
+        optionsOverride: ImageRegistrationOptions? = null,
+    ): Pair<String?, Pair<Int, Int>?> {
         return try {
             val originalWidth = bitmap.width
             val originalHeight = bitmap.height
+            val options = optionsOverride ?: buildScreenshotRegistrationOptions()
+            val mimeType = if (options.outputFormat == ImageOutputFormat.JPEG || !bitmap.hasAlpha()) {
+                "image/jpeg"
+            } else {
+                "image/png"
+            }
             val imageId = ImagePoolManager.addImageFromBitmap(
                 bitmap = bitmap,
-                mimeType = if (bitmap.hasAlpha()) "image/png" else "image/jpeg",
-                options = buildScreenshotRegistrationOptions()
+                mimeType = mimeType,
+                options = options
             )
             if (imageId == "error") {
                 Pair(null, null)

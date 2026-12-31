@@ -97,6 +97,7 @@ public class Main {
     private static final int VIRTUAL_DISPLAY_FLAG_TOUCH_FEEDBACK_DISABLED = 1 << 13;
     private static final int VIRTUAL_DISPLAY_FLAG_OWN_FOCUS = 1 << 14;
     private static final int VIRTUAL_DISPLAY_FLAG_DEVICE_DISPLAY_GROUP = 1 << 15;
+    private static final int VIRTUAL_DISPLAY_FLAG_STEAL_TOP_FOCUS_DISABLED = 1 << 16;
 
     private static Main sInstance;
 
@@ -850,22 +851,41 @@ public class Main {
             }
 
             if (Build.VERSION.SDK_INT >= 34) {
+                // Keep OWN_DISPLAY_GROUP isolated (do not add DEVICE_DISPLAY_GROUP),
+                // keep OWN_FOCUS, and prevent stealing top focus from the main display.
                 flags |= VIRTUAL_DISPLAY_FLAG_OWN_FOCUS
-                        | VIRTUAL_DISPLAY_FLAG_DEVICE_DISPLAY_GROUP;
+                        | VIRTUAL_DISPLAY_FLAG_STEAL_TOP_FOCUS_DISABLED;
             }
 
             java.lang.reflect.Constructor<DisplayManager> ctor = DisplayManager.class.getDeclaredConstructor(Context.class);
             ctor.setAccessible(true);
             DisplayManager dm = ctor.newInstance(FakeContext.get());
 
-            virtualDisplay = dm.createVirtualDisplay(
-                    "ShowerVirtualDisplay-" + System.currentTimeMillis() % 1000,
-                    alignedWidth,
-                    alignedHeight,
-                    dpi,
-                    encoderSurface,
-                    flags
-            );
+            String displayName = "ShowerVirtualDisplay-" + System.currentTimeMillis() % 1000;
+            try {
+                virtualDisplay = dm.createVirtualDisplay(
+                        displayName,
+                        alignedWidth,
+                        alignedHeight,
+                        dpi,
+                        encoderSurface,
+                        flags
+                );
+            } catch (IllegalArgumentException | SecurityException e) {
+                if ((flags & VIRTUAL_DISPLAY_FLAG_STEAL_TOP_FOCUS_DISABLED) == 0) {
+                    throw e;
+                }
+                int fallbackFlags = flags & ~VIRTUAL_DISPLAY_FLAG_STEAL_TOP_FOCUS_DISABLED;
+                logToFile("createVirtualDisplay: retrying without STEAL_TOP_FOCUS_DISABLED due to " + e.getMessage(), e);
+                virtualDisplay = dm.createVirtualDisplay(
+                        displayName,
+                        alignedWidth,
+                        alignedHeight,
+                        dpi,
+                        encoderSurface,
+                        fallbackFlags
+                );
+            }
 
             if (virtualDisplay != null && virtualDisplay.getDisplay() != null) {
                 virtualDisplayId = virtualDisplay.getDisplay().getDisplayId();
