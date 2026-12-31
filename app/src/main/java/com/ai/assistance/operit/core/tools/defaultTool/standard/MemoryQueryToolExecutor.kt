@@ -244,7 +244,12 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
     private suspend fun executeQueryMemory(tool: AITool): ToolResult {
         val profileId = resolveActiveProfileId(tool)
         val memoryRepository = getMemoryRepository(profileId)
-        val query = tool.parameters.find { it.name == "query" }?.value ?: ""
+        fun param(key: String) = tool.parameters.find { it.name == key }?.value?.trim()?.takeIf { it.isNotEmpty() }
+        val query = param("query").orEmpty()
+        val within = param("within")
+        val index = param("chunk_index")?.takeUnless { it == "0" }
+        val range = param("chunk_range")
+        val documentRead = within != null || index != null || range != null
         val folder = MemoryLibrary.COMMON_FACT_FOLDER
         val settings = getMemorySearchSettingsPreferences(profileId).load()
         val limitParam = tool.parameters.find { it.name == "limit" }?.value
@@ -318,30 +323,52 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
 
         // limit 无上限，但至少为 1
         val validLimit = finalLimit.coerceAtLeast(1)
-        val (snapshotState, snapshotCreated) = getOrCreateQuerySnapshot("$profileId:common", normalizedSnapshotId)
 
         AppLogger.d(
             TAG,
-            "Executing memory query: '$query' in folder: '$folder', snapshot_id=${snapshotState.id}, snapshot_created=$snapshotCreated, start_time: ${startTimeMs ?: "null"}, end_time: ${endTimeMs ?: "null"}, limit: $validLimit, threshold=${threshold ?: DEFAULT_RELEVANCE_THRESHOLD}, mode=${settings.scoreMode}, keywordWeight=${settings.keywordWeight}, tagWeight=${settings.tagWeight}, vectorWeight=${settings.vectorWeight}, edgeWeight=${settings.edgeWeight}"
+            "Executing memory query: '$query' in folder: '$folder', start_time: ${startTimeMs ?: "null"}, end_time: ${endTimeMs ?: "null"}, limit: $validLimit, threshold=${threshold ?: DEFAULT_RELEVANCE_THRESHOLD}, mode=${settings.scoreMode}, keywordWeight=${settings.keywordWeight}, tagWeight=${settings.tagWeight}, vectorWeight=${settings.vectorWeight}, edgeWeight=${settings.edgeWeight}"
         )
 
         return try {
-            val combinedResults = memoryRepository.searchMemories(
-                query = query,
-                folderPath = folder,
-                scoreMode = settings.scoreMode,
-                keywordWeight = settings.keywordWeight,
-                tagWeight = settings.tagWeight,
-                semanticWeight = settings.vectorWeight,
-                edgeWeight = settings.edgeWeight,
-                relevanceThreshold = threshold ?: DEFAULT_RELEVANCE_THRESHOLD,
-                createdAtStartMs = startTimeMs,
-                createdAtEndMs = endTimeMs
-            ).filter { memory ->
-                val memoryFolder = MemoryRepository.normalizeFolderPath(memory.folderPath).orEmpty()
-                (memoryFolder == folder || memoryFolder.startsWith("$folder/")) &&
-                    memory.source == MemoryLibrary.COMMON_FACT_SOURCE
+            fun inScope(memory: Memory): Boolean {
+                val path = MemoryRepository.normalizeFolderPath(memory.folderPath).orEmpty()
+                return (path == folder || path.startsWith("$folder/")) &&
+                    memory.source == MemoryLibrary.COMMON_FACT_SOURCE &&
+                    (startTimeMs == null || memory.createdAt.time >= startTimeMs) &&
+                    (endTimeMs == null || memory.createdAt.time <= endTimeMs)
             }
+            // A literal title needs no embedding or tokenization. Explicit score filters still apply.
+            val exact = if (!isWildcardQuery && (threshold ?: 0.0) == 0.0) {
+                memoryRepository.findMemoriesByTitle(query).filter(::inScope)
+            } else emptyList()
+            val terms = if (exact.isEmpty() && !isWildcardQuery) memoryRepository.memoryExcerptTerms(query) else emptyList()
+            val combinedResults = if (exact.isNotEmpty()) exact else {
+                val hits = memoryRepository.searchMemories(
+                    query = query,
+                    folderPath = folder,
+                    scoreMode = settings.scoreMode,
+                    keywordWeight = settings.keywordWeight,
+                    tagWeight = settings.tagWeight,
+                    semanticWeight = settings.vectorWeight,
+                    edgeWeight = settings.edgeWeight,
+                    relevanceThreshold = threshold ?: DEFAULT_RELEVANCE_THRESHOLD,
+                    createdAtStartMs = startTimeMs,
+                    createdAtEndMs = endTimeMs
+                ).filter(::inScope)
+                // Preserve the repository's semantic ranking within each coverage group.
+                if (terms.size < 2 || '|' in query || '*' in query) hits else hits
+                    .map { hit -> hit to terms.count { term ->
+                        hit.title.contains(term, true) || hit.content.contains(term, true)
+                    } }
+                    .sortedByDescending { it.second }.map { it.first }
+            }
+            // Chunk reads address a document, not another page of the snapshot.
+            if (documentRead) {
+                val document = combinedResults.firstOrNull { it.isDocumentNode }
+                    ?: return ToolResult(tool.name, false, StringResultData(""), error = "No matching document")
+                return handleDocumentChunkRetrieval(tool.name, memoryRepository, document, index, range, within, limitParam)
+            }
+            val (snapshotState, snapshotCreated) = getOrCreateQuerySnapshot("$profileId:common", normalizedSnapshotId)
             // Keep de-duplication stable even when multiple calls share the same snapshot in parallel.
             val (excludedBySnapshotCount, returnedMemories) = synchronized(snapshotState.lock) {
                 val excludedCount = combinedResults.count { it.id in snapshotState.seenMemoryIds }
@@ -359,6 +386,7 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
                 memories = returnedMemories,
                 query = query,
                 limit = validLimit,
+                terms = terms,
                 snapshotId = snapshotState.id,
                 snapshotCreated = snapshotCreated,
                 excludedBySnapshotCount = excludedBySnapshotCount
@@ -683,11 +711,22 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
         }
     }
 
+    private fun excerpt(text: String, terms: List<String>, size: Int): String {
+        if (text.length <= size) return text
+        val match = terms.firstNotNullOfOrNull { term ->
+            text.indexOf(term, ignoreCase = true).takeIf { it >= 0 }
+        } ?: 0
+        val start = (match - size / 3).coerceIn(0, text.length - size)
+        val end = start + size
+        return (if (start > 0) "…" else "") + text.substring(start, end) + (if (end < text.length) "…" else "")
+    }
+
     private suspend fun buildResultData(
         memoryRepository: MemoryRepository,
         memories: List<Memory>,
         query: String,
         limit: Int,
+        terms: List<String> = emptyList(),
         snapshotId: String? = null,
         snapshotCreated: Boolean = false,
         excludedBySnapshotCount: Int = 0
@@ -695,7 +734,8 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
         val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
         val isWildcardQuery = query.trim() == "*"
         
-        val memoryInfos = memories.map { memory ->
+        val memoryInfos = memories.mapIndexed { rank, memory ->
+            val brief = isWildcardQuery || limit > 20 || rank > 0
             val content: String
             val chunkInfo: String?
             val chunkIndices: List<Int>?
@@ -703,7 +743,12 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
             if (memory.isDocumentNode) {
                 // 对于文档节点，执行"二次探查"，获取匹配的区块内容
                 AppLogger.d(TAG, "Memory result is a document ('${memory.title}'). Fetching specific matching chunks for query: '$query'")
-                val matchingChunks = memoryRepository.searchChunksInDocument(memory.id, query, limit)
+                val matchingChunks = when {
+                    isWildcardQuery || limit > 20 -> emptyList()
+                    memory.title.equals(query, ignoreCase = true) ->
+                        memoryRepository.searchChunksInDocument(memory.id, "", minOf(limit, 5))
+                    else -> memoryRepository.searchChunksInDocument(memory.id, query, if (brief) 1 else minOf(limit, 5))
+                }
                 val totalChunks = memoryRepository.getTotalChunkCount(memory.id)
 
                 if (matchingChunks.isNotEmpty()) {
@@ -739,20 +784,14 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
                     }
                 }
             } else {
-                // 对于普通记忆，只有通配查询时返回短摘要，其余始终返回完整内容
                 chunkInfo = null
                 chunkIndices = null
-                content = if (isWildcardQuery) {
-                    val summary = memory.content.take(10)
-                    if (memory.content.length > 10) "$summary..." else summary
-                } else {
-                    memory.content
-                }
+                content = memory.content
             }
 
             MemoryQueryResultData.MemoryInfo(
                 title = memory.title,
-                content = content,
+                content = if (brief) excerpt(content, terms, if (isWildcardQuery || limit > 20) 100 else 360) else content,
                 source = memory.source,
                 tags = memory.tags.map { it.name },
                 createdAt = sdf.format(memory.createdAt),

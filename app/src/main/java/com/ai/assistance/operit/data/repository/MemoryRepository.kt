@@ -194,6 +194,11 @@ class MemoryRepository(private val context: Context, profileId: String) {
         }
     }
 
+    internal fun memoryExcerptTerms(query: String): List<String> {
+        val literal = query.replace('*', ' ')
+        return buildLexicalQueryTokens(literal, splitSearchKeywords(literal)).filter { it.length >= 2 }
+    }
+
     private fun buildLexicalQueryTokens(query: String, keywords: List<String>): List<String> {
         val merged = linkedSetOf<String>()
         if (keywords.isNotEmpty()) {

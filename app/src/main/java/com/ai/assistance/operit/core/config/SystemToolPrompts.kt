@@ -263,25 +263,17 @@ object SystemToolPrompts {
             ),
             ToolPrompt(
                 name = "query_memory",
-                description = "Search only Common Facts. For prior conversation use search_chat_history.",
+                description = "Search Common Facts by question. Exact titles open directly; ranked hits include text and excerpts. Use search_chat_history for chats.",
                 parametersStructured = listOf(
-                    ToolParameterSchema(name = "query", type = "string", description = "string, the search query. You can pass a natural-language question, a space-separated phrase, or use `|` to separate multiple keywords, for example `network error timeout` or `network|error|timeout`. Inside a keyword, `*` acts as a fuzzy wildcard placeholder, for example `error*timeout`; use only `*` to return all memories", required = true),
+                    ToolParameterSchema(name = "query", type = "string", description = "Question, keywords or title. Split with spaces or |; * wildcard, * alone lists all.", required = true),
+                    ToolParameterSchema(name = "within", type = "string", description = "Search within the top matching document", required = false),
+                    ToolParameterSchema(name = "chunk_index", type = "integer", description = "Read one chunk (1-based)", required = false),
+                    ToolParameterSchema(name = "chunk_range", type = "string", description = "Read chunks, e.g. 3-7", required = false),
                     ToolParameterSchema(name = "start_time", type = "string", description = "optional, local-time string in `YYYY-MM-DD` or `YYYY-MM-DD HH:mm` format. Filters memories by createdAt >= start_time", required = false),
                     ToolParameterSchema(name = "end_time", type = "string", description = "optional, local-time string in `YYYY-MM-DD` or `YYYY-MM-DD HH:mm` format. Filters memories by createdAt <= end_time", required = false),
                     ToolParameterSchema(name = "snapshot_id", type = "string", description = "optional, string. Omit or pass empty to create a new snapshot automatically. If you pass a non-empty snapshot_id, that exact id will be used; if it does not exist yet, it will be created and can be reused across follow-up or parallel queries to exclude memories already returned by that snapshot", required = false),
                     ToolParameterSchema(name = "threshold", type = "number", description = "optional, number >= 0. Minimum relevance score required for a memory to be returned. Defaults to 0 for query_memory", required = false, default = "0"),
                     ToolParameterSchema(name = "limit", type = "integer", description = "optional, int >= 1, maximum number of results to return. When > 20, only titles and truncated content are returned", required = false, default = "20")
-                )
-            ),
-            ToolPrompt(
-                name = "get_memory_by_title",
-                description = "Read a Common Fact by exact title.",
-                parametersStructured = listOf(
-                    ToolParameterSchema(name = "title", type = "string", description = "required, string, the exact title of the memory", required = true),
-                    ToolParameterSchema(name = "chunk_index", type = "integer", description = "optional, int, read a specific chunk by its number, e.g., 3 for the 3rd chunk", required = false),
-                    ToolParameterSchema(name = "chunk_range", type = "string", description = "optional, string, read a range of chunks in \"start-end\" format, e.g., \"3-7\" for chunks 3 through 7", required = false),
-                    ToolParameterSchema(name = "query", type = "string", description = "optional, string, search inside the document by natural-language question or keywords. You can pass a short question, a space-separated phrase, or use `|` to separate multiple keywords, for example `error log timeout` or `error|timeout|retry`. Inside a keyword, `*` acts as a fuzzy wildcard placeholder, for example `error*timeout`", required = false),
-                    ToolParameterSchema(name = "limit", type = "integer", description = "optional, int >= 1, maximum number of document chunks to return when using query. Default 20", required = false, default = "20")
                 )
             )
         ),
@@ -313,25 +305,17 @@ object SystemToolPrompts {
             ),
             ToolPrompt(
                 name = "query_memory",
-                description = "仅查询常识库。历史对话请用 search_chat_history。",
+                description = "仅查常识库。直接提问即可，精确标题直读，其他按相关度返回正文和片段。历史对话用 search_chat_history。",
                 parametersStructured = listOf(
-                    ToolParameterSchema(name = "query", type = "string", description = "搜索内容；支持自然语言、空格分词、| 分隔关键词、* 模糊匹配（如 error*timeout）；单独 * 返回全部记忆", required = true),
+                    ToolParameterSchema(name = "query", type = "string", description = "问题、关键词或标题；空格分词，| 分隔，* 模糊匹配，单独 * 列出全部", required = true),
+                    ToolParameterSchema(name = "within", type = "string", description = "可选：在最匹配的文档内搜索", required = false),
+                    ToolParameterSchema(name = "chunk_index", type = "integer", description = "可选：读取第几块，从1开始", required = false),
+                    ToolParameterSchema(name = "chunk_range", type = "string", description = "可选：读取分块范围，如 3-7", required = false),
                     ToolParameterSchema(name = "start_time", type = "string", description = "创建时间下限，格式 YYYY-MM-DD 或 YYYY-MM-DD HH:mm", required = false),
                     ToolParameterSchema(name = "end_time", type = "string", description = "创建时间上限，格式 YYYY-MM-DD 或 YYYY-MM-DD HH:mm", required = false),
                     ToolParameterSchema(name = "snapshot_id", type = "string", description = "快照ID；留空新建，非空时使用或创建该ID；复用可排除已返回的记忆", required = false),
                     ToolParameterSchema(name = "threshold", type = "number", description = "最低相关度，≥0", required = false, default = "0"),
                     ToolParameterSchema(name = "limit", type = "integer", description = "最大返回条数，≥1；超过20条仅返回标题和截断内容", required = false, default = "20")
-                )
-            ),
-            ToolPrompt(
-                name = "get_memory_by_title",
-                description = "按精确标题读取常识库。",
-                parametersStructured = listOf(
-                    ToolParameterSchema(name = "title", type = "string", description = "记忆的精确标题", required = true),
-                    ToolParameterSchema(name = "chunk_index", type = "integer", description = "读取指定分块编号", required = false),
-                    ToolParameterSchema(name = "chunk_range", type = "string", description = "分块范围，如 3-7", required = false),
-                    ToolParameterSchema(name = "query", type = "string", description = "文档内搜索；支持自然语言、空格分词、| 分隔关键词、* 模糊匹配", required = false),
-                    ToolParameterSchema(name = "limit", type = "integer", description = "搜索时最多返回分块数，≥1", required = false, default = "20")
                 )
             )
         ),
