@@ -46,6 +46,9 @@ internal class VirtualAgentSession(
     private val display = ShowerController.getDisplayId(id)?.takeIf { it > 0 }
     private val calculator = target == CALCULATOR
     private var awaitingSearch = !calculator && SearchTapGuard.searchTask(task)
+    private val searchTaskText = task
+    @Volatile private var observedHeader = emptyList<SearchTapGuard.Label>()
+    private var fieldTapped = false
     private var feedback: String? = null
     fun consumeFeedback(): String? = feedback.also { feedback = null }
     val allowsBatch: Boolean get() = calculator && stable && reference != null && overlay.agentTargetPackage() == CALCULATOR
@@ -62,6 +65,9 @@ internal class VirtualAgentSession(
         button, use do(action="Tap", element=[x,y], role="search_field"). Aim inside the input
         on the same row, never at a left icon, promotion or submit button. Verify focus before
         typing. If no such field exists, do not guess a target.
+        Only when the task explicitly says 搜索<query> or search for <query>, after focusing the field with
+        a visible Search button, use do(action="Type", text="exact query", role="search_submit").
+        This types and submits locally after verification. Verify results next. Never batch other actions.
     """.trimIndent() else """
         Launch com.miui.calculator before batching. Only on the visible Xiaomi calculator numeric keypad, arithmetic keys may be batched.
         Output one <answer>keys(x,y;x,y)</answer> with 2-8 actual key centers on the 0..999 grid,
@@ -151,6 +157,8 @@ internal class VirtualAgentSession(
         val bitmap = capture(dims.first, dims.second) ?: return@withContext null
         try {
             if (!sameDisplay() || dims != ShowerController.getVideoSize(id)) return@withContext null
+            observedHeader = if (awaitingSearch && target != null && overlay.agentTargetPackage() == target)
+                readHeader(bitmap, dims.first, dims.second) else emptyList()
             save(bitmap)
         } finally {
             bitmap.recycle()
@@ -205,6 +213,7 @@ internal class VirtualAgentSession(
                 dimensions != ShowerController.getVideoSize(id)) continue
             return CodexScreenUpdate(url) {
                 motion = if (calculator || target.isNullOrBlank()) null else FrameMotion()
+                observedHeader = emptyList()
                 reference = verified
                 AppLogger.d("PhoneAgent", "[$id] updated frame queued for inference")
             }
@@ -230,7 +239,7 @@ internal class VirtualAgentSession(
     // Re-sample transient key highlights, never retry an input or adopt a changed screen.
     private suspend fun matchesReference(
         expected: IntArray, keypadOnly: Boolean, point: Pair<Int, Int>? = null,
-        searchButton: SearchTapGuard.Label? = null
+        searchLabels: List<SearchTapGuard.Label>? = null
     ): Boolean {
         var reason = "timeout"
         val matched = withTimeoutOrNull(if (keypadOnly) 550L else 300L) {
@@ -248,8 +257,10 @@ internal class VirtualAgentSession(
                 val matches = frame != null && !differs(expected, frame, if (keypadOnly) W * H / 2 else 0)
                 val local = point?.takeIf { it.second in 30..899 && overlay.agentTargetPackage() == target }
                 val strict = if (local != null && frame != null) history?.check(expected, frame, local) else null
-                val masked = if (strict == "target changed" && searchButton != null && local != null && frame != null) {
-                    SearchTapGuard.withoutRotatingText(expected, frame, local, searchButton)
+                val masked = if (strict == "target changed" && searchLabels != null && local != null && frame != null) {
+                    val anchor = SearchTapGuard.button(searchLabels)
+                    if (awaitingSearch) SearchRoute.normalize(expected, frame, local, observedHeader, searchLabels)
+                    else if (anchor != null) SearchTapGuard.withoutRotatingText(expected, frame, local, anchor) else null
                 } else null
                 val problem = if (masked != null && local != null && history != null) {
                     history.check(expected, masked, local)
@@ -277,24 +288,24 @@ internal class VirtualAgentSession(
     }
 
     // OCR only the virtual header. Do not record recognized text or fall back to display 0.
-    private data class SearchEvidence(val reason: String?, val button: SearchTapGuard.Label? = null)
+    private fun validTarget() = !paused() && sameDisplay() && target != null &&
+        overlay.agentTargetPackage() == target && size == ShowerController.getVideoSize(id)
 
-    private suspend fun searchEvidence(point: Pair<Int, Int>): SearchEvidence = withContext(Dispatchers.Default) {
-        val dims = size ?: return@withContext SearchEvidence("missing dimensions")
-        if (paused() || !sameDisplay() || dims != ShowerController.getVideoSize(id)) return@withContext SearchEvidence("display changed")
-        val w = minOf(960, dims.first)
-        val h = (dims.second.toLong() * w / dims.first).toInt().coerceAtLeast(1)
-        val frame = capture(w, h) ?: return@withContext SearchEvidence("capture unavailable")
-        val header = try {
-            Bitmap.createBitmap(frame, 0, 0, w, (h / 3).coerceAtLeast(1))
-        } finally {
-            if (h > 1) frame.recycle()
-        }
+    private suspend fun currentHeader(): List<SearchTapGuard.Label> = withContext(Dispatchers.Default) {
+        val dims = size ?: return@withContext emptyList<SearchTapGuard.Label>()
+        if (!validTarget()) return@withContext emptyList<SearchTapGuard.Label>()
+        val frame = capture(dims.first, dims.second) ?: return@withContext emptyList<SearchTapGuard.Label>()
+        try { readHeader(frame, dims.first, dims.second) } finally { frame.recycle() }
+    }
+
+    private suspend fun readHeader(frame: Bitmap, w: Int, h: Int): List<SearchTapGuard.Label> {
+        if (h < 3) return emptyList()
+        val header = Bitmap.createBitmap(frame, 0, 0, w, h / 3)
         // ML Kit may still own its input after coroutine cancellation.
         val result = OCRUtils.recognizeTextFromBitmap(header, OCRUtils.Language.CHINESE)
         currentCoroutineContext().ensureActive()
         header.recycle()
-        if (result !is OCRUtils.OCRResult.Success) return@withContext SearchEvidence("OCR unavailable")
+        if (result !is OCRUtils.OCRResult.Success) return emptyList()
         fun label(text: String, box: android.graphics.Rect) = SearchTapGuard.Label(
             text, box.left * 1000 / w, box.top * 1000 / h, box.right * 1000 / w, box.bottom * 1000 / h
         )
@@ -302,10 +313,42 @@ internal class VirtualAgentSession(
             val text = line.text.replace(" ", "")
             val bounds = line.boundingBox
             if (bounds != null && SearchTapGuard.isButton(text)) listOf(label(text, bounds))
+            else if (bounds != null && line.elements.none { SearchTapGuard.isButton(it.text) } &&
+                !text.contains("搜索") && !SearchTapGuard.isRisk(text)) listOf(label(line.text, bounds))
             else line.elements.mapNotNull { item -> item.boundingBox?.let { label(item.text, it) } } +
                 listOfNotNull(bounds?.let { label(line.text, it) }.takeIf { SearchTapGuard.isRisk(text) })
         }
-        SearchEvidence(SearchTapGuard.rejection(point, labels), SearchTapGuard.button(labels))
+        return labels
+    }
+
+    fun readyToSubmit() = validTarget()
+
+    fun canChain(query: String) = fieldTapped && awaitingSearch && validTarget() &&
+        SearchRoute.requested(searchTaskText, query) && SearchTapGuard.button(observedHeader) != null
+
+    suspend fun verifiedSubmit(query: String): ParsedAgentAction? {
+        val initial = SearchTapGuard.button(observedHeader) ?: return null
+        var previous: SearchTapGuard.Label? = null
+        repeat(3) {
+            delay(95)
+            if (!validTarget()) return null
+            val start = sample() ?: return null
+            val button = SearchRoute.submit(currentHeader(), query)
+            val end = sample() ?: return null
+            if (!validTarget()) return null
+            if (button == null || !SearchRoute.sameButton(initial, button) ||
+                (0 until 64 * 32).any { FrameMotion.changed(start[it], end[it]) }) {
+                previous = null
+            } else {
+                if (previous?.let { SearchRoute.sameButton(it, button) } == true) {
+                    val x = (button.left + button.right) / 2
+                    val y = (button.top + button.bottom) / 2
+                    return ParsedAgentAction("do", "Tap", mapOf("element" to "$x,$y"))
+                }
+                previous = button
+            }
+        }
+        return null
     }
 
     suspend fun stillCurrent(action: ParsedAgentAction): Boolean {
@@ -314,18 +357,21 @@ internal class VirtualAgentSession(
         val point = if (tap) FrameMotion.point(action.fields["element"].orEmpty()) ?: return false else null
         val searchField = point != null && !calculator && (action.fields["role"] == "search_field" ||
             (awaitingSearch && point.second <= 260))
-        val evidence = if (point != null && searchField) searchEvidence(point) else null
-        if (evidence != null) {
-            val reason = evidence.reason
+        val evidence = if (searchField) currentHeader() else null
+        if (point != null && evidence != null) {
+            val reason = SearchTapGuard.rejection(point, evidence)
             if (reason != null) {
                 AppLogger.d("PhoneAgent", "[$id] search tap blocked: $reason")
                 feedback = "No tap executed ($reason). Verify the input row and choose its interior, not an icon."
                 return false
             }
         }
+        if (searchField && !validTarget()) return false
         val local = point?.takeIf { motion != null && overlay.agentTargetPackage() == target }
-        val ok = matchesReference(expected, keypadOnly = false, point = local, searchButton = evidence?.button) &&
+        val ok = matchesReference(expected, keypadOnly = false, point = local, searchLabels = evidence) &&
             (local == null || overlay.agentTargetPackage() == target)
+        if (searchField && !validTarget()) return false
+        fieldTapped = ok && searchField
         if (ok && action.actionName == "Type") awaitingSearch = false
         if (ok && searchField) AppLogger.d("PhoneAgent", "[$id] validated tap grid=$point video=$size search=$searchField")
         if (!ok) AppLogger.d("PhoneAgent", "[$id] discarded: tap=$tap local=${local != null}")

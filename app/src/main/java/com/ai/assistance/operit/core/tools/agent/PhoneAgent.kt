@@ -697,8 +697,15 @@ class PhoneAgent(
         }
         val (thinking, answer) = parseThinkingAndAction(fullResponse)
         val parsedAction = parseAgentAction(answer)
+        val chain = session != null && parsedAction.metadata == "do" && parsedAction.actionName == "Type" &&
+            parsedAction.fields["role"] == "search_submit"
+        val query = parsedAction.fields["text"].orEmpty()
         if (session != null) {
             awaitIfPaused()
+            if (chain && (_stepCount >= config.maxSteps || !session.canChain(query))) {
+                actionHandler.removeImagesFromLastUserMessage(_contextHistory)
+                return StepResult(false, true, null, null, "Search chain rejected before typing: check field, query or budget")
+            }
             if (!session.stillCurrent(parsedAction)) {
                 // Do not record a discarded model command as if it had executed.
                 actionHandler.removeImagesFromLastUserMessage(_contextHistory)
@@ -722,6 +729,15 @@ class PhoneAgent(
                 return StepResult(false, true, parsedAction, thinking, "Virtual display changed during inference")
             }
             val execResult = actionHandler.executeAgentAction(parsedAction, adaptiveVirtual = session != null)
+            if (chain && session != null && execResult.success && !execResult.shouldFinish) {
+                val submit = session.verifiedSubmit(query)
+                    ?: return StepResult(false, true, parsedAction, thinking, "Typed only; search row not verified, stopped before submit")
+                if (!session.readyToSubmit()) return StepResult(false, true, parsedAction, thinking, "Search target changed")
+                _stepCount++
+                val result = actionHandler.executeAgentAction(submit, adaptiveVirtual = true)
+                AppLogger.d("PhoneAgent", "[$agentId] verified search chain dispatched=${result.success}")
+                return StepResult(result.success, !result.success || result.shouldFinish, submit, thinking, result.message)
+            }
             val inputFailed = requiresVirtualScreen && !execResult.success &&
                 parsedAction.actionName in listOf("Tap", "Swipe", "Type", "Back", "Home")
             if (execResult.shouldFinish || inputFailed) {
