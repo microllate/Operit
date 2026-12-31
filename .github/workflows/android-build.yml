@@ -313,14 +313,23 @@ jobs:
             *) echo "Unsupported workflow event: $EVENT_NAME" >&2; exit 2 ;;
           esac
           chmod +x ./gradlew
+          if [[ "${gradle_task##*:}" == assemble* ]]; then
+            echo "EXPECT_APK=true" >> "$GITHUB_ENV"
+          fi
           ./gradlew "$gradle_task" --stacktrace --no-daemon
 
       - name: Report APK size and check packaged assets
         shell: bash
         run: |
           set -euo pipefail
-          for apk in app/build/outputs/apk/*/*.apk; do
-            [[ -f "$apk" ]] || continue
+          shopt -s globstar nullglob
+          apks=(app/build/outputs/apk/**/*.apk)
+          if [[ "${EXPECT_APK:-false}" == true && ${#apks[@]} -eq 0 ]]; then
+            echo "::error::APK assembly produced no APK to verify"
+            exit 1
+          fi
+          for apk in "${apks[@]}"; do
+            test -s "$apk"
             size=$(stat -c %s "$apk")
             echo "$apk — $size bytes (target < 100000000)" >> "$GITHUB_STEP_SUMMARY"
             unzip -v "$apk" | awk '
