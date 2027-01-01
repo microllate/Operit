@@ -22,7 +22,9 @@ internal object HistoryText {
     }
 
     // Scan opening tags once. A truncated tool must never swallow the rest of a reply.
-    fun render(source: String, brief: Boolean): String {
+    data class Block(val start: Int, val end: Int, val result: Boolean, val attrs: String)
+
+    fun render(source: String, brief: Boolean, blocks: MutableList<Block>? = null): String {
         val text = if (brief) source.replace(workspace, "") else source
         if (!text.contains("<tool", ignoreCase = true)) return if (brief) text.replace(lineGap, "\n").trim() else text
         val narrative = StringBuilder()
@@ -40,6 +42,7 @@ internal object HistoryText {
             val end = if (attrs.endsWith('/')) -1 else text.indexOf(close, start, ignoreCase = true)
             val label = if (result) "结果" else "调用"
             val info = attrs.removeSuffix("/").trim()
+            val blockStart = out.length
             out.append("\n[$label")
             if (info.isNotEmpty()) out.append(' ').append(info)
             out.append(']')
@@ -55,9 +58,11 @@ internal object HistoryText {
                 else out.append(value)
                 start = end + close.length
             }
+            blocks?.add(Block(blockStart, out.length, result, info))
             out.append('\n')
         }
         narrative.append(text, start, text.length)
+        if (blocks != null) return narrative.toString() // Preserve offsets in the full projection.
         if (!brief) return narrative.toString().trim()
         return narrative.append(out).toString().replace(lineGap, "\n").trim()
     }

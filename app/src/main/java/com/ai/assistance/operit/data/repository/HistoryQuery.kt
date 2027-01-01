@@ -10,8 +10,8 @@ internal class HistoryQuery(private val query: String) {
         branch.trim().replace(Regex("\\s*\\*+\\s*"), "*").split(Regex("\\s+")).filter(String::isNotEmpty).distinct().map { term ->
             term.split('*').filter(String::isNotEmpty)
         }
-    }
-    private val words = if (groups.size == 1 && groups.first().size == 1 && '*' !in query &&
+    }.distinct()
+    private val words = if ('|' !in query && groups.size == 1 && groups.first().size == 1 && '*' !in query &&
         query.length >= 5 && query.any { it in '\u4e00'..'\u9fff' }) {
         TextSegmenter.segment(query).filter { word ->
             word.any { it.isLetterOrDigit() } && word !in stopWords && word != query
@@ -27,7 +27,10 @@ internal class HistoryQuery(private val query: String) {
         if (groups.size > 1 && groups.all { it.size == 1 && it.first().size == 1 }) {
             val matches = groups.mapNotNull { matchGroup(text, it) }
             if (matches.isEmpty()) return null
-            return Match(50 + 50 * matches.size / groups.size, matches.minOf { it.start }, matches.maxOf { it.end })
+            val start = matches.minOf { it.start }
+            val end = matches.maxOf { it.end }
+            val coverage = 50 + 50 * matches.size / groups.size
+            return Match(coverage - minOf(24, (end - start) / 24), start, end)
         }
         if ('|' !in query && '*' !in query) {
             val exact = text.indexOf(query, ignoreCase = true)

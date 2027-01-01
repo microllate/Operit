@@ -2565,7 +2565,8 @@ class ChatHistoryManager private constructor(private val context: Context) {
         // A cursor controls pagination, never access to the active context.
         val summaryTime = messageDao.getLatestSummaryTimestamp(chatId)
             ?: return@withContext """{"hits":[]}"""
-        val search = HistoryQuery(query)
+        val project = chatDao.getChatById(chatId)?.workspace?.trimEnd('/')?.substringAfterLast('/')
+        val search = HistoryRanking(query, summaryTime, project)
         val order = compareByDescending<Hit> { it.score }.thenByDescending { it.time }.thenByDescending { it.id }
         val page = mutableListOf<Hit>()
         // Legacy cursors restrict time. Ranked pages can also contain newer, lower-scoring rows.
@@ -2577,25 +2578,22 @@ class ChatHistoryManager private constructor(private val context: Context) {
                 time = row.timestamp
                 id = row.messageId
                 val source = com.ai.assistance.operit.core.chat.cleanSummaryBody(row.content)
-                var text = HistoryText.render(source, brief = true)
-                val preview = if (text.isBlank()) null else search.match(text)
-                // A log line outside the preview must remain searchable. Prefer the preview on ties.
-                val match = if (preview?.score == 100) preview else {
-                    val full = HistoryText.render(source, brief = false)
-                    val detailed = if (full.isBlank()) null else search.match(full)
-                    if (detailed != null && (preview == null || detailed.score > preview.score)) {
-                        text = full
-                        detailed
-                    } else preview ?: continue
-                }
+                val match = search.select(source, time) ?: continue
                 if (beforeScore != null && (match.score > beforeScore ||
                     (match.score == beforeScore && (time > beforeTime || (time == beforeTime && id >= beforeId))))) continue
                 if (page.size > limit && match.score <= page.last().score) continue
-                val snippet = HistoryText.snippet(text, match.start, match.end)
+                val snippet = match.snippet
+                if (query != "*") {
+                    val duplicate = page.indexOfFirst { it.sender == row.sender && it.snippet == snippet }
+                    if (duplicate >= 0) {
+                        if (page[duplicate].score >= match.score) continue
+                        page.removeAt(duplicate)
+                    }
+                }
                 page.add(Hit(match.score, time, id, row.sender, snippet))
                 page.sortWith(order)
                 if (page.size > limit + 1) page.removeAt(page.lastIndex)
-                if (page.size > limit && page[limit - 1].score == 100) break@scan
+                if (page.size > limit && page[limit - 1].score >= search.scoreCeiling(time)) break@scan
             }
             if (rows.size < 8) break
         }

@@ -229,7 +229,7 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
         if (query.length !in 1..128) return fail("Expected a query of 1–128 characters")
         if (query != "*" && query.split('|').any { part -> part.none { !it.isWhitespace() && it != '*' } })
             return fail("Expected a keyword in each alternative")
-        val limit = parameter("limit").ifEmpty { "5" }.toIntOrNull()?.takeIf { it in 1..20 }
+        val limit = parameter("limit").ifEmpty { "3" }.toIntOrNull()?.takeIf { it in 1..20 }
             ?: return fail("Expected limit 1–20")
         val cursor = parameter("cursor").ifEmpty { "${Long.MAX_VALUE}:${Long.MAX_VALUE}" }.split(':')
         if (cursor.size !in 2..3) return fail("Invalid cursor")
