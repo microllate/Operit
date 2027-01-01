@@ -1093,10 +1093,13 @@ class MessageProcessingDelegate(
                     addMessageToChat(chatId, userMessage)
                 }
 
+                val turnEnabled = ChatThinking.enabled(context, activeChatId, currentModelConfig) ?: enableThinking
+                val thinking = ChatThinking.snapshot(context, activeChatId, currentModelConfig, modelName, turnEnabled)
                 val prepareResponseStreamStartTime = messageTimingNow()
                 val responseStream = AIMessageManager.sendMessage(
                     enhancedAiService = service,
                     chatId = activeChatId,
+                    chatThinkingOption = thinking.overrideId,
                     messageContent = requestMessageContent,
                     // 仅在群组编排中去掉当前用户消息，避免重复拼接。
                     // userMessageAdded 只覆盖本次发送自行落库的情况；编排路径的消息由
@@ -1114,7 +1117,7 @@ class MessageProcessingDelegate(
                     },
                     workspacePath = workspacePath,
                     promptFunctionType = promptFunctionType,
-                    enableThinking = enableThinking,
+                    enableThinking = turnEnabled,
                     enableMemoryAutoUpdate = enableMemoryAutoUpdate,
                     maxTokens = effectiveMaxTokens,
                     tokenUsageThreshold = effectiveTokenUsageThreshold,
@@ -1150,6 +1153,7 @@ class MessageProcessingDelegate(
                     roleName = currentRoleName,
                     provider = provider,
                     modelName = modelName,
+                    thinkingLevel = thinking.label,
                     sentAt = requestSentAt
                 )
                 if (effectivePersistTurn && chatId != null) {
@@ -1183,6 +1187,7 @@ class MessageProcessingDelegate(
                             roleName = currentRoleName,
                             provider = provider,
                             modelName = modelName,
+                            thinkingLevel = thinking.label,
                             sentAt = requestSentAt
                         )
 
@@ -1714,6 +1719,11 @@ class MessageProcessingDelegate(
                     chatModelIndexOverride = chatModelIndexOverride,
                 )
 
+            val configId = chatModelConfigIdOverride?.takeIf { it.isNotBlank() }
+                ?: functionalConfigManager.getConfigIdForFunction(FunctionType.CHAT)
+            val config = modelConfigManager.getModelConfigFlow(configId).first()
+            val turnEnabled = ChatThinking.enabled(context, chatId, config) ?: enableThinking
+            val thinking = ChatThinking.snapshot(context, chatId, config, modelName, turnEnabled)
             var firstResponseElapsed: Long? = null
             val requestSentAt = System.currentTimeMillis()
             val requestStartElapsed = messageTimingNow()
@@ -1731,11 +1741,12 @@ class MessageProcessingDelegate(
                 AIMessageManager.sendMessage(
                     enhancedAiService = service,
                     chatId = chatId,
+                    chatThinkingOption = thinking.overrideId,
                     messageContent = effectiveRequestMessageContent,
                     chatHistory = requestHistory,
                     workspacePath = workspacePath,
                     promptFunctionType = promptFunctionType,
-                    enableThinking = enableThinking,
+                    enableThinking = turnEnabled,
                     enableMemoryAutoUpdate = enableMemoryAutoUpdate,
                     maxTokens = maxTokens,
                     tokenUsageThreshold = tokenUsageThreshold,
@@ -1763,6 +1774,7 @@ class MessageProcessingDelegate(
                     roleName = currentRoleName,
                     provider = provider,
                     modelName = modelName,
+                    thinkingLevel = thinking.label,
                     sentAt = requestSentAt,
                 )
             onVariantPreviewStarted(aiMessage)

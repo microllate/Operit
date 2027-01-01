@@ -1085,6 +1085,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
                             selectedVariantIndex = 0,
                             provider = replacementVariant.provider,
                             modelName = replacementVariant.modelName,
+                            thinkingLevel = replacementVariant.thinkingLevel,
                             inputTokens = replacementVariant.inputTokens,
                             outputTokens = replacementVariant.outputTokens,
                             cachedInputTokens = replacementVariant.cachedInputTokens,
@@ -1508,6 +1509,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
                 }
                 // 删除聊天实体（级联删除所有消息）
                 chatDao.deleteChat(chatId)
+                com.ai.assistance.operit.services.core.ChatThinking.remove(context, chatId)
                 withContext(Dispatchers.IO) { ImagePoolManager.releaseChatImages(chatId) }
 
                 // 如果删除的是当前聊天，清除当前聊天ID

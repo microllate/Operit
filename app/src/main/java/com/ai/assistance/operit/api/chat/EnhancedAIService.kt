@@ -356,7 +356,8 @@ class EnhancedAIService private constructor(private val context: Context) {
         var memorySpaceIdOverride: String? = null,
         var stream: Boolean = true,
         var disableWarning: Boolean = false,
-        var internalSummary: Boolean = false
+        var internalSummary: Boolean = false,
+        var chatThinkingOption: String? = null
     )
 
     // MultiServiceManager 管理不同功能的 AIService 实例
@@ -435,6 +436,7 @@ class EnhancedAIService private constructor(private val context: Context) {
     private data class MessageExecutionContext(
         val executionId: Int,
         val updateChatId: String?,
+        val chatThinkingOption: String?,
         val pendingUpdates: AtomicReference<PendingUpdates?> = AtomicReference(null),
         val codexRequestSession: CodexRequestSession,
         val streamBuffer: StringBuilder = StringBuilder(),
@@ -498,7 +500,9 @@ class EnhancedAIService private constructor(private val context: Context) {
         ensureInitialized()
         val overrideConfigId = chatModelConfigIdOverride?.takeIf { it.isNotBlank() }
         val lease =
-            if (functionType == FunctionType.CHAT && overrideConfigId != null) {
+            if (functionType == FunctionType.CHAT && context.chatThinkingOption != null) {
+                multiServiceManager.acquireChatWithThinking(overrideConfigId, chatModelIndexOverride, context.chatThinkingOption)
+            } else if (functionType == FunctionType.CHAT && overrideConfigId != null) {
                 multiServiceManager.acquireServiceForConfig(
                     configId = overrideConfigId,
                     modelIndex = (chatModelIndexOverride ?: 0).coerceAtLeast(0)
@@ -1094,6 +1098,7 @@ class EnhancedAIService private constructor(private val context: Context) {
             val execContext =
                 MessageExecutionContext(
                     executionId = nextExecutionContextId.incrementAndGet(),
+                    chatThinkingOption = options.chatThinkingOption.takeIf { conversationId != null },
                     updateChatId = conversationId?.takeIf {
                         !enableGroupOrchestrationHint && promptFunctionType == PromptFunctionType.CHAT
                     },

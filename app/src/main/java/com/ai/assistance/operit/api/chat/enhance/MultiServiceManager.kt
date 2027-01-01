@@ -55,7 +55,7 @@ class MultiServiceManager(private val context: Context) {
 
     // 服务实例缓存
     private val serviceInstances = mutableMapOf<FunctionType, ManagedService>()
-    private val customServiceInstances = mutableMapOf<String, ManagedService>()
+    private val customServiceInstances = mutableMapOf<Triple<String, Int, String?>, ManagedService>()
     private val retiredServices = mutableSetOf<ManagedService>()
     private val serviceMutex = Mutex()
 
@@ -110,11 +110,17 @@ class MultiServiceManager(private val context: Context) {
         )
     }
 
-    suspend fun acquireServiceForConfig(configId: String, modelIndex: Int): ServiceLease {
+    internal suspend fun acquireChatWithThinking(configId: String?, index: Int?, option: String): ServiceLease {
+        if (configId != null) return acquireServiceForConfig(configId, index ?: 0, option)
+        val mapping = functionalConfigManager.getConfigMappingForFunction(FunctionType.CHAT)
+        return acquireServiceForConfig(mapping.configId, mapping.modelIndex, option)
+    }
+
+    suspend fun acquireServiceForConfig(configId: String, modelIndex: Int, option: String? = null): ServiceLease {
         ensureInitialized()
         val managedService =
             serviceMutex.withLock {
-                getOrCreateServiceForConfigLocked(configId, modelIndex).also { it.activeLeases += 1 }
+                getOrCreateServiceForConfigLocked(configId, modelIndex, option).also { it.activeLeases += 1 }
             }
         val modelParameters =
             modelConfigManager.getModelParametersForConfig(managedService.modelConfig.id)
@@ -156,12 +162,13 @@ class MultiServiceManager(private val context: Context) {
         return managedService
     }
 
-    private suspend fun getOrCreateServiceForConfigLocked(configId: String, modelIndex: Int): ManagedService {
+    private suspend fun getOrCreateServiceForConfigLocked(configId: String, modelIndex: Int, option: String? = null): ManagedService {
         val normalizedIndex = modelIndex.coerceAtLeast(0)
-        val cacheKey = "$configId#$normalizedIndex"
+        val cacheKey = Triple(configId, normalizedIndex, option)
         customServiceInstances[cacheKey]?.let { return it }
 
-        val config = modelConfigManager.getModelConfigFlow(configId).first()
+        val base = modelConfigManager.getModelConfigFlow(configId).first()
+        val config = if (option == null) base else base.copy(thinkingOptionId = option)
         val service = createServiceFromConfig(config, normalizedIndex)
         val managedService = ManagedService(
             service = service,

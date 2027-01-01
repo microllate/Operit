@@ -225,13 +225,22 @@ class ApiConfigDelegate(
                     )
                 )
 
+    private val chatSelection = MutableStateFlow<StateFlow<String?>>(MutableStateFlow(null))
+
+    internal fun bindThinkingChat(ids: StateFlow<String?>) {
+        chatSelection.value = ids
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val thinkingChat = chatSelection.flatMapLatest { it }
+
     val thinkingOptionId: StateFlow<String> =
-            effectiveChatConfig
-                .combine(CodexCatalog.models) { config, models ->
-                    if (config.apiProviderType == ApiProviderType.OPENAI_CODEX) {
-                        CodexEffort.selected(config.modelName, config.thinkingOptionId, models)
-                    } else config.thinkingOptionId
-                }
+            combine(effectiveChatConfig, CodexCatalog.models, thinkingChat, ChatThinking.changes) { config, models, chat, _ ->
+                val option = ChatThinking.read(context, chat, config) ?: config.thinkingOptionId
+                if (config.apiProviderType == ApiProviderType.OPENAI_CODEX) {
+                    CodexEffort.selected(config.modelName, option, models)
+                } else option
+            }
                 .stateIn(
                     configScope,
                     kotlinx.coroutines.flow.SharingStarted.Eagerly,
@@ -437,7 +446,9 @@ class ApiConfigDelegate(
                     if (config.apiProviderType == ApiProviderType.OPENAI_CODEX) {
                         kotlinx.coroutines.flow.flowOf(true)
                     } else {
-                        apiPreferences.thinkingModeFlowForConfig(config.id)
+                        combine(apiPreferences.thinkingModeFlowForConfig(config.id), thinkingChat, ChatThinking.changes) { default, chat, _ ->
+                            ChatThinking.enabled(context, chat, config) ?: default
+                        }
                     }
                 }
                 .collect { enabled ->
@@ -596,23 +607,15 @@ class ApiConfigDelegate(
 
     /** 切换思考模式 */
     fun toggleThinkingMode() {
-        if (effectiveChatConfig.value.apiProviderType == ApiProviderType.OPENAI_CODEX) return
-        configScope.launch {
-            val newValue = !_enableThinkingMode.value
-            apiPreferences.saveThinkingModeForConfig(effectiveChatConfigId.value, newValue)
-        }
+        val config = effectiveChatConfig.value
+        if (config.apiProviderType == ApiProviderType.OPENAI_CODEX) return
+        val chat = chatSelection.value.value ?: return
+        ChatThinking.toggle(context, chat, config, _enableThinkingMode.value)
     }
 
     fun updateThinkingOptionId(optionId: String) {
-        configScope.launch {
-            modelConfigManager.updateThinkingOptionId(effectiveChatConfigId.value, optionId)
-            val enhancedAiService =
-                withContext(Dispatchers.IO) {
-                    EnhancedAIService.refreshServiceForFunction(context, FunctionType.CHAT)
-                    EnhancedAIService.getInstance(context)
-                }
-            withContext(Dispatchers.Main) { onConfigChanged(enhancedAiService) }
-        }
+        val chat = chatSelection.value.value ?: return
+        ChatThinking.save(context, chat, effectiveChatConfig.value, optionId)
     }
 
     /** 切换记忆自动更新 */

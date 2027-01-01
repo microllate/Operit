@@ -132,6 +132,13 @@ internal class CodexWebSocketTransport(
         ) {
             return current
         }
+        val reason = when {
+            current == null -> "new"
+            current.closed -> "closed"
+            current.handshake.url != handshake.url -> "endpoint changed"
+            else -> "headers changed"
+        }
+        AppLogger.d("CodexWebSocket", "Connecting: $reason")
         closeConnection()
         val replacement = Connection(handshake, client.readTimeoutMillis.toLong())
         replacement.socket = client.newWebSocket(handshake, replacement)
@@ -153,7 +160,9 @@ internal class CodexWebSocketTransport(
         val options = JSONObject().apply {
             fullRequest.keys().forEach { key -> if (key != "input") put(key, fullRequest.get(key)) }
         }.toString()
+        val requestLabel = requestId?.let { " req=$it" }.orEmpty()
         val previous = connection.baseline
+        if (previous == null) AppLogger.d("CodexWebSocket", "Full input: no baseline$requestLabel")
         val inputItems = (0 until input.length()).map { input.get(it).toString() }
         val wireRequest = fullRequest.apply {
             put("type", "response.create")
@@ -170,7 +179,6 @@ internal class CodexWebSocketTransport(
         }
         val wireText = wireRequest.toString()
         val sentAtNanos = System.nanoTime()
-        val requestLabel = requestId?.let { " req=$it" }.orEmpty()
         if (!connection.socket.send(wireText)) {
             throw IOException("Codex WebSocket closed before sending")
         }
@@ -253,6 +261,7 @@ internal class CodexWebSocketTransport(
             }
         }
         val response = completedResponse
+
         val reasoningTokens = response?.optJSONObject("usage")
             ?.optJSONObject("output_tokens_details")?.optLong("reasoning_tokens", -1L)
         if (reasoningTokens != null && reasoningTokens >= 0) {
@@ -264,6 +273,12 @@ internal class CodexWebSocketTransport(
             emptyList()
         } else {
             (0 until output.length()).mapNotNull { output.optJSONObject(it) }
+        }
+        response?.optJSONObject("usage")?.let { usage ->
+            val total = usage.optLong("input_tokens", -1L)
+            val cached = usage.optJSONObject("input_tokens_details")?.optLong("cached_tokens", -1L)
+            val search = (completedOutput.asSequence() + streamedOutput.values.asSequence()).any { it.optString("type") == "web_search_call" }
+            AppLogger.d("CodexWebSocket", "Usage: input=$total cached=$cached search=$search$requestLabel")
         }
         // The injected image is not in the agent's replay history. Never reuse that prefix.
         connection.baseline = if (!steered && responseId.isNotBlank()) {
@@ -416,14 +431,24 @@ internal class CodexWebSocketTransport(
 
     // Responses returns output_text parts with server metadata. Operit rebuilds the same
     // assistant turn as a string or input_text. Require exact text and never drop media.
-    private fun assistantText(message: JSONObject): String? {
+    private fun assistantText(message: JSONObject, serverOutput: Boolean = false): String? {
         if (message.optString("type") != "message" || message.optString("role") != "assistant") return null
         val content = message.opt("content")
         if (content is String) return content.takeIf { it.isNotEmpty() }
         if (content !is JSONArray || content.length() != 1) return null
         val part = content.optJSONObject(0) ?: return null
         if (part.optString("type") !in setOf("output_text", "input_text", "text")) return null
-        if ((part.optJSONArray("annotations")?.length() ?: 0) > 0) return null
+        // Only the server side may carry citations omitted by the plain-text projection.
+        // previous_response_id retains the actual annotated output; never rewrite its text.
+        if (part.has("annotations")) {
+            val annotations = part.optJSONArray("annotations") ?: return null
+            for (index in 0 until annotations.length()) {
+                if (!serverOutput || part.optString("type") != "output_text") return null
+                val citation = annotations.optJSONObject(index) ?: return null
+                if (citation.optString("type") != "url_citation" || citation.optString("url").isBlank()) return null
+            }
+        }
+
         return (part.opt("text") as? String)?.takeIf { it.isNotEmpty() }
     }
 
@@ -452,7 +477,8 @@ internal class CodexWebSocketTransport(
         if (original.opt("type") == "reasoning") return matchesReasoning(original, replayed)
         if (original.optString("type") == "message") {
             if (original.optString("status", "completed") != "completed") return false
-            val text = assistantText(original) ?: return false
+            if (replayed.has("id") && replayed.opt("id") != original.opt("id")) return false
+            val text = assistantText(original, serverOutput = true) ?: return false
             return text == assistantText(replayed)
         }
         if (original.optString("type") != "function_call" ||
@@ -544,11 +570,13 @@ internal class CodexWebSocketTransport(
         }
 
         override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+            AppLogger.d("CodexWebSocket", "Closing: code=$code")
             finish(IOException("Codex WebSocket closed ($code)"))
             webSocket.close(1000, null)
         }
 
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+            AppLogger.d("CodexWebSocket", "Connection failure: ${t.javaClass.simpleName} http=${response?.code}")
             val error = if (response != null && response.code in 400..499) {
                 OpenAIProvider.HttpStatusException("Codex WebSocket handshake failed with HTTP ${response.code}", response.code)
             } else {

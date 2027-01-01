@@ -72,6 +72,9 @@ open class OpenAIResponsesProvider(
         )
 
         applyResponsesReasoningEffort(context, jsonObject, enableThinking)
+        if (responsesProviderType == ApiProviderType.OPENAI_CODEX && codexSessionId != null) {
+            CodexEffortHistory.applyTo(codexSessionId, jsonObject)
+        }
 
         if (responsesProviderType == ApiProviderType.OPENAI_CODEX && codexSessionId != null &&
             !jsonObject.has("prompt_cache_key")

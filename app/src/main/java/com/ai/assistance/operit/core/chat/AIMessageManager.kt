@@ -366,7 +366,8 @@ object AIMessageManager {
         chatModelIndexOverride: Int? = null,
         memorySpaceIdOverride: String? = null,
         disableWarning: Boolean = false,
-        internalSummary: Boolean = false
+        internalSummary: Boolean = false,
+        chatThinkingOption: String? = null
     ): SharedStream<String> {
         val totalStartTime = messageTimingNow()
         val chatKey = chatId ?: DEFAULT_CHAT_KEY
@@ -474,6 +475,7 @@ object AIMessageManager {
                     proxySenderName = proxySenderName,
                     onToolInvocation = onToolInvocation,
                     notifyReplyOverride = notifyReplyOverride,
+                    chatThinkingOption = chatThinkingOption,
                     chatModelConfigIdOverride = chatModelConfigIdOverride,
                     chatModelIndexOverride = chatModelIndexOverride,
                     memorySpaceIdOverride = memorySpaceIdOverride,

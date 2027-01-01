@@ -8,6 +8,15 @@ import org.junit.Test
 
 class AppDatabaseMigrationTest {
     @Test
+    fun migration21To22LeavesLegacyThinkingLevelsEmpty() {
+        val sql = mutableListOf<String>()
+        AppDatabase.MIGRATION_21_22.migrate(recordingDatabase(sql))
+        for (table in listOf("messages", "message_variants")) {
+            assertSqlWasExecuted(sql, "ALTER TABLE `$table` ADD COLUMN `thinkingLevel` TEXT NOT NULL DEFAULT ''")
+        }
+    }
+
+    @Test
     fun migration20To21CreatesMessageIndexesExpectedByRoom() {
         val executedSql = mutableListOf<String>()
 

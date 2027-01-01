@@ -142,7 +142,7 @@ fun BubbleAiMessageComposable(
     val roleNameText = if (showRoleName && message.roleName.isNotEmpty()) message.roleName else ""
     val metadataText = buildString {
         if (showModelName && message.modelName.isNotEmpty()) {
-            append(message.modelName)
+            append(message.displayModelName)
         }
 
         if (showModelProvider && message.provider.isNotEmpty()) {
@@ -441,7 +441,7 @@ fun BubbleAiMessageComposable(
                 // 根据用户设置添加模型名称
                 if (showModelName && message.modelName.isNotEmpty()) {
                     if (isNotEmpty()) append(" | ")
-                    append(message.modelName)
+                    append(message.displayModelName)
                 }
                 
                 // 根据用户设置添加供应商

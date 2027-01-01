@@ -16,7 +16,26 @@ class CodexReplayTest {
     )
 
     @Test
+    fun serverCitationsCanBeReusedOnlyForExactAssistantText() {
+        val message = JSONObject("""{"type":"message","role":"assistant","id":"msg_1","content":[{"type":"output_text","text":"answer","annotations":[{"type":"url_citation","url":"https://example.org"}]}]}""")
+        val plain = JSONObject("""{"type":"message","role":"assistant","content":"answer"}""")
+        assertTrue(socket.matchesOutputItem(message, plain))
+        assertFalse(socket.matchesOutputItem(plain, message))
+        assertFalse(socket.matchesOutputItem(message, JSONObject(plain.toString()).put("content", "edited")))
+        assertFalse(socket.matchesOutputItem(message, JSONObject(plain.toString()).put("id", "other")))
+        val changed = JSONObject(message.toString().replace("example.org", "example.net"))
+        assertFalse(socket.matchesOutputItem(message, changed))
+        val part = message.getJSONArray("content").getJSONObject(0)
+        part.getJSONArray("annotations").getJSONObject(0).put("type", "file_citation")
+        assertFalse(socket.matchesOutputItem(message, plain))
+        part.remove("annotations")
+        message.getJSONArray("content").put(JSONObject().put("type", "input_image"))
+        assertFalse(socket.matchesOutputItem(message, plain))
+    }
+
+    @Test
     fun detachedSessionRejectsNewTurnsAndOtherChats() {
+
         assertTrue(socket.acquireTurn("another") == null)
         assertTrue(socket.acquireTurn("chat") === socket)
         socket.retire()

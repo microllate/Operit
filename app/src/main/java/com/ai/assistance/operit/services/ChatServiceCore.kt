@@ -126,6 +126,7 @@ class ChatServiceCore(
             }
         )
 
+        apiConfigDelegate.bindThinkingChat(chatHistoryDelegate.currentChatId)
         coroutineScope.launch {
             chatHistoryDelegate.currentChatId.collect { chatId ->
                 tokenStatisticsDelegate.setActiveChatId(chatId)
