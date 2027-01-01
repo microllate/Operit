@@ -267,7 +267,7 @@ object SystemToolPrompts {
                 parametersStructured = listOf(
                     ToolParameterSchema(name = "query", type = "string", description = "Question, keywords or title. Split with spaces or |; * wildcard, * alone lists all.", required = true),
                     ToolParameterSchema(name = "within", type = "string", description = "Search within the top matching document", required = false),
-                    ToolParameterSchema(name = "chunk_index", type = "integer", description = "Read one chunk (1-based)", required = false),
+                    ToolParameterSchema(name = "chunk_index", type = "integer", description = "For ordinary memory searches, omit or set to 0. Use a positive integer only to read a specific document chunk (1-based).", required = false, default = "0"),
                     ToolParameterSchema(name = "chunk_range", type = "string", description = "Read chunks, e.g. 3-7", required = false),
                     ToolParameterSchema(name = "start_time", type = "string", description = "optional, local-time string in `YYYY-MM-DD` or `YYYY-MM-DD HH:mm` format. Filters memories by createdAt >= start_time", required = false),
                     ToolParameterSchema(name = "end_time", type = "string", description = "optional, local-time string in `YYYY-MM-DD` or `YYYY-MM-DD HH:mm` format. Filters memories by createdAt <= end_time", required = false),
@@ -309,7 +309,7 @@ object SystemToolPrompts {
                 parametersStructured = listOf(
                     ToolParameterSchema(name = "query", type = "string", description = "问题、关键词或标题；空格分词，| 分隔，* 模糊匹配，单独 * 列出全部", required = true),
                     ToolParameterSchema(name = "within", type = "string", description = "可选：在最匹配的文档内搜索", required = false),
-                    ToolParameterSchema(name = "chunk_index", type = "integer", description = "可选：读取第几块，从1开始", required = false),
+                    ToolParameterSchema(name = "chunk_index", type = "integer", description = "普通记忆检索必须省略或填 0，仅在明确读取指定文档分块时填正整数（从 1 开始）。", required = false, default = "0"),
                     ToolParameterSchema(name = "chunk_range", type = "string", description = "可选：读取分块范围，如 3-7", required = false),
                     ToolParameterSchema(name = "start_time", type = "string", description = "创建时间下限，格式 YYYY-MM-DD 或 YYYY-MM-DD HH:mm", required = false),
                     ToolParameterSchema(name = "end_time", type = "string", description = "创建时间上限，格式 YYYY-MM-DD 或 YYYY-MM-DD HH:mm", required = false),
