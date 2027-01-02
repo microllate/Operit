@@ -79,16 +79,6 @@ internal class ThemeEditorSession(
                             .withBoolean("bubble_user_bubble_liquid_glass", false)
                             .withBoolean("bubble_user_use_image", false)
 
-                    "bubble_ai_bubble_liquid_glass" ->
-                        updated
-                            .withBoolean("bubble_ai_bubble_water_glass", false)
-                            .withBoolean("bubble_ai_use_image", false)
-
-                    "bubble_ai_bubble_water_glass" ->
-                        updated
-                            .withBoolean("bubble_ai_bubble_liquid_glass", false)
-                            .withBoolean("bubble_ai_use_image", false)
-
                     else -> updated
                 }
             }

@@ -176,7 +176,8 @@ internal object StructuredToolCallBridge {
 
     fun compileHistoryForProvider(
         history: List<PromptTurn>,
-        useToolCall: Boolean
+        useToolCall: Boolean,
+        isolateSummary: Boolean = false
     ): List<PromptTurn> {
         if (history.isEmpty()) {
             return history
@@ -233,8 +234,13 @@ internal object StructuredToolCallBridge {
                 PromptTurnKind.ASSISTANT,
                 PromptTurnKind.TOOL_CALL -> appendToBlock(ProviderHistoryBlockType.ASSISTANT, turn)
                 PromptTurnKind.TOOL_RESULT -> appendToBlock(ProviderHistoryBlockType.TOOL_RESULT, turn)
-                PromptTurnKind.USER,
-                PromptTurnKind.SUMMARY -> appendToBlock(ProviderHistoryBlockType.USER_INPUT, turn)
+                PromptTurnKind.USER -> appendToBlock(ProviderHistoryBlockType.USER_INPUT, turn)
+                PromptTurnKind.SUMMARY -> {
+                    // A warmed Codex summary must remain a complete input item when the user types.
+                    if (isolateSummary) flushCurrentBlock()
+                    appendToBlock(ProviderHistoryBlockType.USER_INPUT, turn)
+                    if (isolateSummary) flushCurrentBlock()
+                }
             }
         }
 

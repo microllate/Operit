@@ -1,5 +1,6 @@
 package com.ai.assistance.operit.ui.features.chat.webview.workspace
 
+import com.ai.assistance.operit.util.OperitPaths
 import android.annotation.SuppressLint
 import android.net.Uri
 import com.ai.assistance.operit.util.AppLogger
@@ -183,12 +184,12 @@ fun WorkspaceManager(
 
     // 读取工作区配置：在重新进入预览界面时从磁盘刷新
     var workspaceConfig by remember(workspacePath, workspaceEnv) {
-        mutableStateOf(if (isSafEnv) WorkspaceConfig() else WorkspaceConfigReader.readConfig(workspacePath))
+        mutableStateOf(if (isSafEnv) WorkspaceConfig() else WorkspaceConfigReader.readForPreview(workspacePath, workspaceEnv))
     }
 
-    LaunchedEffect(isVisible, workspacePath, workspaceEnv) {
+    LaunchedEffect(isVisible, workspacePath, workspaceEnv, webViewRefreshCounter) {
         if (isVisible && !isSafEnv) {
-            workspaceConfig = WorkspaceConfigReader.readConfig(workspacePath)
+            workspaceConfig = WorkspaceConfigReader.readForPreview(workspacePath, workspaceEnv)
         }
     }
 
@@ -322,10 +323,9 @@ fun WorkspaceManager(
     var isRenamingWorkspace by remember { mutableStateOf(false) }
     val canRenameWorkspace by remember(workspacePath, workspaceEnv) {
         mutableStateOf(
-            !isSafEnv &&
+            workspaceEnv.isNullOrBlank() &&
                 runCatching {
-                    val workspaceRoot = File(context.filesDir, "workspace").canonicalFile
-                    File(workspacePath).canonicalFile.parentFile?.canonicalFile == workspaceRoot
+                    OperitPaths.managedWorkspaceRoot(context, File(workspacePath)) != null
                 }.getOrDefault(false)
         )
     }
@@ -433,10 +433,14 @@ fun WorkspaceManager(
                     workspaceEnv?.trim().orEmpty(),
                     ignoreCase = true
                 )
+            if (!isSameWorkspace || !isSameEnvironment) return@collect
+            workspaceConfig = withContext(Dispatchers.IO) {
+                WorkspaceConfigReader.readForPreview(workspacePath, workspaceEnv)
+            }
             val shouldRefreshBrowserPreview =
                 currentFileIndex == -1 && workspaceConfig.preview.type == "browser"
 
-            if (!isSameWorkspace || !isSameEnvironment || !shouldRefreshBrowserPreview) {
+            if (!shouldRefreshBrowserPreview) {
                 return@collect
             }
 
@@ -568,9 +572,10 @@ fun WorkspaceManager(
                     // 文件标签栏
                     Row(modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
                         // 预览标签
+                        val filesTab = workspaceConfig.preview.type == "files"
                         VSCodeTab(
-                                title = stringResource(R.string.workspace_preview),
-                                icon = Icons.Default.Visibility,
+                                title = stringResource(if (filesTab) R.string.files else R.string.workspace_preview),
+                                icon = if (filesTab) Icons.Default.Folder else Icons.Default.Visibility,
                                 isActive = currentFileIndex == -1,
                                 isUnsaved = false,
                                 onClose = null,
@@ -677,6 +682,17 @@ fun WorkspaceManager(
                                     .background(MaterialTheme.colorScheme.surface) // 添加背景色防止闪烁
             ) {
                 when {
+                    currentFileIndex == -1 && workspaceConfig.preview.type == "files" -> {
+                        key(workspacePath, workspaceEnv) {
+                            FileBrowser(
+                                initialPath = workspacePath,
+                                environment = workspaceEnv,
+                                onCancel = {},
+                                isManageMode = true,
+                                onFileOpen = { openFile(it) }
+                            )
+                        }
+                    }
                     // 显示WebView预览（仅当preview类型为browser时）
                     currentFileIndex == -1 && workspaceConfig.preview.type == "browser" -> {
                         key(workspacePath, workspaceEnv) {

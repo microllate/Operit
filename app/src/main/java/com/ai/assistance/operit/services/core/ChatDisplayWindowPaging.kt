@@ -68,6 +68,25 @@ internal fun takeOldestDisplayPages(
         .flatten()
 }
 
+// Trim only whole offscreen pages. A short summary page may temporarily need an
+// extra neighbour; recompute the retained range on each move so it can shrink again.
+internal fun retainVisibleDisplayPages(
+    messages: List<ChatMessage>,
+    visibleEdge: Long?,
+    loadingOlder: Boolean,
+): List<ChatMessage> {
+    val pages = splitDisplayPages(messages)
+    val minimum = MAX_DISPLAY_PAGE_COUNT - 1
+    if (pages.size <= minimum) return messages
+    val edgePage = pages.indexOfFirst { page -> page.any { it.timestamp == visibleEdge } }
+    return if (loadingOlder) {
+        pages.take(maxOf(minimum, edgePage + 1)).flatten()
+    } else {
+        val start = pages.size - minimum
+        pages.drop(if (edgePage < 0) start else minOf(start, edgePage)).flatten()
+    }
+}
+
 private inline fun <T> resolveDisplayPageRanges(
     messages: List<T>,
     senderOf: (T) -> String,

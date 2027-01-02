@@ -286,9 +286,9 @@ class ThinkToolsXmlNodeGrouper(
             } else {
                 nodes.subList(tailStartIndex, nodes.size).any { !isConformingTailNode(it) }
         }
-        // 仅在该组仍处于流式阶段时自动展开；
+        // 工具组默认折叠，非工具组仅在流式阶段自动展开；
         // 流结束（包括用户取消后落为静态消息）默认自动收起。
-        val shouldAutoExpand = hasLiveXmlStream && !hasNonConformingAfterGroup
+        val shouldAutoExpand = toolCount == 0 && hasLiveXmlStream && !hasNonConformingAfterGroup
 
         var expanded by remember(rendererId, group.stableKey, forceExpandGroups) {
             mutableStateOf(forceExpandGroups || shouldAutoExpand)
@@ -326,7 +326,7 @@ class ThinkToolsXmlNodeGrouper(
                 title = titleText,
                 semanticDescription = if (expanded) "Collapse" else "Expand",
                 expanded = expanded,
-                titleColor = textColor.copy(alpha = 0.7f),
+                titleColor = textColor.copy(alpha = if (expanded) 0.72f else 0.58f),
                 rotationDegrees = rotation,
                 onClick = {
                     val newExpanded = !expanded
@@ -462,7 +462,8 @@ private fun shouldCollapseToolSequence(
     if (xmlToolRelatedCount <= 0) return false
     return when (toolCollapseMode) {
         ToolCollapseMode.FULL -> true
-        ToolCollapseMode.READ_ONLY, ToolCollapseMode.ALL -> toolCount >= 2 && xmlToolRelatedCount >= 2
+        ToolCollapseMode.ALL -> toolCount >= 1
+        ToolCollapseMode.READ_ONLY -> toolCount >= 2 && xmlToolRelatedCount >= 2
     }
 }
 

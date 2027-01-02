@@ -10,6 +10,12 @@ import com.ai.assistance.operit.util.AppLogger
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.work.Configuration as WorkConfiguration
 import androidx.work.WorkManager
+import androidx.work.Constraints
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
 import coil.decode.GifDecoder
 import coil.decode.ImageDecoderDecoder
 import coil.ImageLoader
@@ -22,7 +28,6 @@ import com.ai.assistance.operit.BuildConfig
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.core.chat.AIMessageManager
 import com.ai.assistance.operit.api.chat.AIForegroundService
-import com.ai.assistance.operit.api.chat.library.MemoryAutoSaveScheduler
 import com.ai.assistance.operit.plugins.PluginRegistry
 import com.ai.assistance.operit.plugins.lifecycle.AppLifecycleEvent
 import com.ai.assistance.operit.plugins.lifecycle.AppLifecycleHookParams
@@ -43,6 +48,8 @@ import com.ai.assistance.operit.data.preferences.initUserPreferencesManager
 import com.ai.assistance.operit.data.preferences.preferencesManager
 import com.ai.assistance.operit.data.repository.CustomEmojiRepository
 import com.ai.assistance.operit.data.stats.TokenUsageRepository
+import com.ai.assistance.operit.data.stats.OfficialModelPricingCache
+import com.ai.assistance.operit.data.stats.OfficialPricingSyncWorker
 import com.ai.assistance.operit.ui.features.chat.webview.LocalWebServer
 import com.ai.assistance.operit.ui.features.chat.webview.workspace.editor.language.LanguageFactory
 import com.ai.assistance.operit.util.GlobalExceptionHandler
@@ -71,6 +78,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import java.time.ZonedDateTime
+import java.time.temporal.ChronoUnit
 
 /** Application class for Operit */
 class OperitApplication : Application(), ImageLoaderFactory, WorkConfiguration.Provider {
@@ -97,7 +106,6 @@ class OperitApplication : Application(), ImageLoaderFactory, WorkConfiguration.P
 
     // 应用级协程作用域
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var memoryAutoSaveScheduler: MemoryAutoSaveScheduler? = null
     private val mainInitializationLock = Any()
     @Volatile
     private var mainApplicationInitialized = false
@@ -137,6 +145,37 @@ class OperitApplication : Application(), ImageLoaderFactory, WorkConfiguration.P
         }
 
         globalImageLoader = ImageLoader.Builder(this).build()
+        OfficialModelPricingCache.initialize(applicationContext)
+        ensureWorkManagerInitialized()
+        scheduleOfficialPricingSync()
+    }
+
+
+    /** Refresh pricing without inference calls; first sync runs soon, then daily near local midnight. */
+    private fun scheduleOfficialPricingSync() {
+        val manager = WorkManager.getInstance(applicationContext)
+        val constraints = Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .build()
+        manager.enqueueUniqueWork(
+            "official-model-pricing-sync-now",
+            ExistingWorkPolicy.KEEP,
+            OneTimeWorkRequestBuilder<OfficialPricingSyncWorker>()
+                .setConstraints(constraints)
+                .build()
+        )
+        val now = ZonedDateTime.now()
+        val nextMidnight = now.toLocalDate().plusDays(1).atStartOfDay(now.zone)
+        val delayMs = ChronoUnit.MILLIS.between(now, nextMidnight).coerceAtLeast(0L)
+        val daily = PeriodicWorkRequestBuilder<OfficialPricingSyncWorker>(24, TimeUnit.HOURS)
+            .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
+            .setConstraints(constraints)
+            .build()
+        manager.enqueueUniquePeriodicWork(
+            "official-model-pricing-sync-daily",
+            ExistingPeriodicWorkPolicy.UPDATE,
+            daily
+        )
     }
 
     fun initializeMainApplication() {
@@ -221,9 +260,6 @@ class OperitApplication : Application(), ImageLoaderFactory, WorkConfiguration.P
 
         AppLogger.d(TAG, "【启动计时】JSON序列化器初始化完成 - ${System.currentTimeMillis() - startTime}ms")
 
-        memoryAutoSaveScheduler = MemoryAutoSaveScheduler(applicationContext, applicationScope)
-            .also { it.start() }
-        AppLogger.d(TAG, "【启动计时】长期记忆自动保存轮询器启动完成 - ${System.currentTimeMillis() - startTime}ms")
 
         // 初始化当前活跃角色目标的自定义表情
         applicationScope.launch {

@@ -1,9 +1,12 @@
 package com.ai.assistance.operit.ui.features.chat.components.style.bubble
 
+import com.ai.assistance.operit.ui.theme.chatBodyStyle
+
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.net.Uri
 import android.util.Base64
+import com.ai.assistance.operit.ui.common.markdown.ChatBodySelection
 import com.ai.assistance.operit.util.AppLogger
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -19,7 +22,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Assistant
 import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.filled.PlayArrow
@@ -105,8 +107,6 @@ fun BubbleUserMessageComposable(
     val themeSnapshot = LocalThemePreferenceSnapshot.current
     val bubbleShowAvatar = themeSnapshot.bubbleShowAvatar
     val bubbleWideLayoutEnabled = themeSnapshot.bubbleWideLayoutEnabled
-    val customUserAvatarUri = themeSnapshot.customUserAvatarUri
-    val globalUserAvatarUri by displayPreferencesManager.globalUserAvatarUri.collectAsState(initial = null)
     val globalUserName by displayPreferencesManager.globalUserName.collectAsState(initial = null)
     val showUserName = themeSnapshot.showUserName
     val avatarShapePref = themeSnapshot.avatarShape
@@ -128,7 +128,9 @@ fun BubbleUserMessageComposable(
             }
         }
     val textContent = parseResult.processedText
-    val trailingAttachments = parseResult.trailingAttachments
+    val trailingAttachments = parseResult.trailingAttachments.filterNot {
+        it.type == "application/vnd.workspace-context+xml"
+    }
     val replyInfo = parseResult.replyInfo
     val imageLinks = parseResult.imageLinks
     val proxySenderName = if (isHiddenPlaceholder) null else parseResult.proxySenderName
@@ -153,15 +155,7 @@ fun BubbleUserMessageComposable(
         }
     }.collectAsState(initial = null)
 
-    val avatarUri = remember(customUserAvatarUri, globalUserAvatarUri, proxyAvatarUri, isProxySender) {
-        when {
-            isProxySender && !proxyAvatarUri.isNullOrEmpty() -> proxyAvatarUri
-            isProxySender -> null
-            !customUserAvatarUri.isNullOrEmpty() -> customUserAvatarUri
-            !globalUserAvatarUri.isNullOrEmpty() -> globalUserAvatarUri
-            else -> null
-        }
-    }
+    val avatarUri = proxyAvatarUri
     val avatarShape = remember(avatarShapePref, avatarCornerRadius) {
         if (avatarShapePref == UserPreferencesManager.AVATAR_SHAPE_SQUARE) {
             RoundedCornerShape(avatarCornerRadius.dp)
@@ -171,7 +165,7 @@ fun BubbleUserMessageComposable(
     }
     val resolvedDisplayName = if (isProxySender) proxySenderName else globalUserName
     val shouldShowResolvedName = !isHiddenPlaceholder && if (isProxySender) true else showUserName
-    val shouldShowAvatar = !isHiddenPlaceholder && bubbleShowAvatar
+    val shouldShowAvatar = isProxySender && bubbleShowAvatar
 
     // 添加状态控制内容预览
     val showContentPreview = remember { mutableStateOf(false) }
@@ -375,18 +369,18 @@ fun BubbleUserMessageComposable(
                                 painter = rememberAsyncImagePainter(model = Uri.parse(avatarUri)),
                                 contentDescription = "User Avatar",
                                 modifier = Modifier
-                                    .size(32.dp)
+                                    .size(28.dp)
                                     .clip(avatarShape),
                                 contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                             )
                         } else {
                             Icon(
-                                imageVector = if (isProxySender) Icons.Default.Assistant else Icons.Default.Person,
+                                imageVector = Icons.Default.Assistant,
                                 contentDescription = "User Avatar",
                                 modifier = Modifier
-                                    .size(32.dp)
+                                    .size(28.dp)
                                     .clip(avatarShape),
-                                tint = if (isProxySender) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
+                                tint = MaterialTheme.colorScheme.secondary,
                             )
                         }
                     }
@@ -399,7 +393,7 @@ fun BubbleUserMessageComposable(
                 val maxBubbleWidth = maxWidth
                 val bubbleShape =
                     if (bubbleRoundedCornersEnabled) {
-                        RoundedCornerShape(20.dp, 4.dp, 20.dp, 20.dp)
+                        RoundedCornerShape(18.dp)
                     } else {
                         RoundedCornerShape(0.dp)
                     }
@@ -431,11 +425,13 @@ fun BubbleUserMessageComposable(
                                     subtitleColor = effectiveTextColor.copy(alpha = 0.72f),
                                 )
                             } else {
-                                Text(
-                                    text = textContent,
-                                    color = effectiveTextColor,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
+                                ChatBodySelection {
+                                    Text(
+                                        text = textContent,
+                                        color = effectiveTextColor,
+                                        style = MaterialTheme.typography.chatBodyStyle,
+                                    )
+                                }
                             }
                         }
                     } else {
@@ -490,18 +486,20 @@ fun BubbleUserMessageComposable(
                                     )
                                 }
                             } else {
-                                Text(
-                                    text = textContent,
-                                    modifier =
-                                        Modifier.padding(
-                                            start = bubbleContentPaddingLeft.dp,
-                                            top = 12.dp,
-                                            end = bubbleContentPaddingRight.dp,
-                                            bottom = 12.dp,
-                                        ),
-                                    color = effectiveTextColor,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
+                                ChatBodySelection {
+                                    Text(
+                                        text = textContent,
+                                        modifier =
+                                            Modifier.padding(
+                                                start = bubbleContentPaddingLeft.dp,
+                                                top = 12.dp,
+                                                end = bubbleContentPaddingRight.dp,
+                                                bottom = 12.dp,
+                                            ),
+                                        color = effectiveTextColor,
+                                        style = MaterialTheme.typography.chatBodyStyle,
+                                    )
+                                }
                             }
                         }
                     }
@@ -544,7 +542,7 @@ fun BubbleUserMessageComposable(
                     val maxBubbleWidth = maxWidth * 0.85f
                     val bubbleShape =
                         if (bubbleRoundedCornersEnabled) {
-                            RoundedCornerShape(20.dp, 4.dp, 20.dp, 20.dp)
+                            RoundedCornerShape(18.dp)
                         } else {
                             RoundedCornerShape(0.dp)
                         }
@@ -572,11 +570,13 @@ fun BubbleUserMessageComposable(
                                     subtitleColor = effectiveTextColor.copy(alpha = 0.72f),
                                 )
                             } else {
-                                Text(
-                                    text = textContent,
-                                    color = effectiveTextColor,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
+                                ChatBodySelection {
+                                    Text(
+                                        text = textContent,
+                                        color = effectiveTextColor,
+                                        style = MaterialTheme.typography.chatBodyStyle,
+                                    )
+                                }
                             }
                         }
                     } else {
@@ -631,18 +631,20 @@ fun BubbleUserMessageComposable(
                                     )
                                 }
                             } else {
-                                Text(
-                                    text = textContent,
-                                    modifier =
-                                        Modifier.padding(
-                                            start = bubbleContentPaddingLeft.dp,
-                                            top = 12.dp,
-                                            end = bubbleContentPaddingRight.dp,
-                                            bottom = 12.dp,
-                                        ),
-                                    color = effectiveTextColor,
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
+                                ChatBodySelection {
+                                    Text(
+                                        text = textContent,
+                                        modifier =
+                                            Modifier.padding(
+                                                start = bubbleContentPaddingLeft.dp,
+                                                top = 12.dp,
+                                                end = bubbleContentPaddingRight.dp,
+                                                bottom = 12.dp,
+                                            ),
+                                        color = effectiveTextColor,
+                                        style = MaterialTheme.typography.chatBodyStyle
+                                    )
+                                }
                             }
                         }
                     }
@@ -656,18 +658,18 @@ fun BubbleUserMessageComposable(
                         painter = rememberAsyncImagePainter(model = Uri.parse(avatarUri)),
                         contentDescription = "User Avatar",
                         modifier = Modifier
-                            .size(32.dp)
+                            .size(28.dp)
                             .clip(avatarShape),
                         contentScale = androidx.compose.ui.layout.ContentScale.Crop
                     )
                 } else {
                     Icon(
-                        imageVector = if (isProxySender) Icons.Default.Assistant else Icons.Default.Person,
+                        imageVector = Icons.Default.Assistant,
                         contentDescription = "User Avatar",
                         modifier = Modifier
-                            .size(32.dp)
+                            .size(28.dp)
                             .clip(avatarShape),
-                        tint = if (isProxySender) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary
+                        tint = MaterialTheme.colorScheme.secondary
                     )
                 }
             }
@@ -778,7 +780,8 @@ data class ImageLinkData(
 private fun parseMessageContent(context: android.content.Context, content: String): MessageParseResult {
     // First, strip out any <memory> tags so they are not displayed in the UI.
     var cleanedContent =
-        content.replace(ChatMarkupRegex.memoryTag, "").trim()
+        content.replace(ChatMarkupRegex.workspaceAttachmentTag, "")
+            .replace(ChatMarkupRegex.memoryTag, "").trim()
 
     val proxySenderMatch = ChatMarkupRegex.proxySenderTag.find(cleanedContent)
     val proxySenderName = proxySenderMatch?.groupValues?.getOrNull(1)
@@ -852,23 +855,6 @@ private fun parseMessageContent(context: android.content.Context, content: Strin
         cleanedContent.replace(it.value, "").trim() 
     } ?: cleanedContent
 
-    val workspaceAttachments = mutableListOf<AttachmentData>()
-    // Extract workspace context as a special attachment
-    val workspaceMatch = ChatMarkupRegex.workspaceAttachmentTag.find(cleanedContent)
-    if (workspaceMatch != null) {
-        val workspaceContent = workspaceMatch.value
-        workspaceAttachments.add(
-            AttachmentData(
-                id = "workspace_context",
-                filename = context.getString(R.string.chat_workspace_status),
-                type = "application/vnd.workspace-context+xml",
-                size = workspaceContent.length.toLong(),
-                content = workspaceContent
-            )
-        )
-        cleanedContent = cleanedContent.replace(workspaceContent, "").trim()
-    }
-
     val attachments = mutableListOf<AttachmentData>()
     val trailingAttachments = mutableListOf<AttachmentData>()
     val messageText = StringBuilder()
@@ -877,7 +863,7 @@ private fun parseMessageContent(context: android.content.Context, content: Strin
     if (!cleanedContent.contains("<attachment")) {
         return MessageParseResult(
             cleanedContent,
-            workspaceAttachments + mediaLinkAttachments,
+            mediaLinkAttachments,
             replyInfo,
             imageLinks,
             proxySenderName
@@ -913,7 +899,7 @@ private fun parseMessageContent(context: android.content.Context, content: Strin
         if (matches.isEmpty()) {
                 return MessageParseResult(
                     cleanedContent,
-                    workspaceAttachments + mediaLinkAttachments,
+                    mediaLinkAttachments,
                     replyInfo,
                     imageLinks,
                     proxySenderName
@@ -997,7 +983,6 @@ private fun parseMessageContent(context: android.content.Context, content: Strin
         }
 
         trailingAttachments.addAll(0, mediaLinkAttachments)
-        trailingAttachments.addAll(0, workspaceAttachments)
         return MessageParseResult(
             messageText.toString(),
             trailingAttachments,
@@ -1010,7 +995,7 @@ private fun parseMessageContent(context: android.content.Context, content: Strin
         com.ai.assistance.operit.util.AppLogger.e("BubbleUserMessageComposable", "Failed to parse message content", e)
         return MessageParseResult(
             cleanedContent,
-            workspaceAttachments,
+            mediaLinkAttachments,
             replyInfo,
             imageLinks,
             proxySenderName

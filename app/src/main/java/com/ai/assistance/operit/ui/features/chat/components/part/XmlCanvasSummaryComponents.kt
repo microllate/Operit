@@ -206,8 +206,7 @@ internal fun CanvasToolResultRow(
         } else {
             MaterialTheme.colorScheme.error.copy(alpha = 0.7f)
         }
-    val statusTint =
-        if (isSuccess) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+    val statusTint = if (isSuccess) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error
     val copyTint = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
     val rowInteractionSource = remember { MutableInteractionSource() }
     val copyInteractionSource = remember { MutableInteractionSource() }

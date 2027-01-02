@@ -21,7 +21,6 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Portrait
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.rounded.Psychology
-import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.TipsAndUpdates
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Whatshot
@@ -49,10 +48,10 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import android.widget.Toast
 import com.ai.assistance.operit.api.chat.EnhancedAIService
+import com.ai.assistance.operit.api.chat.llmprovider.CodexCatalog
 import com.ai.assistance.operit.api.chat.llmprovider.ThinkingQualityControl
 import com.ai.assistance.operit.api.chat.llmprovider.ThinkingQualityMapping
 import com.ai.assistance.operit.api.chat.llmprovider.ThinkingQualityMappingRegistry
-import com.ai.assistance.operit.api.chat.library.MemoryAutoSaveScheduler
 import com.ai.assistance.operit.data.model.CharacterCardChatModelBindingMode
 import com.ai.assistance.operit.data.model.CharacterCardMemoryProfileBindingMode
 import com.ai.assistance.operit.data.model.FunctionType
@@ -63,14 +62,12 @@ import com.ai.assistance.operit.data.preferences.ActivePromptManager
 import com.ai.assistance.operit.data.model.ActivePrompt
 import com.ai.assistance.operit.data.preferences.FunctionalConfigManager
 import com.ai.assistance.operit.data.preferences.FunctionConfigMapping
-import com.ai.assistance.operit.data.preferences.MemorySearchSettingsPreferences
 import com.ai.assistance.operit.data.preferences.ModelConfigManager
 import com.ai.assistance.operit.data.model.PromptFunctionType
 import com.ai.assistance.operit.data.model.getModelByIndex
 import com.ai.assistance.operit.data.model.getModelList
 import com.ai.assistance.operit.data.model.getValidModelIndex
 import com.ai.assistance.operit.data.preferences.UserPreferencesManager
-import com.ai.assistance.operit.data.repository.MemoryAutoSaveCandidateRepository
 import com.ai.assistance.operit.ui.common.icons.MaterialIconNameResolver
 import com.ai.assistance.operit.ui.common.icons.providerLogoColorFilter
 import com.ai.assistance.operit.ui.common.icons.rememberProviderLogoPainter
@@ -81,6 +78,7 @@ import com.ai.assistance.operit.ui.features.chat.components.style.input.common.I
 import com.ai.assistance.operit.ui.features.chat.components.style.input.common.CharacterCardMemoryBindingSwitchConfirmDialog
 import com.ai.assistance.operit.ui.features.chat.components.style.input.common.CharacterCardModelBindingSwitchConfirmDialog
 import com.ai.assistance.operit.ui.features.chat.components.style.input.common.ToolPromptManagerDialog
+import com.ai.assistance.operit.ui.features.chat.components.style.input.common.CodexChoice
 import com.ai.assistance.operit.ui.features.chat.components.style.input.common.ThinkingQualitySlider
 import com.ai.assistance.operit.ui.permissions.PermissionLevel
 import kotlinx.coroutines.flow.first
@@ -104,8 +102,6 @@ fun ClassicChatSettingsBar(
     baseContextLengthInK: Float,
     maxContextLengthInK: Float,
     onContextLengthChange: (Float) -> Unit,
-    enableMemoryAutoUpdate: Boolean,
-    onToggleMemoryAutoUpdate: () -> Unit,
     enableMaxContextMode: Boolean,
     onToggleEnableMaxContextMode: () -> Unit,
     summaryTokenThreshold: Float,
@@ -126,7 +122,6 @@ fun ClassicChatSettingsBar(
     onToggleDisableStreamOutput: () -> Unit,
     disableUserPreferenceDescription: Boolean,
     onToggleDisableUserPreferenceDescription: () -> Unit,
-    onManualMemoryUpdate: () -> Unit,
     characterCardBoundChatModelConfigId: String? = null,
     characterCardBoundChatModelIndex: Int = 0,
     characterCardBoundMemoryProfileId: String? = null
@@ -222,6 +217,7 @@ fun ClassicChatSettingsBar(
             val validIndex = getValidModelIndex(config.modelName, effectiveCurrentConfigMapping.modelIndex)
             getModelByIndex(config.modelName, validIndex).ifEmpty { stringResource(R.string.not_selected) }
         } ?: stringResource(R.string.not_selected)
+    val codexCatalog by CodexCatalog.models.collectAsState()
     var thinkingQualityMapping by remember(
         currentConfig?.id,
         currentConfig?.apiProviderTypeId,
@@ -230,6 +226,7 @@ fun ClassicChatSettingsBar(
         currentModelName,
     ) { mutableStateOf<ThinkingQualityMapping?>(null) }
     LaunchedEffect(
+        codexCatalog,
         currentConfig?.id,
         currentConfig?.apiProviderTypeId,
         currentConfig?.apiEndpoint,
@@ -245,7 +242,7 @@ fun ClassicChatSettingsBar(
     }
     LaunchedEffect(thinkingQualityMapping, thinkingOptionId) {
         val firstOption = thinkingQualityMapping?.options?.firstOrNull()
-        if (firstOption != null && thinkingQualityMapping?.optionFor(thinkingOptionId) == null) {
+        if (thinkingQualityMapping?.directEffort != true && firstOption != null && thinkingQualityMapping?.optionFor(thinkingOptionId) == null) {
             onThinkingOptionIdChange(firstOption.id)
         }
     }
@@ -262,18 +259,6 @@ fun ClassicChatSettingsBar(
             stringResource(R.string.agent_menu_behavior_streaming)
         }
 
-    val buildMemoryAutoSaveDetail: suspend () -> String = {
-        val pendingCandidateCount =
-            MemoryAutoSaveCandidateRepository(context, effectiveCurrentProfileId).countPendingAndFailedCandidates()
-        val minutesUntilNextSave =
-            MemoryAutoSaveScheduler.getInstance()?.getMinutesUntilNextRun(effectiveCurrentProfileId)
-                ?: MemorySearchSettingsPreferences(context, effectiveCurrentProfileId).loadAutoSaveIntervalMinutes().toLong()
-        context.getString(
-            R.string.memory_auto_update_runtime_status,
-            pendingCandidateCount,
-            minutesUntilNextSave
-        )
-    }
 
     val onSelectModel: (String, Int) -> Unit = { selectedId, modelIndex ->
         if (isModelSelectionLockedByCharacterCard) {
@@ -492,43 +477,6 @@ fun ClassicChatSettingsBar(
                                     }
                                 )
                             }
-                            SettingItem(
-                                title = stringResource(R.string.memory_auto_update),
-                                    icon =
-                                            if (enableMemoryAutoUpdate) Icons.Rounded.Save
-                                            else Icons.Outlined.Save,
-                                    iconTint =
-                                            if (enableMemoryAutoUpdate)
-                                                    MaterialTheme.colorScheme.primary
-                                            else
-                                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(
-                                                            alpha = 0.7f
-                                                    ),
-                                isChecked = enableMemoryAutoUpdate,
-                                onToggle = onToggleMemoryAutoUpdate,
-                                onInfoClick = {
-                                    scope.launch {
-                                        infoPopupContent =
-                                            context.getString(R.string.memory_auto_update) to
-                                                buildMemoryAutoSaveDetail()
-                                    }
-                                    showMenu = false
-                                }
-                            )
-                            ActionSettingItem(
-                                title = stringResource(R.string.manual_memory_update),
-                                icon = Icons.Outlined.Save,
-                                iconTint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                                onClick = {
-                                    onManualMemoryUpdate()
-                                    showMenu = false
-                                },
-                                onInfoClick = {
-                                    infoPopupContent =
-                                        context.getString(R.string.manual_memory_update) to context.getString(R.string.manual_memory_update_desc)
-                                    showMenu = false
-                                }
-                            )
                             SettingItem(
                                 title = stringResource(R.string.disable_user_preference_description),
                                 icon =
@@ -1209,6 +1157,9 @@ private fun ThinkingSettingsItem(
 
     val thinkingTypeText =
             when {
+                thinkingQualityMapping?.directEffort == true -> if (thinkingOptionId == "default") {
+                    stringResource(R.string.codex_model_default)
+                } else thinkingOptionId
                 enableThinkingMode -> stringResource(R.string.thinking_type_mode)
                 else -> stringResource(R.string.thinking_type_off)
             }
@@ -1283,33 +1234,42 @@ private fun ThinkingSettingsItem(
                                 .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.5f))
                                 .padding(horizontal = 12.dp)
             ) {
-                ThinkingSubSettingItem(
-                    title = stringResource(R.string.thinking_mode),
-                    icon =
-                        if (enableThinkingMode) Icons.Rounded.Psychology
-                        else Icons.Outlined.Psychology,
-                    iconTint =
-                        if (enableThinkingMode) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                    isChecked = enableThinkingMode,
-                    onToggle = onToggleThinkingMode,
-                    onInfoClick = onThinkingModeInfoClick
-                )
+                if (thinkingQualityMapping?.directEffort == true) {
+                    CodexChoice(
+                        label = stringResource(R.string.thinking_quality),
+                        value = thinkingOptionId,
+                        options = thinkingQualityMapping.options.map { it.id },
+                        labels = thinkingQualityMapping.options.associate { it.id to it.displayLabel },
+                        onSelect = onThinkingOptionIdChange
+                    )
+                } else {
+                    ThinkingSubSettingItem(
+                        title = stringResource(R.string.thinking_mode),
+                        icon =
+                            if (enableThinkingMode) Icons.Rounded.Psychology
+                            else Icons.Outlined.Psychology,
+                        iconTint =
+                            if (enableThinkingMode) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                        isChecked = enableThinkingMode,
+                        onToggle = onToggleThinkingMode,
+                        onInfoClick = onThinkingModeInfoClick
+                    )
 
-                if (enableThinkingMode) {
-                    thinkingQualityMapping
-                        ?.takeIf { it.control == ThinkingQualityControl.LEVELS }
-                        ?.let { mapping ->
-                            ThinkingQualitySlider(
-                                label = stringResource(R.string.thinking_quality),
-                                mapping = mapping,
-                                value = thinkingOptionId,
-                                onValueChange = onThinkingOptionIdChange,
-                                onInfoClick = onThinkingQualityInfoClick,
-                            )
-                        }
+                    if (enableThinkingMode) {
+                        thinkingQualityMapping
+                            ?.takeIf { it.control == ThinkingQualityControl.LEVELS }
+                            ?.let { mapping ->
+                                ThinkingQualitySlider(
+                                    label = stringResource(R.string.thinking_quality),
+                                    mapping = mapping,
+                                    value = thinkingOptionId,
+                                    onValueChange = onThinkingOptionIdChange,
+                                    onInfoClick = onThinkingQualityInfoClick,
+                                )
+                            }
+                    }
                 }
-
                 thinkingSlotToggles.forEach { toggle ->
                     InputMenuToggleSettingItem(
                         toggle = toggle,

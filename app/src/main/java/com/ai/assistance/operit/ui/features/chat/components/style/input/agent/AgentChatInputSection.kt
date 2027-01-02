@@ -1,52 +1,36 @@
 package com.ai.assistance.operit.ui.features.chat.components.style.input.agent
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import android.net.Uri
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.collectLatest
+import androidx.compose.foundation.content.ReceiveContentListener
+import androidx.compose.foundation.content.TransferableContent
+import androidx.compose.foundation.content.contentReceiver
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.automirrored.outlined.VolumeOff
-import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.Whatshot
-import androidx.compose.material.icons.outlined.Block
-import androidx.compose.material.icons.outlined.DataObject
-import androidx.compose.material.icons.outlined.Hub
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Psychology
-import androidx.compose.material.icons.outlined.Save
-import androidx.compose.material.icons.outlined.Security
-import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.outlined.TipsAndUpdates
-import androidx.compose.material.icons.rounded.Psychology
-import androidx.compose.material.icons.rounded.Save
-import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.TipsAndUpdates
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -54,38 +38,20 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isShiftPressed
@@ -94,23 +60,14 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.api.chat.EnhancedAIService
-import com.ai.assistance.operit.api.chat.llmprovider.ThinkingQualityControl
-import com.ai.assistance.operit.api.chat.llmprovider.ThinkingQualityMapping
-import com.ai.assistance.operit.api.chat.llmprovider.ThinkingQualityMappingRegistry
-import com.ai.assistance.operit.api.chat.library.MemoryAutoSaveScheduler
 import com.ai.assistance.operit.core.tools.ToolProgressBus
 import com.ai.assistance.operit.data.model.AttachmentInfo
 import com.ai.assistance.operit.data.model.ChatMessage
@@ -118,10 +75,8 @@ import com.ai.assistance.operit.data.model.CharacterCardChatModelBindingMode
 import com.ai.assistance.operit.data.model.CharacterCardMemoryProfileBindingMode
 import com.ai.assistance.operit.data.model.FunctionType
 import com.ai.assistance.operit.data.model.InputProcessingState
-import com.ai.assistance.operit.data.model.ModelConfigSummary
 import com.ai.assistance.operit.data.model.MemorySpace
 import com.ai.assistance.operit.data.model.getModelByIndex
-import com.ai.assistance.operit.data.model.getModelList
 import com.ai.assistance.operit.data.model.getValidModelIndex
 import com.ai.assistance.operit.data.preferences.CharacterCardManager
 import com.ai.assistance.operit.data.preferences.ActivePromptManager
@@ -129,24 +84,14 @@ import com.ai.assistance.operit.data.model.ActivePrompt
 import com.ai.assistance.operit.data.preferences.FunctionConfigMapping
 import com.ai.assistance.operit.data.preferences.FunctionalConfigManager
 import com.ai.assistance.operit.data.preferences.ModelConfigManager
-import com.ai.assistance.operit.data.preferences.MemorySearchSettingsPreferences
 import com.ai.assistance.operit.data.preferences.UserPreferencesManager
-import com.ai.assistance.operit.data.repository.MemoryAutoSaveCandidateRepository
-import com.ai.assistance.operit.ui.common.icons.MaterialIconNameResolver
 import com.ai.assistance.operit.ui.common.animations.SimpleAnimatedVisibility
-import com.ai.assistance.operit.ui.features.chat.components.AttachmentChip
+import com.ai.assistance.operit.ui.features.chat.components.PendingAttachmentRow
 import com.ai.assistance.operit.ui.features.chat.components.AttachmentSelectorPopupPanel
-import com.ai.assistance.operit.ui.features.chat.components.FullscreenInputDialog
 import com.ai.assistance.operit.ui.features.chat.components.style.input.common.CharacterCardMemoryBindingSwitchConfirmDialog
 import com.ai.assistance.operit.ui.features.chat.components.style.input.common.CharacterCardModelBindingSwitchConfirmDialog
-import com.ai.assistance.operit.ui.features.chat.components.style.input.common.InputMenuToggleHookParams
-import com.ai.assistance.operit.ui.features.chat.components.style.input.common.InputMenuToggleDefinition
-import com.ai.assistance.operit.ui.features.chat.components.style.input.common.InputMenuTogglePluginRegistry
-import com.ai.assistance.operit.ui.features.chat.components.style.input.common.InputMenuToggleSlots
 import com.ai.assistance.operit.ui.features.chat.components.style.input.common.PendingMessageQueuePanel
-import com.ai.assistance.operit.ui.features.chat.components.style.input.common.ThinkingQualitySlider
 import com.ai.assistance.operit.ui.features.chat.components.style.input.common.PendingQueueMessageItem
-import com.ai.assistance.operit.ui.features.chat.components.style.input.common.ToolPromptManagerDialog
 import com.ai.assistance.operit.ui.features.chat.components.style.input.common.rememberMentionVisualTransformation
 import com.ai.assistance.operit.ui.features.chat.viewmodel.ChatViewModel
 import com.ai.assistance.operit.ui.floating.FloatingMode
@@ -160,6 +105,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 fun AgentChatInputSection(
     actualViewModel: ChatViewModel,
     userMessage: TextFieldValue,
@@ -206,8 +152,6 @@ fun AgentChatInputSection(
     inputMenuRuntime: String = "main",
     permissionLevel: PermissionLevel = PermissionLevel.ASK,
     onSetPermissionLevel: (PermissionLevel) -> Unit = {},
-    enableMemoryAutoUpdate: Boolean = false,
-    onToggleMemoryAutoUpdate: () -> Unit = {},
     isAutoReadEnabled: Boolean = false,
     onToggleAutoRead: () -> Unit = {},
     onToggleTools: () -> Unit = {},
@@ -221,7 +165,6 @@ fun AgentChatInputSection(
     onSaveToolPromptVisibilityMap: (Map<String, Boolean>) -> Unit = {},
     toolOrder: List<String> = emptyList(),
     onSaveToolOrder: (List<String>) -> Unit = {},
-    onManualMemoryUpdate: () -> Unit = {},
     onNavigateToModelConfig: () -> Unit = {},
     characterCardBoundChatModelConfigId: String? = null,
     characterCardBoundChatModelIndex: Int = 0,
@@ -234,7 +177,6 @@ fun AgentChatInputSection(
     onSendPendingQueueMessage: (Long) -> Unit = {},
 ) {
     val showTokenLimitDialog = remember { mutableStateOf(false) }
-    val showFullscreenInput = remember { mutableStateOf(false) }
     val showModelSelectorPopup = remember { mutableStateOf(false) }
     val showExtraSettingsPopup = remember { mutableStateOf(false) }
     var showCharacterCardBindingSwitchConfirm by remember { mutableStateOf(false) }
@@ -242,6 +184,47 @@ fun AgentChatInputSection(
     var showCharacterCardMemoryBindingSwitchConfirm by remember { mutableStateOf(false) }
     var pendingCharacterCardMemorySelection by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
+    val richInputState = remember {
+        TextFieldState(initialText = userMessage.text, initialSelection = userMessage.selection)
+    }
+    // Keep the legacy message state (used by @ mentions) and the state-based
+    // text field in sync, including the cursor/selection.
+    LaunchedEffect(userMessage.text, userMessage.selection) {
+        if (richInputState.text.toString() != userMessage.text) {
+            richInputState.edit {
+                replace(0, length, userMessage.text)
+                selection = userMessage.selection
+            }
+        } else if (richInputState.selection != userMessage.selection) {
+            richInputState.edit { selection = userMessage.selection }
+        }
+    }
+    LaunchedEffect(richInputState, onUserMessageChange) {
+        snapshotFlow {
+            TextFieldValue(richInputState.text.toString(), richInputState.selection)
+        }.collectLatest { value ->
+            onUserMessageChange(value)
+        }
+    }
+
+    val imagePasteReceiver = remember(onAttachmentRequest) {
+        object : ReceiveContentListener {
+            override fun onReceive(transferableContent: TransferableContent): TransferableContent? {
+                val clip = transferableContent.clipEntry.clipData
+                val imageUris = (0 until clip.itemCount).mapNotNull { index ->
+                    clip.getItemAt(index).uri?.takeIf { uri ->
+                        uri.scheme == "content" &&
+                            (clip.description.hasMimeType("image/*") ||
+                                context.contentResolver.getType(uri)?.startsWith("image/") == true)
+                    }
+                }
+                if (imageUris.isEmpty()) return transferableContent
+                imageUris.forEach { onAttachmentRequest(it.toString()) }
+                return null
+            }
+        }
+    }
+
     val scope = rememberCoroutineScope()
     val characterCardManager = remember(context) { CharacterCardManager.getInstance(context) }
     val activePromptManager = remember(context) { ActivePromptManager.getInstance(context) }
@@ -505,10 +488,9 @@ fun AgentChatInputSection(
     val inputContainerColor =
         when {
             chatInputTransparent -> Color.Transparent
-            isDarkTheme && hasBackgroundImage -> darkModeInputColor.copy(alpha = 0.82f)
-            isDarkTheme -> darkModeInputColor
-            hasBackgroundImage -> MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)
-            else -> MaterialTheme.colorScheme.surface
+            !hasBackgroundImage -> MaterialTheme.colorScheme.surfaceContainer
+            isDarkTheme -> darkModeInputColor.copy(alpha = 0.82f)
+            else -> MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)
         }
     val popupContainerColor =
         when {
@@ -647,7 +629,7 @@ fun AgentChatInputSection(
 
     val floatingContainerModifier =
         if (chatInputFloating) {
-            modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+            modifier.padding(horizontal = 12.dp, vertical = 6.dp)
         } else {
             modifier
         }
@@ -722,6 +704,7 @@ fun AgentChatInputSection(
                                 .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 0.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        com.ai.assistance.operit.ui.theme.ToolWaitBadge(inputState)
                         Text(
                             text = processingMessage,
                             style = MaterialTheme.typography.bodySmall,
@@ -732,27 +715,9 @@ fun AgentChatInputSection(
                 }
             }
 
-            if (attachments.isNotEmpty()) {
-                LazyRow(
-                    modifier =
-                        Modifier.fillMaxWidth()
-                            .padding(start = 12.dp, end = 12.dp, top = 0.dp, bottom = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.Bottom,
-                ) {
-                    items(attachments) { attachment ->
-                        AttachmentChip(
-                            attachmentInfo = attachment,
-                            onRemove = { onRemoveAttachment(attachment.filePath) },
-                            onInsert = { onInsertAttachment(attachment) },
-                        )
-                    }
-                }
-            }
-
             val inputCardShape =
                 if (chatInputFloating) {
-                    RoundedCornerShape(22.dp)
+                    RoundedCornerShape(26.dp)
                 } else {
                     RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
                 }
@@ -827,10 +792,9 @@ fun AgentChatInputSection(
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                 ) {
+                    PendingAttachmentRow(attachments, onRemoveAttachment, onInsertAttachment)
                     OutlinedTextField(
-                        value = userMessage,
-                        onValueChange = onUserMessageChange,
-                        visualTransformation = mentionVisualTransformation,
+                        state = richInputState,
                         placeholder = {
                             Text(
                                 if (isWorkspaceOpen) {
@@ -841,21 +805,14 @@ fun AgentChatInputSection(
                                 style = inputTextStyle,
                             )
                         },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).onPreviewKeyEvent(onEnterToSendKeyEvent),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).contentReceiver(imagePasteReceiver).onPreviewKeyEvent(onEnterToSendKeyEvent),
                         textStyle = inputTextStyle,
-                        maxLines = 6,
-                        minLines = 1,
-                        singleLine = false,
+                        lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 1, maxHeightInLines = 6),
                         keyboardOptions =
                             KeyboardOptions(
                                 imeAction = if (enableEnterToSend) ImeAction.Send else ImeAction.Default
                             ),
-                        keyboardActions =
-                            if (enableEnterToSend) {
-                                KeyboardActions(onSend = { handleEnterSendAction() })
-                            } else {
-                                KeyboardActions()
-                            },
+                        onKeyboardAction = { if (enableEnterToSend) handleEnterSendAction() },
                         colors =
                             OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = Color.Transparent,
@@ -866,15 +823,6 @@ fun AgentChatInputSection(
                                 disabledContainerColor = Color.Transparent,
                             ),
                         shape = RoundedCornerShape(14.dp),
-                        trailingIcon = {
-                            IconButton(onClick = { showFullscreenInput.value = true }) {
-                                Icon(
-                                    imageVector = Icons.Default.Fullscreen,
-                                    contentDescription = stringResource(R.string.chat_fullscreen_input),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        },
                         enabled = !isProcessing || allowTextInputWhileProcessing,
                     )
 
@@ -989,7 +937,7 @@ fun AgentChatInputSection(
 
                         val actionButtonBackground =
                             when {
-                                showCancelAction -> MaterialTheme.colorScheme.error
+                                showCancelAction -> lerp(colorScheme.surfaceVariant, colorScheme.primary, 0.16f)
                                 showQueueAction -> MaterialTheme.colorScheme.tertiary
                                 canSendMessage ->
                                     if (isOverTokenLimit) {
@@ -1002,7 +950,7 @@ fun AgentChatInputSection(
 
                         val actionButtonIconTint =
                             when {
-                                showCancelAction -> MaterialTheme.colorScheme.onError
+                                showCancelAction -> lerp(colorScheme.onSurface, colorScheme.primary, 0.25f)
                                 showQueueAction -> MaterialTheme.colorScheme.onTertiary
                                 canSendMessage ->
                                     if (isOverTokenLimit) {
@@ -1021,17 +969,18 @@ fun AgentChatInputSection(
                                 CircularProgressIndicator(
                                     progress = { processingProgressValue },
                                     modifier = Modifier.fillMaxSize(),
-                                    color = processingProgressColor,
-                                    trackColor = processingProgressColor.copy(alpha = 0.2f),
-                                    strokeWidth = 2.dp,
+                                    color = if (showCancelAction) colorScheme.primary.copy(alpha = 0.72f) else processingProgressColor,
+                                    trackColor = if (showCancelAction) colorScheme.primary.copy(alpha = 0.14f) else processingProgressColor.copy(alpha = 0.2f),
+                                    strokeWidth = if (showCancelAction) 1.5.dp else 2.dp,
                                 )
                             }
 
                             Box(
                                 modifier =
                                     Modifier
-                                        .size(36.dp)
-                                        .background(actionButtonBackground, CircleShape)
+                                        .size(if (showCancelAction) 34.dp else 36.dp)
+                                        .clip(CircleShape)
+                                        .background(actionButtonBackground)
                                         .clickable(
                                             enabled = sendButtonEnabled,
                                             onClick = {
@@ -1065,7 +1014,7 @@ fun AgentChatInputSection(
                                 Icon(
                                     imageVector =
                                         when {
-                                            showCancelAction -> Icons.Default.Close
+                                            showCancelAction -> Icons.Rounded.Stop
                                             showQueueAction -> Icons.Default.Add
                                             canSendMessage -> Icons.AutoMirrored.Filled.Send
                                             else -> Icons.Default.Mic
@@ -1078,7 +1027,7 @@ fun AgentChatInputSection(
                                             else -> context.getString(R.string.voice_input)
                                         },
                                     tint = actionButtonIconTint,
-                                    modifier = Modifier.size(18.dp),
+                                    modifier = Modifier.size(if (showCancelAction) 26.dp else 18.dp),
                                 )
                             }
                         }
@@ -1127,10 +1076,9 @@ fun AgentChatInputSection(
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                     ) {
+                        PendingAttachmentRow(attachments, onRemoveAttachment, onInsertAttachment)
                         OutlinedTextField(
-                            value = userMessage,
-                            onValueChange = onUserMessageChange,
-                            visualTransformation = mentionVisualTransformation,
+                            state = richInputState,
                             placeholder = {
                                 Text(
                                     if (isWorkspaceOpen) {
@@ -1141,21 +1089,14 @@ fun AgentChatInputSection(
                                     style = inputTextStyle,
                                 )
                             },
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).onPreviewKeyEvent(onEnterToSendKeyEvent),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).contentReceiver(imagePasteReceiver).onPreviewKeyEvent(onEnterToSendKeyEvent),
                             textStyle = inputTextStyle,
-                            maxLines = 6,
-                            minLines = 1,
-                            singleLine = false,
+                            lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 1, maxHeightInLines = 6),
                             keyboardOptions =
                                 KeyboardOptions(
                                     imeAction = if (enableEnterToSend) ImeAction.Send else ImeAction.Default
                                 ),
-                            keyboardActions =
-                                if (enableEnterToSend) {
-                                    KeyboardActions(onSend = { handleEnterSendAction() })
-                                } else {
-                                    KeyboardActions()
-                                },
+                            onKeyboardAction = { if (enableEnterToSend) handleEnterSendAction() },
                             colors =
                                 OutlinedTextFieldDefaults.colors(
                                     focusedBorderColor = Color.Transparent,
@@ -1166,15 +1107,6 @@ fun AgentChatInputSection(
                                     disabledContainerColor = Color.Transparent,
                                 ),
                             shape = RoundedCornerShape(14.dp),
-                            trailingIcon = {
-                                IconButton(onClick = { showFullscreenInput.value = true }) {
-                                    Icon(
-                                        imageVector = Icons.Default.Fullscreen,
-                                        contentDescription = stringResource(R.string.chat_fullscreen_input),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            },
                             enabled = !isProcessing || allowTextInputWhileProcessing,
                         )
 
@@ -1289,7 +1221,7 @@ fun AgentChatInputSection(
 
                             val actionButtonBackground =
                                 when {
-                                    showCancelAction -> MaterialTheme.colorScheme.error
+                                    showCancelAction -> lerp(colorScheme.surfaceVariant, colorScheme.primary, 0.16f)
                                     showQueueAction -> MaterialTheme.colorScheme.tertiary
                                     canSendMessage ->
                                         if (isOverTokenLimit) {
@@ -1302,7 +1234,7 @@ fun AgentChatInputSection(
 
                             val actionButtonIconTint =
                                 when {
-                                    showCancelAction -> MaterialTheme.colorScheme.onError
+                                    showCancelAction -> lerp(colorScheme.onSurface, colorScheme.primary, 0.25f)
                                     showQueueAction -> MaterialTheme.colorScheme.onTertiary
                                     canSendMessage ->
                                         if (isOverTokenLimit) {
@@ -1321,17 +1253,18 @@ fun AgentChatInputSection(
                                     CircularProgressIndicator(
                                         progress = { processingProgressValue },
                                         modifier = Modifier.fillMaxSize(),
-                                        color = processingProgressColor,
-                                        trackColor = processingProgressColor.copy(alpha = 0.2f),
-                                        strokeWidth = 2.dp,
+                                        color = if (showCancelAction) colorScheme.primary.copy(alpha = 0.72f) else processingProgressColor,
+                                        trackColor = if (showCancelAction) colorScheme.primary.copy(alpha = 0.14f) else processingProgressColor.copy(alpha = 0.2f),
+                                        strokeWidth = if (showCancelAction) 1.5.dp else 2.dp,
                                     )
                                 }
 
                                 Box(
                                     modifier =
                                         Modifier
-                                            .size(36.dp)
-                                            .background(actionButtonBackground, CircleShape)
+                                            .size(if (showCancelAction) 34.dp else 36.dp)
+                                            .clip(CircleShape)
+                                            .background(actionButtonBackground)
                                             .clickable(
                                                 enabled = sendButtonEnabled,
                                                 onClick = {
@@ -1365,7 +1298,7 @@ fun AgentChatInputSection(
                                     Icon(
                                         imageVector =
                                             when {
-                                                showCancelAction -> Icons.Default.Close
+                                                showCancelAction -> Icons.Rounded.Stop
                                                 showQueueAction -> Icons.Default.Add
                                                 canSendMessage -> Icons.AutoMirrored.Filled.Send
                                                 else -> Icons.Default.Mic
@@ -1378,7 +1311,7 @@ fun AgentChatInputSection(
                                                 else -> context.getString(R.string.voice_input)
                                             },
                                         tint = actionButtonIconTint,
-                                        modifier = Modifier.size(18.dp),
+                                        modifier = Modifier.size(if (showCancelAction) 26.dp else 18.dp),
                                     )
                                 }
                             }
@@ -1424,8 +1357,6 @@ fun AgentChatInputSection(
                     showExtraSettingsPopup.value = false
                     onNavigateToMemoryBase()
                 },
-                enableMemoryAutoUpdate = enableMemoryAutoUpdate,
-                onToggleMemoryAutoUpdate = onToggleMemoryAutoUpdate,
                 currentChatId = currentChatId,
                 featureStates = featureStates,
                 onToggleFeature = onToggleFeature,
@@ -1445,7 +1376,6 @@ fun AgentChatInputSection(
                 toolOrder = toolOrder,
                 onSaveToolOrder = onSaveToolOrder,
                 onNavigateToPackageManager = onNavigateToPackageManager,
-                onManualMemoryUpdate = onManualMemoryUpdate,
                 onDismiss = { showExtraSettingsPopup.value = false },
             )
 
@@ -1462,1878 +1392,6 @@ fun AgentChatInputSection(
                 onTakePhoto = onTakePhoto,
                 onDismiss = { setShowAttachmentPanel(false) },
             )
-
-            if (showFullscreenInput.value) {
-                FullscreenInputDialog(
-                    value = userMessage,
-                    onValueChange = onUserMessageChange,
-                    onDismiss = { showFullscreenInput.value = false },
-                    onConfirm = { showFullscreenInput.value = false },
-                )
-            }
         }
     }
 }
-
-@Composable
-private fun AgentModelSelectorPopup(
-    visible: Boolean,
-    popupContainerColor: Color,
-    configSummaries: List<ModelConfigSummary>,
-    currentConfigMapping: FunctionConfigMapping,
-    enableThinkingMode: Boolean,
-    onToggleThinkingMode: () -> Unit,
-    thinkingOptionId: String,
-    onThinkingOptionIdChange: (String) -> Unit,
-    enableMaxContextMode: Boolean,
-    onToggleEnableMaxContextMode: () -> Unit,
-    baseContextLengthInK: Float,
-    maxContextLengthInK: Float,
-    currentChatId: String?,
-    featureStates: Map<String, Boolean>,
-    onToggleFeature: (String) -> Unit,
-    inputMenuRuntime: String,
-    onSelectModel: (String, Int) -> Unit,
-    onManageModels: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    if (!visible) return
-
-    var showThinkingDropdown by remember { mutableStateOf(false) }
-    var infoPopupContent by remember { mutableStateOf<Pair<String, String>?>(null) }
-    val context = LocalContext.current
-    val inputMenuToggles = InputMenuTogglePluginRegistry.changeVersion.collectAsState().value.let {
-        InputMenuTogglePluginRegistry.createToggles(
-            params = InputMenuToggleHookParams(
-                context = context,
-                chatId = currentChatId,
-                featureStates = featureStates,
-                onToggleFeature = onToggleFeature,
-                runtime = inputMenuRuntime
-            )
-        )
-    }
-    val inputMenuTogglesBySlot = inputMenuToggles.groupBy { InputMenuToggleSlots.normalize(it.slot) }
-    val currentConfig = configSummaries.find { it.id == currentConfigMapping.configId }
-    val currentModelName = currentConfig?.let { config ->
-        val validIndex = getValidModelIndex(config.modelName, currentConfigMapping.modelIndex)
-        getModelByIndex(config.modelName, validIndex)
-    }.orEmpty()
-    var thinkingQualityMapping by remember(
-        currentConfig?.id,
-        currentConfig?.apiProviderTypeId,
-        currentConfig?.apiEndpoint,
-        currentConfig?.thinkingConfigurations,
-        currentModelName,
-    ) { mutableStateOf<ThinkingQualityMapping?>(null) }
-    LaunchedEffect(
-        currentConfig?.id,
-        currentConfig?.apiProviderTypeId,
-        currentConfig?.apiEndpoint,
-        currentConfig?.thinkingConfigurations,
-        currentModelName
-    ) {
-        thinkingQualityMapping = ThinkingQualityMappingRegistry.resolveForModel(
-            providerTypeId = currentConfig?.apiProviderTypeId.orEmpty(),
-            modelName = currentModelName,
-            apiEndpoint = currentConfig?.apiEndpoint.orEmpty(),
-            thinkingConfigurations = currentConfig?.thinkingConfigurations.orEmpty(),
-        )
-    }
-    LaunchedEffect(thinkingQualityMapping, thinkingOptionId) {
-        val firstOption = thinkingQualityMapping?.options?.firstOrNull()
-        if (firstOption != null && thinkingQualityMapping?.optionFor(thinkingOptionId) == null) {
-            onThinkingOptionIdChange(firstOption.id)
-        }
-    }
-
-    Popup(
-        alignment = Alignment.TopStart,
-        onDismissRequest = onDismiss,
-        properties =
-            PopupProperties(
-                focusable = true,
-                dismissOnBackPress = true,
-                dismissOnClickOutside = false,
-            ),
-    ) {
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onDismiss,
-                    ),
-            contentAlignment = Alignment.BottomEnd,
-        ) {
-            Card(
-                modifier =
-                    Modifier
-                        .padding(bottom = 44.dp, end = 12.dp)
-                        .width(300.dp)
-                        .heightIn(max = 420.dp)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = {},
-                        ),
-                shape = RoundedCornerShape(8.dp),
-                colors =
-                    CardDefaults.cardColors(
-                        containerColor = popupContainerColor,
-                    ),
-                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
-            ) {
-                Column(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp)
-                            .verticalScroll(rememberScrollState()),
-                ) {
-                    AgentThinkingSettingsItem(
-                        popupContainerColor = popupContainerColor,
-                        enableThinkingMode = enableThinkingMode || thinkingQualityMapping?.reasoningRequired == true,
-                        onToggleThinkingMode = if (thinkingQualityMapping?.reasoningRequired == true) ({}) else onToggleThinkingMode,
-                        thinkingOptionId = thinkingOptionId,
-                        thinkingQualityMapping = thinkingQualityMapping,
-                        onThinkingOptionIdChange = { optionId ->
-                            onThinkingOptionIdChange(optionId)
-                        },
-                        thinkingSlotToggles = inputMenuTogglesBySlot[InputMenuToggleSlots.THINKING].orEmpty(),
-                        expanded = showThinkingDropdown,
-                        onExpandedChange = { showThinkingDropdown = it },
-                        onInfoClick = {
-                            infoPopupContent =
-                                context.getString(R.string.thinking_settings) to
-                                    context.getString(R.string.thinking_settings_desc)
-                        },
-                        onThinkingModeInfoClick = {
-                            infoPopupContent =
-                                context.getString(R.string.thinking_mode) to
-                                    context.getString(R.string.thinking_mode_desc)
-                        },
-                        onThinkingQualityInfoClick = {
-                            infoPopupContent =
-                                context.getString(R.string.thinking_quality) to
-                                    context.getString(R.string.thinking_quality_desc)
-                        },
-                        onToggleInfoClick = { title, description ->
-                            infoPopupContent = title to description
-                        },
-                    )
-                    inputMenuTogglesBySlot[InputMenuToggleSlots.MODEL].orEmpty().forEach { toggle ->
-                        AgentInputMenuToggleSettingItem(
-                            toggle = toggle,
-                            onInfoClick = { title, description -> infoPopupContent = title to description },
-                        )
-                    }
-                    inputMenuTogglesBySlot[InputMenuToggleSlots.TOOLS].orEmpty().forEach { toggle ->
-                        AgentInputMenuToggleSettingItem(
-                            toggle = toggle,
-                            onInfoClick = { title, description -> infoPopupContent = title to description },
-                        )
-                    }
-                    inputMenuTogglesBySlot[InputMenuToggleSlots.GENERAL].orEmpty().forEach { toggle ->
-                        AgentInputMenuToggleSettingItem(
-                            toggle = toggle,
-                            onInfoClick = { title, description -> infoPopupContent = title to description },
-                        )
-                    }
-                    AgentMaxContextSettingItem(
-                        enableMaxContextMode = enableMaxContextMode,
-                        onToggleEnableMaxContextMode = onToggleEnableMaxContextMode,
-                        onInfoClick = {
-                            val normalLengthText =
-                                if (baseContextLengthInK % 1f == 0f) {
-                                    baseContextLengthInK.toInt().toString()
-                                } else {
-                                    String.format("%.1f", baseContextLengthInK)
-                                }
-                            val maxLengthText =
-                                if (maxContextLengthInK % 1f == 0f) {
-                                    maxContextLengthInK.toInt().toString()
-                                } else {
-                                    String.format("%.1f", maxContextLengthInK)
-                                }
-                            infoPopupContent =
-                                context.getString(R.string.max_mode_title) to
-                                    context.getString(
-                                        R.string.max_mode_info,
-                                        normalLengthText,
-                                        maxLengthText,
-                                    )
-                        },
-                    )
-                    AgentModelSelectorItem(
-                        popupContainerColor = popupContainerColor,
-                        configSummaries = configSummaries,
-                        currentConfigMapping = currentConfigMapping,
-                        onSelectModel = onSelectModel,
-                        expanded = true,
-                        onExpandedChange = {},
-                        allowCollapse = false,
-                        onManageClick = onManageModels,
-                        onInfoClick = {
-                            infoPopupContent =
-                                context.getString(R.string.model_config) to
-                                    context.getString(R.string.model_config_desc)
-                        },
-                    )
-                }
-            }
-            infoPopupContent?.let { content ->
-                AgentInfoPopup(
-                    popupContainerColor = popupContainerColor,
-                    infoPopupContent = content,
-                    onDismiss = { infoPopupContent = null },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun AgentThinkingSettingsItem(
-    popupContainerColor: Color,
-    enableThinkingMode: Boolean,
-    onToggleThinkingMode: () -> Unit,
-    thinkingOptionId: String,
-    thinkingQualityMapping: ThinkingQualityMapping?,
-    onThinkingOptionIdChange: (String) -> Unit,
-    thinkingSlotToggles: List<InputMenuToggleDefinition>,
-    expanded: Boolean,
-    onExpandedChange: (Boolean) -> Unit,
-    onInfoClick: () -> Unit,
-    onThinkingModeInfoClick: () -> Unit,
-    onThinkingQualityInfoClick: () -> Unit,
-    onToggleInfoClick: (String, String) -> Unit,
-) {
-    val thinkingTypeText =
-        when {
-            enableThinkingMode -> stringResource(R.string.thinking_type_mode)
-            else -> stringResource(R.string.thinking_type_off)
-        }
-
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 36.dp)
-                .clickable { onExpandedChange(!expanded) }
-                .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = Icons.Rounded.Psychology,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-            modifier = Modifier.size(16.dp),
-        )
-        IconButton(onClick = onInfoClick, modifier = Modifier.size(24.dp)) {
-            Icon(
-                imageVector = Icons.Outlined.Info,
-                contentDescription = stringResource(R.string.details),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                modifier = Modifier.size(16.dp),
-            )
-        }
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
-            text = stringResource(R.string.thinking_settings) + ":",
-            fontSize = 13.sp,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
-            text = thinkingTypeText,
-            fontSize = 13.sp,
-            color = MaterialTheme.colorScheme.primary,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.weight(1f),
-        )
-        Icon(
-            imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-            contentDescription = null,
-            modifier = Modifier.size(20.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-        )
-    }
-
-    if (expanded) {
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .background(popupContainerColor)
-                    .padding(horizontal = 12.dp),
-        ) {
-            AgentThinkingSubSettingItem(
-                title = stringResource(R.string.thinking_mode),
-                icon = if (enableThinkingMode) Icons.Rounded.Psychology else Icons.Outlined.Psychology,
-                iconTint =
-                    if (enableThinkingMode) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                    },
-                isChecked = enableThinkingMode,
-                onToggle = onToggleThinkingMode,
-                onInfoClick = onThinkingModeInfoClick,
-            )
-            if (enableThinkingMode) {
-                thinkingQualityMapping
-                    ?.takeIf { it.control == ThinkingQualityControl.LEVELS }
-                    ?.let { mapping ->
-                        ThinkingQualitySlider(
-                            label = stringResource(R.string.thinking_quality),
-                            mapping = mapping,
-                            value = thinkingOptionId,
-                            onValueChange = onThinkingOptionIdChange,
-                            onInfoClick = onThinkingQualityInfoClick,
-                        )
-                    }
-            }
-            thinkingSlotToggles.forEach { toggle ->
-                AgentInputMenuToggleSettingItem(
-                    toggle = toggle,
-                    onInfoClick = onToggleInfoClick,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun AgentThinkingSubSettingItem(
-    title: String,
-    icon: ImageVector,
-    iconTint: Color,
-    isChecked: Boolean,
-    onToggle: () -> Unit,
-    onInfoClick: () -> Unit,
-) {
-    Box(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(4.dp))
-                .background(
-                    if (isChecked) {
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
-                    } else {
-                        Color.Transparent
-                    },
-                )
-                .toggleable(
-                    value = isChecked,
-                    onValueChange = { onToggle() },
-                    role = Role.Switch,
-                )
-                .heightIn(min = 36.dp)
-                .padding(horizontal = 8.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxSize(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = iconTint,
-                modifier = Modifier.size(16.dp),
-            )
-            IconButton(onClick = onInfoClick, modifier = Modifier.size(24.dp)) {
-                Icon(
-                    imageVector = Icons.Outlined.Info,
-                    contentDescription = stringResource(R.string.details),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                    modifier = Modifier.size(16.dp),
-                )
-            }
-            Text(
-                text = title,
-                fontSize = 13.sp,
-                fontWeight = if (isChecked) FontWeight.Bold else FontWeight.Normal,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                color =
-                    if (isChecked) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    },
-                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-            )
-            Switch(
-                checked = isChecked,
-                onCheckedChange = null,
-                modifier = Modifier.scale(0.65f),
-                colors =
-                    SwitchDefaults.colors(
-                        checkedThumbColor = MaterialTheme.colorScheme.primary,
-                        checkedTrackColor = MaterialTheme.colorScheme.primaryContainer,
-                        uncheckedThumbColor = MaterialTheme.colorScheme.outline,
-                        uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
-                    ),
-            )
-        }
-    }
-}
-
-@Composable
-private fun AgentMaxContextSettingItem(
-    enableMaxContextMode: Boolean,
-    onToggleEnableMaxContextMode: () -> Unit,
-    onInfoClick: () -> Unit,
-) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 36.dp)
-                .padding(horizontal = 12.dp)
-                .toggleable(
-                    value = enableMaxContextMode,
-                    onValueChange = { onToggleEnableMaxContextMode() },
-                    role = Role.Switch,
-                ),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = Icons.Default.Whatshot,
-            contentDescription = null,
-            tint =
-                if (enableMaxContextMode) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                },
-            modifier = Modifier.size(16.dp),
-        )
-        IconButton(onClick = onInfoClick, modifier = Modifier.size(24.dp)) {
-            Icon(
-                imageVector = Icons.Outlined.Info,
-                contentDescription = stringResource(R.string.details),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                modifier = Modifier.size(16.dp),
-            )
-        }
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
-            text = stringResource(R.string.max_mode_title),
-            fontSize = 13.sp,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        Switch(
-            checked = enableMaxContextMode,
-            onCheckedChange = null,
-            modifier = Modifier.scale(0.65f),
-            colors =
-                SwitchDefaults.colors(
-                    checkedThumbColor = MaterialTheme.colorScheme.primary,
-                    checkedTrackColor = MaterialTheme.colorScheme.primaryContainer,
-                    uncheckedThumbColor = MaterialTheme.colorScheme.outline,
-                    uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
-                ),
-        )
-    }
-}
-
-@Composable
-private fun AgentModelSelectorItem(
-    popupContainerColor: Color,
-    configSummaries: List<ModelConfigSummary>,
-    currentConfigMapping: FunctionConfigMapping,
-    onSelectModel: (String, Int) -> Unit,
-    expanded: Boolean,
-    onExpandedChange: (Boolean) -> Unit,
-    allowCollapse: Boolean = true,
-    onManageClick: () -> Unit,
-    onInfoClick: () -> Unit,
-) {
-    val context = LocalContext.current
-    val showAutoGlmError: () -> Unit = {
-        Toast.makeText(
-            context,
-            context.getString(R.string.chat_autoglm_warning),
-            Toast.LENGTH_LONG,
-        ).show()
-    }
-
-    val currentConfig = configSummaries.find { it.id == currentConfigMapping.configId }
-    var expandedConfigId by remember { mutableStateOf<String?>(null) }
-    val currentModelName =
-        currentConfig?.let { config ->
-            val validIndex = getValidModelIndex(config.modelName, currentConfigMapping.modelIndex)
-            getModelByIndex(config.modelName, validIndex)
-        } ?: stringResource(R.string.not_selected)
-
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 36.dp)
-                .then(
-                    if (allowCollapse) {
-                        Modifier.clickable { onExpandedChange(!expanded) }
-                    } else {
-                        Modifier
-                    },
-                )
-                .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = Icons.Outlined.DataObject,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-            modifier = Modifier.size(16.dp),
-        )
-        IconButton(onClick = onInfoClick, modifier = Modifier.size(24.dp)) {
-            Icon(
-                imageVector = Icons.Outlined.Info,
-                contentDescription = stringResource(R.string.details),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                modifier = Modifier.size(16.dp),
-            )
-        }
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
-            text = stringResource(R.string.model) + ":",
-            fontSize = 13.sp,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
-            text = currentModelName.ifEmpty { stringResource(R.string.not_selected) },
-            fontSize = 13.sp,
-            color = MaterialTheme.colorScheme.primary,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.weight(1f),
-        )
-        if (allowCollapse) {
-            Icon(
-                imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                contentDescription = null,
-                modifier = Modifier.size(20.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-            )
-        }
-    }
-
-    if (expanded) {
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .background(popupContainerColor)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-        ) {
-            if (configSummaries.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.no_models_available),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                )
-            } else {
-                configSummaries.forEach { config ->
-                    val isSelected = config.id == currentConfigMapping.configId
-                    val modelList = getModelList(config.modelName)
-                    val hasMultipleModels = modelList.size > 1
-                    val isExpanded = expandedConfigId == config.id
-
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Box(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(
-                                        if (isSelected) {
-                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
-                                        } else {
-                                            Color.Transparent
-                                        },
-                                    )
-                                    .clickable {
-                                        if (hasMultipleModels) {
-                                            expandedConfigId = if (isExpanded) null else config.id
-                                        } else {
-                                            val singleModelName = modelList.firstOrNull().orEmpty()
-                                            if (singleModelName.contains("autoglm", ignoreCase = true)) {
-                                                showAutoGlmError()
-                                            } else {
-                                                onSelectModel(config.id, 0)
-                                                onExpandedChange(false)
-                                            }
-                                        }
-                                    }
-                                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = config.name,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                    color =
-                                        if (isSelected) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface
-                                        },
-                                    fontSize = 13.sp,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                if (hasMultipleModels) {
-                                    Text(
-                                        text = stringResource(R.string.chat_model_count, modelList.size),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        fontSize = 10.sp,
-                                    )
-                                    Icon(
-                                        imageVector =
-                                            if (isExpanded) {
-                                                Icons.Default.KeyboardArrowUp
-                                            } else {
-                                                Icons.Default.KeyboardArrowDown
-                                            },
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                } else {
-                                    Text(
-                                        text = config.modelName,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        fontSize = 11.sp,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        }
-
-                        if (hasMultipleModels && isExpanded) {
-                            Column(
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .background(popupContainerColor)
-                                        .padding(start = 16.dp, top = 4.dp, bottom = 4.dp, end = 8.dp),
-                            ) {
-                                val validIndex =
-                                    getValidModelIndex(config.modelName, currentConfigMapping.modelIndex)
-                                modelList.forEachIndexed { index, modelName ->
-                                    val isModelSelected = isSelected && validIndex == index
-                                    Box(
-                                        modifier =
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .clip(RoundedCornerShape(4.dp))
-                                                .background(
-                                                    if (isModelSelected) {
-                                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
-                                                    } else {
-                                                        Color.Transparent
-                                                    },
-                                                )
-                                                .clickable {
-                                                    if (modelName.contains("autoglm", ignoreCase = true)) {
-                                                        showAutoGlmError()
-                                                    } else {
-                                                        onSelectModel(config.id, index)
-                                                        onExpandedChange(false)
-                                                        expandedConfigId = null
-                                                    }
-                                                }
-                                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                                    ) {
-                                        Text(
-                                            text = modelName,
-                                            fontSize = 12.sp,
-                                            fontWeight =
-                                                if (isModelSelected) {
-                                                    FontWeight.Bold
-                                                } else {
-                                                    FontWeight.Normal
-                                                },
-                                            color =
-                                                if (isModelSelected) {
-                                                    MaterialTheme.colorScheme.primary
-                                                } else {
-                                                    MaterialTheme.colorScheme.onSurface
-                                                },
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                    if (index < modelList.size - 1) {
-                                        Spacer(modifier = Modifier.height(2.dp))
-                                    }
-                                }
-                            }
-                        }
-                        if (configSummaries.last() != config) {
-                            Spacer(modifier = Modifier.height(4.dp))
-                        }
-                    }
-                }
-            }
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .height(30.dp)
-                        .clickable(onClick = onManageClick),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = stringResource(R.string.manage_config),
-                    color = MaterialTheme.colorScheme.primary,
-                    fontSize = 13.sp,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun AgentExtraSettingsPopup(
-    visible: Boolean,
-    popupContainerColor: Color,
-    preferenceProfiles: List<MemorySpace>,
-    currentProfileId: String,
-    onSelectMemory: (String) -> Unit,
-    onManageMemory: () -> Unit,
-    enableMemoryAutoUpdate: Boolean,
-    onToggleMemoryAutoUpdate: () -> Unit,
-    currentChatId: String?,
-    featureStates: Map<String, Boolean>,
-    onToggleFeature: (String) -> Unit,
-    inputMenuRuntime: String,
-    isAutoReadEnabled: Boolean,
-    onToggleAutoRead: () -> Unit,
-    permissionLevel: PermissionLevel,
-    onSetPermissionLevel: (PermissionLevel) -> Unit,
-    enableTools: Boolean,
-    onToggleTools: () -> Unit,
-    disableStreamOutput: Boolean,
-    onToggleDisableStreamOutput: () -> Unit,
-    disableUserPreferenceDescription: Boolean,
-    onToggleDisableUserPreferenceDescription: () -> Unit,
-    toolPromptVisibility: Map<String, Boolean>,
-    onSaveToolPromptVisibilityMap: (Map<String, Boolean>) -> Unit,
-    toolOrder: List<String> = emptyList(),
-    onSaveToolOrder: (List<String>) -> Unit = {},
-    onNavigateToPackageManager: () -> Unit,
-    onManualMemoryUpdate: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    if (!visible) return
-
-    var showMemoryDropdown by remember { mutableStateOf(false) }
-    var showToolPermissionDropdown by remember { mutableStateOf(false) }
-    var showBehaviorDropdown by remember { mutableStateOf(false) }
-    var showPluginDropdown by remember { mutableStateOf(false) }
-    var showToolPromptManagerDialog by remember { mutableStateOf(false) }
-    var infoPopupContent by remember { mutableStateOf<Pair<String, String>?>(null) }
-    val context = LocalContext.current
-    val inputMenuToggles = InputMenuTogglePluginRegistry.changeVersion.collectAsState().value.let {
-        InputMenuTogglePluginRegistry.createToggles(
-            params = InputMenuToggleHookParams(
-                context = context,
-                chatId = currentChatId,
-                featureStates = featureStates,
-                onToggleFeature = onToggleFeature,
-                runtime = inputMenuRuntime
-            )
-        )
-    }
-    val inputMenuTogglesBySlot = inputMenuToggles.groupBy { toggle -> InputMenuToggleSlots.normalize(toggle.slot) }
-    val defaultInputMenuToggles = inputMenuTogglesBySlot[InputMenuToggleSlots.DEFAULT].orEmpty()
-    val pluginInputMenuToggles =
-        inputMenuTogglesBySlot[InputMenuToggleSlots.GENERAL].orEmpty() + defaultInputMenuToggles
-    val scope = rememberCoroutineScope()
-
-    val buildMemoryAutoSaveDetail: suspend () -> String = {
-        val pendingCandidateCount =
-            MemoryAutoSaveCandidateRepository(context, currentProfileId).countPendingAndFailedCandidates()
-        val minutesUntilNextSave =
-            MemoryAutoSaveScheduler.getInstance()?.getMinutesUntilNextRun(currentProfileId)
-                ?: MemorySearchSettingsPreferences(context, currentProfileId).loadAutoSaveIntervalMinutes().toLong()
-        context.getString(
-            R.string.memory_auto_update_runtime_status,
-            pendingCandidateCount,
-            minutesUntilNextSave
-        )
-    }
-
-    Popup(
-        alignment = Alignment.TopStart,
-        onDismissRequest = onDismiss,
-        properties =
-            PopupProperties(
-                focusable = true,
-                dismissOnBackPress = true,
-                dismissOnClickOutside = false,
-            ),
-    ) {
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onDismiss,
-                    ),
-            contentAlignment = Alignment.BottomEnd,
-        ) {
-            Card(
-                modifier =
-                    Modifier
-                        .padding(bottom = 44.dp, end = 12.dp)
-                        .width(300.dp)
-                        .heightIn(max = 420.dp)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = {},
-                        ),
-                shape = RoundedCornerShape(8.dp),
-                colors =
-                    CardDefaults.cardColors(
-                        containerColor = popupContainerColor,
-                    ),
-                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
-            ) {
-                Column(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp)
-                            .verticalScroll(rememberScrollState()),
-                ) {
-                    AgentMemorySelectorItem(
-                        preferenceProfiles = preferenceProfiles,
-                        currentProfileId = currentProfileId,
-                        onSelectMemory = onSelectMemory,
-                        expanded = showMemoryDropdown,
-                        onExpandedChange = { showMemoryDropdown = it },
-                        onManageClick = onManageMemory,
-                        enableMemoryAutoUpdate = enableMemoryAutoUpdate,
-                        onToggleMemoryAutoUpdate = onToggleMemoryAutoUpdate,
-                        disableUserPreferenceDescription = disableUserPreferenceDescription,
-                        onToggleDisableUserPreferenceDescription = onToggleDisableUserPreferenceDescription,
-                        onManualMemoryUpdate = {
-                            onManualMemoryUpdate()
-                            onDismiss()
-                        },
-                        onInfoClick = {
-                            infoPopupContent =
-                                context.getString(R.string.memory) to
-                                    context.getString(R.string.memory_desc)
-                        },
-                        onMemoryAutoUpdateInfoClick = {
-                            scope.launch {
-                                infoPopupContent =
-                                    context.getString(R.string.memory_auto_update) to
-                                        buildMemoryAutoSaveDetail()
-                            }
-                        },
-                        onDisableUserPreferenceDescriptionInfoClick = {
-                            infoPopupContent =
-                                context.getString(R.string.disable_user_preference_description) to
-                                    context.getString(R.string.disable_user_preference_description_desc)
-                        },
-                        onManualMemoryUpdateInfoClick = {
-                            infoPopupContent =
-                                context.getString(R.string.manual_memory_update) to
-                                    context.getString(R.string.manual_memory_update_desc)
-                        },
-                    )
-
-                    inputMenuTogglesBySlot[InputMenuToggleSlots.MEMORY].orEmpty().forEach { toggle ->
-                        AgentInputMenuToggleSettingItem(
-                            toggle = toggle,
-                            onInfoClick = { title, description -> infoPopupContent = title to description },
-                        )
-                    }
-
-                    AgentToolsPermissionGroupItem(
-                        enableTools = enableTools,
-                        permissionLevel = permissionLevel,
-                        expanded = showToolPermissionDropdown,
-                        onExpandedChange = { showToolPermissionDropdown = it },
-                        onSelectPermissionLevel = { level ->
-                            if (!enableTools && level != PermissionLevel.FORBID) {
-                                onToggleTools()
-                            }
-                            if (enableTools && level == PermissionLevel.FORBID) {
-                                onToggleTools()
-                            }
-                            if (permissionLevel != level) {
-                                onSetPermissionLevel(level)
-                            }
-                        },
-                        toolSlotToggles = inputMenuTogglesBySlot[InputMenuToggleSlots.TOOLS].orEmpty(),
-                        onToggleInfoClick = { title, description -> infoPopupContent = title to description },
-                        onManageTools = { showToolPromptManagerDialog = true },
-                        onInfoClick = {
-                            infoPopupContent =
-                                context.getString(R.string.agent_menu_tools) to
-                                    context.getString(R.string.auto_approve_desc)
-                        },
-                    )
-
-                    AgentBehaviorSettingsGroupItem(
-                        disableStreamOutput = disableStreamOutput,
-                        onToggleDisableStreamOutput = onToggleDisableStreamOutput,
-                        isAutoReadEnabled = isAutoReadEnabled,
-                        onToggleAutoRead = onToggleAutoRead,
-                        expanded = showBehaviorDropdown,
-                        onExpandedChange = { showBehaviorDropdown = it },
-                        onInfoClick = {
-                            infoPopupContent =
-                                context.getString(R.string.agent_menu_behavior) to
-                                    context.getString(R.string.disable_stream_output_desc)
-                        },
-                        onDisableStreamOutputInfoClick = {
-                            infoPopupContent =
-                                context.getString(R.string.disable_stream_output) to
-                                    context.getString(R.string.disable_stream_output_desc)
-                        },
-                        onAutoReadInfoClick = {
-                            infoPopupContent =
-                                context.getString(R.string.auto_read_message) to
-                                    context.getString(R.string.auto_read_desc)
-                        },
-                    )
-
-                    AgentPluginSettingsGroupItem(
-                        toggles = pluginInputMenuToggles,
-                        expanded = showPluginDropdown,
-                        onExpandedChange = { showPluginDropdown = it },
-                        onToggleInfoClick = { title, description -> infoPopupContent = title to description },
-                        onInfoClick = {
-                            infoPopupContent =
-                                context.getString(R.string.agent_menu_plugins) to
-                                    context.getString(R.string.manage_packages)
-                        },
-                    )
-                }
-            }
-            ToolPromptManagerDialog(
-                visible = showToolPromptManagerDialog,
-                toolPromptVisibility = toolPromptVisibility,
-                toolOrder = toolOrder,
-                onSaveToolPromptVisibilityMap = onSaveToolPromptVisibilityMap,
-                onSaveToolOrder = onSaveToolOrder,
-                onDismissRequest = { showToolPromptManagerDialog = false },
-                onManagePackagesClick = {
-                    showToolPromptManagerDialog = false
-                    onDismiss()
-                    onNavigateToPackageManager()
-                },
-            )
-            infoPopupContent?.let { content ->
-                AgentInfoPopup(
-                    popupContainerColor = popupContainerColor,
-                    infoPopupContent = content,
-                    onDismiss = { infoPopupContent = null },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun AgentMemorySelectorItem(
-    preferenceProfiles: List<MemorySpace>,
-    currentProfileId: String,
-    onSelectMemory: (String) -> Unit,
-    expanded: Boolean,
-    onExpandedChange: (Boolean) -> Unit,
-    onManageClick: () -> Unit,
-    enableMemoryAutoUpdate: Boolean,
-    onToggleMemoryAutoUpdate: () -> Unit,
-    disableUserPreferenceDescription: Boolean,
-    onToggleDisableUserPreferenceDescription: () -> Unit,
-    onManualMemoryUpdate: () -> Unit,
-    onInfoClick: () -> Unit,
-    onMemoryAutoUpdateInfoClick: () -> Unit,
-    onDisableUserPreferenceDescriptionInfoClick: () -> Unit,
-    onManualMemoryUpdateInfoClick: () -> Unit,
-) {
-    val currentProfileName =
-        preferenceProfiles.find { it.id == currentProfileId }?.name ?: stringResource(R.string.not_selected)
-
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 36.dp)
-                .clickable { onExpandedChange(!expanded) }
-                .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = Icons.Outlined.DataObject,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-            modifier = Modifier.size(16.dp),
-        )
-        IconButton(onClick = onInfoClick, modifier = Modifier.size(24.dp)) {
-            Icon(
-                imageVector = Icons.Outlined.Info,
-                contentDescription = stringResource(R.string.details),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                modifier = Modifier.size(16.dp),
-            )
-        }
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
-            text = stringResource(R.string.memory) + ":",
-            fontSize = 13.sp,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
-            text = currentProfileName,
-            fontSize = 13.sp,
-            color = MaterialTheme.colorScheme.primary,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.weight(1f),
-        )
-        Icon(
-            imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-            contentDescription = null,
-            modifier = Modifier.size(20.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-        )
-    }
-
-    if (expanded) {
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.5f))
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-        ) {
-            preferenceProfiles.forEach { profile ->
-                val isSelected = profile.id == currentProfileId
-                Box(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(
-                                if (isSelected) {
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
-                                } else {
-                                    Color.Transparent
-                                },
-                            )
-                            .clickable { onSelectMemory(profile.id) }
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
-                ) {
-                    Text(
-                        text = profile.name,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                        color =
-                            if (isSelected) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            },
-                        fontSize = 13.sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (preferenceProfiles.last() != profile) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                }
-            }
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .height(30.dp)
-                        .clickable(onClick = onManageClick),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = stringResource(R.string.manage_config),
-                    color = MaterialTheme.colorScheme.primary,
-                    fontSize = 13.sp,
-                )
-            }
-            AgentSimpleToggleSettingItem(
-                title = stringResource(R.string.memory_auto_update),
-                icon = if (enableMemoryAutoUpdate) Icons.Rounded.Save else Icons.Outlined.Save,
-                isChecked = enableMemoryAutoUpdate,
-                onToggle = onToggleMemoryAutoUpdate,
-                onInfoClick = onMemoryAutoUpdateInfoClick,
-            )
-            AgentSimpleToggleSettingItem(
-                title = stringResource(R.string.disable_user_preference_description),
-                icon = Icons.Outlined.DataObject,
-                isChecked = disableUserPreferenceDescription,
-                onToggle = onToggleDisableUserPreferenceDescription,
-                onInfoClick = onDisableUserPreferenceDescriptionInfoClick,
-            )
-            AgentActionSettingItem(
-                title = stringResource(R.string.manual_memory_update),
-                icon = Icons.Outlined.Save,
-                onClick = onManualMemoryUpdate,
-                onInfoClick = onManualMemoryUpdateInfoClick,
-            )
-        }
-    }
-}
-
-@Composable
-private fun AgentSettingsGroupHeader(
-    title: String,
-    value: String,
-    icon: ImageVector,
-    expanded: Boolean,
-    onExpandedChange: (Boolean) -> Unit,
-    onInfoClick: () -> Unit,
-) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 36.dp)
-                .clickable { onExpandedChange(!expanded) }
-                .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-            modifier = Modifier.size(16.dp),
-        )
-        IconButton(onClick = onInfoClick, modifier = Modifier.size(24.dp)) {
-            Icon(
-                imageVector = Icons.Outlined.Info,
-                contentDescription = stringResource(R.string.details),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                modifier = Modifier.size(16.dp),
-            )
-        }
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
-            text = title,
-            fontSize = 13.sp,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
-            text = value,
-            fontSize = 13.sp,
-            color = MaterialTheme.colorScheme.primary,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.weight(1f),
-        )
-        Icon(
-            imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-            contentDescription = null,
-            modifier = Modifier.size(20.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-        )
-    }
-}
-
-@Composable
-private fun AgentToolsPermissionGroupItem(
-    enableTools: Boolean,
-    permissionLevel: PermissionLevel,
-    expanded: Boolean,
-    onExpandedChange: (Boolean) -> Unit,
-    onSelectPermissionLevel: (PermissionLevel) -> Unit,
-    toolSlotToggles: List<InputMenuToggleDefinition>,
-    onToggleInfoClick: (String, String) -> Unit,
-    onManageTools: () -> Unit,
-    onInfoClick: () -> Unit,
-) {
-    val effectiveLevel = if (enableTools) permissionLevel else PermissionLevel.FORBID
-    val valueText =
-        when (effectiveLevel) {
-            PermissionLevel.ALLOW -> stringResource(R.string.permission_level_allow)
-            PermissionLevel.ASK -> stringResource(R.string.permission_level_ask)
-            PermissionLevel.FORBID -> stringResource(R.string.agent_menu_permission_disabled)
-        }
-
-    AgentSettingsGroupHeader(
-        title = stringResource(R.string.agent_menu_tools),
-        value = valueText,
-        icon = Icons.Outlined.Security,
-        expanded = expanded,
-        onExpandedChange = onExpandedChange,
-        onInfoClick = onInfoClick,
-    )
-
-    if (expanded) {
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.5f))
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-        ) {
-            AgentPermissionSegmentedControl(
-                selectedLevel = effectiveLevel,
-                onSelectPermissionLevel = onSelectPermissionLevel,
-            )
-            toolSlotToggles.forEach { toggle ->
-                AgentInputMenuToggleSettingItem(
-                    toggle = toggle,
-                    onInfoClick = onToggleInfoClick,
-                )
-            }
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .height(30.dp)
-                        .clickable(onClick = onManageTools),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = stringResource(R.string.manage_tools),
-                    color = MaterialTheme.colorScheme.primary,
-                    fontSize = 13.sp,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun AgentPermissionSegmentedControl(
-    selectedLevel: PermissionLevel,
-    onSelectPermissionLevel: (PermissionLevel) -> Unit,
-) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 32.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = stringResource(R.string.permission_level),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 12.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        Row(
-            modifier = Modifier.weight(1f),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-        listOf(PermissionLevel.FORBID, PermissionLevel.ASK, PermissionLevel.ALLOW).forEach { level ->
-            val isSelected = selectedLevel == level
-            val label =
-                when (level) {
-                    PermissionLevel.ALLOW -> stringResource(R.string.permission_level_allow)
-                    PermissionLevel.ASK -> stringResource(R.string.permission_level_ask)
-                    PermissionLevel.FORBID -> stringResource(R.string.agent_menu_permission_disabled)
-                }
-            Box(
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .height(28.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(
-                            if (isSelected) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                Color.Transparent
-                            },
-                        )
-                        .border(
-                            1.dp,
-                            if (isSelected) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)
-                            },
-                            RoundedCornerShape(999.dp),
-                        )
-                        .padding(horizontal = 10.dp)
-                        .clickable { onSelectPermissionLevel(level) },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = label,
-                    color =
-                        if (isSelected) {
-                            MaterialTheme.colorScheme.onPrimary
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                    },
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (level != PermissionLevel.ALLOW) {
-                Spacer(modifier = Modifier.width(6.dp))
-            }
-        }
-        }
-    }
-}
-
-@Composable
-private fun AgentBehaviorSettingsGroupItem(
-    disableStreamOutput: Boolean,
-    onToggleDisableStreamOutput: () -> Unit,
-    isAutoReadEnabled: Boolean,
-    onToggleAutoRead: () -> Unit,
-    expanded: Boolean,
-    onExpandedChange: (Boolean) -> Unit,
-    onInfoClick: () -> Unit,
-    onDisableStreamOutputInfoClick: () -> Unit,
-    onAutoReadInfoClick: () -> Unit,
-) {
-    val valueText =
-        if (disableStreamOutput) {
-            stringResource(R.string.agent_menu_behavior_non_streaming)
-        } else {
-            stringResource(R.string.agent_menu_behavior_streaming)
-        }
-
-    AgentSettingsGroupHeader(
-        title = stringResource(R.string.agent_menu_behavior),
-        value = valueText,
-        icon = Icons.Outlined.Speed,
-        expanded = expanded,
-        onExpandedChange = onExpandedChange,
-        onInfoClick = onInfoClick,
-    )
-
-    if (expanded) {
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.5f))
-                    .padding(horizontal = 12.dp),
-        ) {
-            AgentSimpleToggleSettingItem(
-                title = stringResource(R.string.disable_stream_output),
-                icon = if (disableStreamOutput) Icons.Outlined.Block else Icons.Outlined.Speed,
-                isChecked = disableStreamOutput,
-                onToggle = onToggleDisableStreamOutput,
-                onInfoClick = onDisableStreamOutputInfoClick,
-            )
-            AgentSimpleToggleSettingItem(
-                title = stringResource(R.string.auto_read_message),
-                icon =
-                    if (isAutoReadEnabled) {
-                        Icons.AutoMirrored.Rounded.VolumeUp
-                    } else {
-                        Icons.AutoMirrored.Outlined.VolumeOff
-                    },
-                isChecked = isAutoReadEnabled,
-                onToggle = onToggleAutoRead,
-                onInfoClick = onAutoReadInfoClick,
-            )
-        }
-    }
-}
-
-@Composable
-private fun AgentPluginSettingsGroupItem(
-    toggles: List<InputMenuToggleDefinition>,
-    expanded: Boolean,
-    onExpandedChange: (Boolean) -> Unit,
-    onToggleInfoClick: (String, String) -> Unit,
-    onInfoClick: () -> Unit,
-) {
-    val enabledCount = toggles.count { it.isChecked }
-    val valueText = "${enabledCount}/${toggles.size}"
-
-    AgentSettingsGroupHeader(
-        title = stringResource(R.string.agent_menu_plugins),
-        value = valueText,
-        icon = Icons.Outlined.Hub,
-        expanded = expanded,
-        onExpandedChange = onExpandedChange,
-        onInfoClick = onInfoClick,
-    )
-
-    if (expanded) {
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.5f))
-                    .padding(horizontal = 12.dp),
-        ) {
-            toggles.forEach { toggle ->
-                AgentInputMenuToggleSettingItem(
-                    toggle = toggle,
-                    onInfoClick = onToggleInfoClick,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun AgentSimpleToggleSettingItem(
-    title: String,
-    icon: ImageVector,
-    isChecked: Boolean,
-    isEnabled: Boolean = true,
-    onToggle: () -> Unit,
-    onInfoClick: () -> Unit,
-) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 36.dp)
-                .toggleable(
-                    value = isChecked,
-                    enabled = isEnabled,
-                    onValueChange = { onToggle() },
-                    role = Role.Switch,
-                )
-                .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint =
-                if (!isEnabled) {
-                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
-                } else if (isChecked) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                },
-            modifier = Modifier.size(16.dp),
-        )
-        IconButton(onClick = onInfoClick, modifier = Modifier.size(24.dp)) {
-            Icon(
-                imageVector = Icons.Outlined.Info,
-                contentDescription = stringResource(R.string.details),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                modifier = Modifier.size(16.dp),
-            )
-        }
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
-            text = title,
-            fontSize = 13.sp,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            color =
-                if (isEnabled) MaterialTheme.colorScheme.onSurface
-                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-            modifier = Modifier.weight(1f),
-        )
-        Switch(
-            checked = isChecked,
-            onCheckedChange = null,
-            enabled = isEnabled,
-            modifier = Modifier.scale(0.65f),
-            colors =
-                SwitchDefaults.colors(
-                    checkedThumbColor = MaterialTheme.colorScheme.primary,
-                    checkedTrackColor = MaterialTheme.colorScheme.primaryContainer,
-                    uncheckedThumbColor = MaterialTheme.colorScheme.outline,
-                    uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
-                ),
-        )
-    }
-}
-
-@Composable
-private fun AgentInputMenuToggleSettingItem(
-    toggle: InputMenuToggleDefinition,
-    onInfoClick: (String, String) -> Unit,
-) {
-    val context = LocalContext.current
-    val toggleTitle =
-        if (toggle.titleRes != 0) stringResource(toggle.titleRes)
-        else toggle.title.orEmpty()
-    val toggleIcon = MaterialIconNameResolver.resolveOrDefault(toggle.icon, Icons.Outlined.Hub)
-    AgentSimpleToggleSettingItem(
-        title = toggleTitle,
-        icon = toggleIcon,
-        isChecked = toggle.isChecked,
-        isEnabled = toggle.isEnabled,
-        onToggle = toggle.onToggle,
-        onInfoClick = {
-            val infoTitle =
-                if (toggle.titleRes != 0) context.getString(toggle.titleRes)
-                else toggle.title.orEmpty()
-            val infoDescription =
-                if (toggle.descriptionRes != 0) context.getString(toggle.descriptionRes)
-                else toggle.description.orEmpty()
-            onInfoClick(infoTitle, infoDescription)
-        },
-    )
-}
-
-@Composable
-private fun AgentActionSettingItem(
-    title: String,
-    icon: ImageVector,
-    onClick: () -> Unit,
-    onInfoClick: () -> Unit,
-) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 36.dp)
-                .clickable(onClick = onClick)
-                .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-            modifier = Modifier.size(16.dp),
-        )
-        IconButton(onClick = onInfoClick, modifier = Modifier.size(24.dp)) {
-            Icon(
-                imageVector = Icons.Outlined.Info,
-                contentDescription = stringResource(R.string.details),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                modifier = Modifier.size(16.dp),
-            )
-        }
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
-            text = title,
-            fontSize = 13.sp,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f),
-        )
-    }
-}
-
-@Composable
-private fun AgentInfoPopup(
-    popupContainerColor: Color,
-    infoPopupContent: Pair<String, String>,
-    onDismiss: () -> Unit,
-) {
-    Popup(
-        alignment = Alignment.TopStart,
-        onDismissRequest = onDismiss,
-        properties =
-            PopupProperties(
-                focusable = true,
-                dismissOnBackPress = true,
-                dismissOnClickOutside = true,
-            ),
-    ) {
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onDismiss,
-                    ),
-            contentAlignment = Alignment.BottomEnd,
-        ) {
-            Card(
-                modifier =
-                    Modifier
-                        .padding(bottom = 52.dp, end = 12.dp)
-                        .width(220.dp)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = {},
-                        ),
-                shape = RoundedCornerShape(8.dp),
-                colors =
-                    CardDefaults.cardColors(
-                        containerColor = popupContainerColor,
-                    ),
-                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                ) {
-                    Text(
-                        text = infoPopupContent.first,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = infoPopupContent.second,
-                        fontSize = 14.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        lineHeight = 20.sp,
-                    )
-                }
-            }
-        }
-    }
-}
-
-private fun Modifier.outerDiffuseShadow(
-    shape: Shape,
-    spread: Dp,
-    color: Color = Color.Black.copy(alpha = 0.025f),
-    layers: Int = 5,
-): Modifier =
-    this.drawWithCache {
-        val outline = shape.createOutline(size, layoutDirection, this)
-        val innerPath = outlineToPath(outline)
-        val layerCount = layers.coerceAtLeast(1)
-        val spreadPx = spread.toPx().coerceAtLeast(0f)
-
-        onDrawWithContent {
-            drawContent()
-            if (spreadPx <= 0f || color.alpha <= 0f) return@onDrawWithContent
-
-            clipPath(innerPath, clipOp = ClipOp.Difference) {
-                when (outline) {
-                    is Outline.Generic -> {
-                        repeat(layerCount) { index ->
-                            val ratio = (index + 1) / layerCount.toFloat()
-                            val strokeWidth = spreadPx * ratio * 2f
-                            val alpha = color.alpha * (1f - ratio).coerceAtLeast(0f)
-                            if (strokeWidth > 0f && alpha > 0f) {
-                                drawPath(
-                                    path = outline.path,
-                                    color = color.copy(alpha = alpha),
-                                    style = Stroke(width = strokeWidth),
-                                )
-                            }
-                        }
-                    }
-
-                    else -> {
-                        repeat(layerCount) { index ->
-                            val ratio = (index + 1) / layerCount.toFloat()
-                            val expansion = spreadPx * ratio
-                            val alpha = color.alpha * (1f - ratio).coerceAtLeast(0f)
-                            if (alpha > 0f) {
-                                drawPath(
-                                    path = expandedOutlinePath(outline, expansion),
-                                    color = color.copy(alpha = alpha),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-private fun Modifier.topEdgeHighlight(
-    shape: Shape,
-    lineColor: Color,
-    glowColor: Color,
-    lineWidth: Dp = 1.dp,
-    glowHeight: Dp = 12.dp,
-): Modifier =
-    this.drawWithCache {
-        val outline = shape.createOutline(size, layoutDirection, this)
-        val innerPath = outlineToPath(outline)
-        val lineWidthPx = lineWidth.toPx().coerceAtLeast(0f)
-        val glowHeightPx = glowHeight.toPx().coerceAtLeast(0f)
-
-        onDrawWithContent {
-            drawContent()
-            if ((lineColor.alpha <= 0f && glowColor.alpha <= 0f) || size.width <= 0f || size.height <= 0f) {
-                return@onDrawWithContent
-            }
-
-            clipPath(innerPath) {
-                if (glowColor.alpha > 0f && glowHeightPx > 0f) {
-                    val glowLayers = 4
-                    repeat(glowLayers) { index ->
-                        val ratio = (index + 1) / glowLayers.toFloat()
-                        val strokeWidth = lineWidthPx + glowHeightPx * ratio * 2f
-                        val alpha = glowColor.alpha * (1f - ratio).coerceAtLeast(0f)
-                        if (alpha <= 0f || strokeWidth <= 0f) return@repeat
-
-                        when (outline) {
-                            is Outline.Rounded -> {
-                                drawRoundedTopEdge(
-                                    roundRect = outline.roundRect,
-                                    color = glowColor.copy(alpha = alpha),
-                                    strokeWidth = strokeWidth,
-                                )
-                            }
-
-                            else -> {
-                                drawLine(
-                                    color = glowColor.copy(alpha = alpha),
-                                    start = Offset(0f, 0f),
-                                    end = Offset(size.width, 0f),
-                                    strokeWidth = strokeWidth,
-                                )
-                            }
-                        }
-                    }
-                }
-                if (lineColor.alpha > 0f && lineWidthPx > 0f) {
-                    when (outline) {
-                        is Outline.Rounded -> {
-                            drawRoundedTopEdge(
-                                roundRect = outline.roundRect,
-                                color = lineColor,
-                                strokeWidth = lineWidthPx,
-                            )
-                        }
-
-                        else -> {
-                            drawLine(
-                                color = lineColor,
-                                start = Offset(0f, 0f),
-                                end = Offset(size.width, 0f),
-                                strokeWidth = lineWidthPx,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawRoundedTopEdge(
-    roundRect: RoundRect,
-    color: Color,
-    strokeWidth: Float,
-) {
-    val leftRadius = roundRect.topLeftCornerRadius.x.coerceAtLeast(0f)
-    val rightRadius = roundRect.topRightCornerRadius.x.coerceAtLeast(0f)
-    val y = roundRect.top
-    val startX = roundRect.left + leftRadius
-    val endX = roundRect.right - rightRadius
-
-    if (endX > startX) {
-        drawLine(
-            color = color,
-            start = Offset(startX, y),
-            end = Offset(endX, y),
-            strokeWidth = strokeWidth,
-        )
-    }
-
-    if (leftRadius > 0f) {
-        drawArc(
-            color = color,
-            startAngle = 180f,
-            sweepAngle = 90f,
-            useCenter = false,
-            topLeft = Offset(roundRect.left, roundRect.top),
-            size = Size(leftRadius * 2f, leftRadius * 2f),
-            style = Stroke(width = strokeWidth),
-        )
-    }
-
-    if (rightRadius > 0f) {
-        drawArc(
-            color = color,
-            startAngle = 270f,
-            sweepAngle = 90f,
-            useCenter = false,
-            topLeft = Offset(roundRect.right - rightRadius * 2f, roundRect.top),
-            size = Size(rightRadius * 2f, rightRadius * 2f),
-            style = Stroke(width = strokeWidth),
-        )
-    }
-}
-
-private fun outlineToPath(outline: Outline): Path =
-    Path().apply {
-        when (outline) {
-            is Outline.Rectangle -> addRect(outline.rect)
-            is Outline.Rounded -> addRoundRect(outline.roundRect)
-            is Outline.Generic -> addPath(outline.path)
-        }
-    }
-
-private fun expandedOutlinePath(outline: Outline, expansion: Float): Path =
-    Path().apply {
-        when (outline) {
-            is Outline.Rectangle -> {
-                addRect(
-                    Rect(
-                        left = outline.rect.left - expansion,
-                        top = outline.rect.top - expansion,
-                        right = outline.rect.right + expansion,
-                        bottom = outline.rect.bottom + expansion,
-                    ),
-                )
-            }
-
-            is Outline.Rounded -> {
-                val rounded = outline.roundRect
-                addRoundRect(
-                    RoundRect(
-                        left = rounded.left - expansion,
-                        top = rounded.top - expansion,
-                        right = rounded.right + expansion,
-                        bottom = rounded.bottom + expansion,
-                        topLeftCornerRadius = expandCornerRadius(rounded.topLeftCornerRadius, expansion),
-                        topRightCornerRadius = expandCornerRadius(rounded.topRightCornerRadius, expansion),
-                        bottomRightCornerRadius = expandCornerRadius(rounded.bottomRightCornerRadius, expansion),
-                        bottomLeftCornerRadius = expandCornerRadius(rounded.bottomLeftCornerRadius, expansion),
-                    ),
-                )
-            }
-
-            is Outline.Generic -> addPath(outline.path)
-        }
-    }
-
-private fun expandCornerRadius(base: CornerRadius, expansion: Float): CornerRadius =
-    CornerRadius(
-        x = (base.x + expansion).coerceAtLeast(0f),
-        y = (base.y + expansion).coerceAtLeast(0f),
-    )

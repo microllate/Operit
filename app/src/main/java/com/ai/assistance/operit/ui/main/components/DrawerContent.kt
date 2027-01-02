@@ -616,7 +616,7 @@ private fun SidebarQuickActionCard(
         appearance: NavigationDrawerAppearance,
         onClick: () -> Unit
 ) {
-        val itemShape = RoundedCornerShape(12.dp)
+        val itemShape = RoundedCornerShape(18.dp)
         val selectedGlassOverlayColor =
                 if (selected) {
                         appearance.selectedContainerColor.copy(alpha = 0.18f)
@@ -779,7 +779,7 @@ private fun BottomShortcutDrawerItem(
         appearance: NavigationDrawerAppearance,
         onClick: () -> Unit
 ) {
-        val itemShape = RoundedCornerShape(14.dp)
+        val itemShape = RoundedCornerShape(18.dp)
         val selectedGlassOverlayColor =
                 if (selected) {
                         appearance.selectedContainerColor.copy(alpha = 0.18f)

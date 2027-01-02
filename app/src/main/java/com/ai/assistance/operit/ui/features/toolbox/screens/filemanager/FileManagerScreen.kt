@@ -1,5 +1,6 @@
 package com.ai.assistance.operit.ui.features.toolbox.screens.filemanager
 
+import com.ai.assistance.operit.util.OperitPaths
 import NewFolderDialog
 import android.os.Environment
 import androidx.compose.foundation.layout.*
@@ -342,9 +343,9 @@ fun FileManagerScreen(navController: NavController) {
                     QuickAccessChip(
                         name = "Workspace",
                         icon = Icons.Default.Folder,
-                        isActive = viewModel.currentEnvironment == null && viewModel.currentPath.startsWith(File(context.filesDir, "workspace").absolutePath),
+                        isActive = viewModel.currentEnvironment == null && viewModel.currentPath.startsWith(OperitPaths.workspaceDir().absolutePath),
                         onClick = {
-                            val workspacePath = File(context.filesDir, "workspace").absolutePath
+                            val workspacePath = OperitPaths.workspaceDir().absolutePath
                             if (File(workspacePath).exists()) {
                                 viewModel.navigateToPath(workspacePath, null)
                             }
@@ -382,7 +383,7 @@ fun FileManagerScreen(navController: NavController) {
                                     scope.launch {
                                         apiPreferences.removeSafBookmark(bookmark.uri)
                                         if (viewModel.currentEnvironment == repoEnv) {
-                                            val fallbackPath = File(context.filesDir, "workspace").absolutePath
+                                            val fallbackPath = OperitPaths.workspaceDir().absolutePath
                                             viewModel.navigateToPath(fallbackPath, null)
                                         }
                                     }

@@ -16,10 +16,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -67,27 +63,6 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import io.github.fletchmckee.liquid.liquefiable
 import io.github.fletchmckee.liquid.rememberLiquidState
-
-private val DarkColorScheme =
-        darkColorScheme(primary = Purple80, secondary = PurpleGrey80, tertiary = Pink80)
-
-private val LightColorScheme =
-        lightColorScheme(
-                primary = Purple40,
-                secondary = PurpleGrey40,
-                tertiary = Pink40,
-
-                /* Other default colors to override
-                background = Color(0xFFFFFBFE),
-                surface = Color(0xFFFFFBFE),
-                onPrimary = Color.White,
-                onSecondary = Color.White,
-                onTertiary = Color.White,
-                onBackground = Color(0xFF1C1B1F),
-                onSurface = Color(0xFF1C1B1F),
-                */
-                )
-
 
 @SuppressLint("UnusedBoxWithConstraintsScope")
 @Composable
@@ -153,19 +128,7 @@ fun OperitTheme(content: @Composable () -> Unit) {
                 themeMode == UserPreferencesManager.THEME_MODE_DARK
             }
 
-    // Dynamic color is available on Android 12+
-    val dynamicColor = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-
-    // 基础主题色调
-    var colorScheme =
-            when {
-                dynamicColor -> {
-                    if (darkTheme) dynamicDarkColorScheme(context)
-                    else dynamicLightColorScheme(context)
-                }
-                darkTheme -> DarkColorScheme
-                else -> LightColorScheme
-            }
+    var colorScheme = traceColors(darkTheme)
 
     // 应用自定义颜色和文本颜色
     if (useCustomColors) {
@@ -175,12 +138,20 @@ fun OperitTheme(content: @Composable () -> Unit) {
 
             colorScheme = if (darkTheme) {
                 generateDarkColorScheme(primary, secondary, onColorMode)
-                    } else {
+            } else {
                 generateLightColorScheme(primary, secondary, onColorMode)
-                    }
+            }
         }
     }
 
+    val typography = remember(customTypography) {
+        customTypography.copy(
+            titleLarge = customTypography.titleLarge.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+            titleMedium = customTypography.titleMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+            bodyLarge = customTypography.bodyLarge.copy(lineHeight = customTypography.bodyLarge.lineHeight * 1.08f),
+            bodyMedium = customTypography.bodyMedium.copy(lineHeight = customTypography.bodyMedium.lineHeight * 1.06f)
+        )
+    }
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
@@ -207,14 +178,15 @@ fun OperitTheme(content: @Composable () -> Unit) {
                     statusBarTransparent -> Color.Transparent.toArgb()
                     useBackgroundImage && backgroundImageUri != null -> Color.Transparent.toArgb()  // 有背景时透明
                     useCustomStatusBarColor && customStatusBarColorValue != null -> customStatusBarColorValue!!.toInt()
-                    else -> colorScheme.primary.toArgb()
+                    else -> colorScheme.background.toArgb()
                 }
                 window.statusBarColor = statusBarColor
 
                 // 根据状态栏背景色动态设置状态栏图标颜色
                 // isAppearanceLightStatusBars = true 表示图标为深色（适用于浅色背景）
                 // isAppearanceLightStatusBars = false 表示图标为浅色（适用于深色背景）
-                insetsController?.isAppearanceLightStatusBars = !isColorLight(Color(statusBarColor))
+                insetsController?.isAppearanceLightStatusBars =
+                    if (statusBarColor == Color.Transparent.toArgb()) !darkTheme else isColorLight(Color(statusBarColor))
             }
             
             // 设置导航栏颜色（底部小白条所在的区域）
@@ -237,7 +209,7 @@ fun OperitTheme(content: @Composable () -> Unit) {
                 // 根据导航栏背景色动态设置导航栏图标颜色
                 // isAppearanceLightNavigationBars = true 表示图标为深色（适用于浅色背景）
                 // isAppearanceLightNavigationBars = false 表示图标为浅色（适用于深色背景）
-                insetsController?.isAppearanceLightNavigationBars = !isColorLight(colorScheme.background)
+                insetsController?.isAppearanceLightNavigationBars = !darkTheme
             }
         }
     }
@@ -351,7 +323,7 @@ fun OperitTheme(content: @Composable () -> Unit) {
                     modifier =
                         Modifier
                             .fillMaxSize()
-                            .background(if (darkTheme) Color.Black else Color.White)
+                            .background(colorScheme.background)
                             .then(
                                 if (waterGlassState != null) {
                                     Modifier.liquefiable(waterGlassState)
@@ -504,13 +476,15 @@ fun OperitTheme(content: @Composable () -> Unit) {
                             surfaceContainerLowest =
                                 colorScheme.surfaceContainerLowest.copy(alpha = 1f),
                         ),
-                    typography = customTypography,
+                    typography = typography,
+                    shapes = traceShapes,
                     content = content,
                 )
             } else {
                 MaterialTheme(
                     colorScheme = colorScheme,
-                    typography = customTypography,
+                    typography = typography,
+                    shapes = traceShapes,
                     content = content,
                 )
             }
@@ -541,7 +515,7 @@ private fun generateLightColorScheme(
     val onSecondaryContainer = getContrastingTextColor(secondaryContainer)
 
     // Return a complete color scheme, ensuring onSurface and onSurfaceVariant are consistent
-    return LightColorScheme.copy(
+    return traceColors(false).copy(
             primary = primaryColor,
             onPrimary = onPrimary,
             primaryContainer = primaryContainer,
@@ -550,10 +524,6 @@ private fun generateLightColorScheme(
             onSecondary = onSecondary,
             secondaryContainer = secondaryContainer,
             onSecondaryContainer = onSecondaryContainer,
-        // Ensure other colors are consistent with a light theme
-        onSurface = Color.Black,
-        onSurfaceVariant = Color.Black.copy(alpha = 0.7f),
-        onBackground = Color.Black
     )
 }
 
@@ -583,7 +553,7 @@ private fun generateDarkColorScheme(
     val onSecondaryContainer = getContrastingTextColor(secondaryContainer, forceLight = true)
 
     // Return a complete color scheme, ensuring onSurface and onSurfaceVariant are consistent
-    return DarkColorScheme.copy(
+    return traceColors(true).copy(
             primary = adjustedPrimaryColor,
             onPrimary = onPrimary,
             primaryContainer = primaryContainer,
@@ -592,10 +562,6 @@ private fun generateDarkColorScheme(
             onSecondary = onSecondary,
             secondaryContainer = secondaryContainer,
             onSecondaryContainer = onSecondaryContainer,
-        // Ensure other colors are consistent with a dark theme
-        onSurface = Color.White,
-        onSurfaceVariant = Color.White.copy(alpha = 0.7f),
-        onBackground = Color.White
     )
 }
 
@@ -650,9 +616,4 @@ private fun isColorLight(color: Color): Boolean {
     // 计算颜色亮度 (0.0-1.0)
     val luminance = 0.299 * color.red + 0.587 * color.green + 0.114 * color.blue
     return luminance > 0.5
-}
-
-/** 判断颜色是否较深 */
-private fun isColorDark(color: Color): Boolean {
-    return !isColorLight(color)
 }

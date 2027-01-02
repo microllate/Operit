@@ -72,6 +72,13 @@ object OperitPaths {
         return ensureDir(File(operitRootDir(), EXPORTS_DIR_NAME))
     }
 
+    fun managedWorkspaceRoot(context: Context, directory: File): File? {
+        val parent = directory.canonicalFile.parentFile ?: return null
+        return parent.takeIf {
+            it == File(context.filesDir, WORKSPACE_DIR_NAME).canonicalFile || it == workspaceDir().canonicalFile
+        }
+    }
+
     fun workspaceDir(): File {
         return ensureDir(File(operitRootDir(), WORKSPACE_DIR_NAME))
     }

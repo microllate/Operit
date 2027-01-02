@@ -17,8 +17,8 @@ class ToolPkgChatMessageHookBridgeTest {
             content = "This is a regenerated variant response",
             timestamp = 1700000000000L,
             completedAt = 1700000005000L,
-            provider = "deepseek",
-            modelName = "deepseek-chat",
+            provider = "google",
+            modelName = "gemini-2.5-flash",
             inputTokens = 120,
             outputTokens = 250,
             cachedInputTokens = 64,
@@ -41,8 +41,8 @@ class ToolPkgChatMessageHookBridgeTest {
         assertEquals("Assistant", payload["roleName"])
         assertEquals("This is a regenerated variant response", payload["content"])
         assertEquals(1700000005000L, payload["completedAt"])
-        assertEquals("deepseek", payload["provider"])
-        assertEquals("deepseek-chat", payload["modelName"])
+        assertEquals("google", payload["provider"])
+        assertEquals("gemini-2.5-flash", payload["modelName"])
         assertEquals(120L, payload["inputTokens"])
         assertEquals(250L, payload["outputTokens"])
         assertEquals(64L, payload["cachedInputTokens"])

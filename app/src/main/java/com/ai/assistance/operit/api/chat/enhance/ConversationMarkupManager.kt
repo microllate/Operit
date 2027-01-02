@@ -16,6 +16,17 @@ import com.ai.assistance.operit.data.model.ToolResult
 class ConversationMarkupManager {
 
     companion object {
+        fun userUpdate(text: String): String {
+            val safe = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                .replace("\"", "&quot;")
+            return """<status type="user_update">User update during the current task. Apply the new request and continue unfinished work unless the user changes or cancels it.
+$safe</status>"""
+        }
+
+        fun userUpdateText(body: String): String =
+            body.substringAfter('\n').replace("&quot;", "\"").replace("&gt;", ">")
+                .replace("&lt;", "<").replace("&amp;", "&")
+
         private const val TOOL_RESULT_TRUNCATION_SUFFIX =
             "\n[工具结果过长，已截断]"
 

@@ -1,8 +1,6 @@
 package com.ai.assistance.operit.data.api
 
 import android.os.SystemClock
-import com.ai.assistance.operit.core.application.OperitApplication
-import com.ai.assistance.operit.data.preferences.GitHubAuthPreferences
 import com.ai.assistance.operit.data.preferences.GitHubUser
 import com.ai.assistance.operit.ui.features.packages.market.normalizeMarketArtifactId
 import com.ai.assistance.operit.util.AppLogger
@@ -516,7 +514,6 @@ class MarketStatsApiService {
 
     private val staticClient = STATIC_CLIENT
     private val dynamicClient = DYNAMIC_CLIENT
-    private val authPreferences = GitHubAuthPreferences.getInstance(OperitApplication.instance)
 
     suspend fun getManifest(): Result<MarketV2ManifestResponse> =
         withContext(Dispatchers.IO) {
@@ -1075,7 +1072,7 @@ class MarketStatsApiService {
                 .addHeader("User-Agent", USER_AGENT)
 
         if (includeMarketSession) {
-            requestBuilder.addHeader("Authorization", "Bearer ${ensureMarketSession()}")
+            error("Authenticated market requests are disabled in this local build.")
         }
 
         val resolvedRequestBody = body?.toRequestBody(JSON_MEDIA_TYPE)
@@ -1100,52 +1097,6 @@ class MarketStatsApiService {
                 error(buildHttpErrorMessage(response, responseBody))
             }
             return decode(responseBody, response)
-        }
-    }
-
-    private fun ensureMarketSession(): String {
-        val cached = marketSession
-        if (!cached.isNullOrBlank()) return cached
-
-        return synchronized(MARKET_SESSION_LOCK) {
-            val lockedCached = marketSession
-            if (!lockedCached.isNullOrBlank()) {
-                lockedCached
-            } else {
-                val githubToken =
-                    kotlinx.coroutines.runBlocking {
-                        authPreferences.getCurrentAccessToken()
-                    } ?: error("GitHub login required")
-                val session = requestMarketSession(githubToken)
-                marketSession = session
-                session
-            }
-        }
-    }
-
-    private fun requestMarketSession(githubToken: String): String {
-        val urlBuilder = BASE_URL.newBuilder()
-        listOf("market", "v2", "auth", "github").forEach(urlBuilder::addPathSegment)
-        val request =
-            Request.Builder()
-                .url(urlBuilder.build())
-                .post(ByteArray(0).toRequestBody(JSON_MEDIA_TYPE))
-                .addHeader("User-Agent", USER_AGENT)
-                .addHeader("Authorization", "Bearer $githubToken")
-                .build()
-        val startedAt = SystemClock.elapsedRealtime()
-        AppLogger.d(TAG, "HTTP POST authGithub url=${request.url}")
-        dynamicClient.newCall(request).execute().use { response ->
-            val responseBody = response.body?.string().orEmpty()
-            AppLogger.d(TAG, "HTTP RESP authGithub code=${response.code} elapsed=${SystemClock.elapsedRealtime() - startedAt}ms url=${request.url}")
-            if (!response.isSuccessful) {
-                error(buildHttpErrorMessage(response, responseBody))
-            }
-            val auth = json.decodeFromString(MarketV2AuthResponse.serializer(), responseBody)
-            if (!auth.ok || auth.session.isBlank()) {
-                error("Market authentication failed")
-            }
-            return auth.session
         }
     }
 
@@ -1361,9 +1312,6 @@ class MarketStatsApiService {
         private val BASE_URL = "https://api.operit.app".toHttpUrl()
         private val STATIC_BASE_URL = "https://static.operit.app".toHttpUrl()
 
-        @Volatile
-        private var marketSession: String? = null
-        private val MARKET_SESSION_LOCK = Any()
 
         private val STATIC_CLIENT by lazy {
             OkHttpClient.Builder()

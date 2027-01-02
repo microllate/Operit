@@ -2,12 +2,19 @@ package com.ai.assistance.operit.ui.features.chat.components.style.input.classic
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.collectLatest
+import androidx.compose.foundation.content.ReceiveContentListener
+import androidx.compose.foundation.content.TransferableContent
+import androidx.compose.foundation.content.contentReceiver
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -16,8 +23,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Send
@@ -34,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -60,9 +68,8 @@ import com.ai.assistance.operit.data.model.InputProcessingState
 import com.ai.assistance.operit.data.model.ChatMessage
 import com.ai.assistance.operit.core.tools.ToolProgressBus
 import com.ai.assistance.operit.ui.common.animations.SimpleAnimatedVisibility
-import com.ai.assistance.operit.ui.features.chat.components.AttachmentChip
+import com.ai.assistance.operit.ui.features.chat.components.PendingAttachmentRow
 import com.ai.assistance.operit.ui.features.chat.components.AttachmentSelectorPanel
-import com.ai.assistance.operit.ui.features.chat.components.FullscreenInputDialog
 import com.ai.assistance.operit.ui.features.chat.components.style.input.common.rememberMentionVisualTransformation
 import com.ai.assistance.operit.ui.features.chat.components.SimpleLinearProgressIndicator
 import com.ai.assistance.operit.ui.features.chat.components.style.input.common.PendingMessageQueuePanel
@@ -78,6 +85,7 @@ import androidx.compose.ui.res.stringResource
 import android.net.Uri
 
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 fun ClassicChatInputSection(
     actualViewModel: ChatViewModel,
     userMessage: TextFieldValue,
@@ -120,8 +128,48 @@ fun ClassicChatInputSection(
     onSendPendingQueueMessage: (Long) -> Unit = {}
 ) {
     val showTokenLimitDialog = remember { mutableStateOf(false) }
-    val showFullscreenInput = remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val richInputState = remember {
+        TextFieldState(initialText = userMessage.text, initialSelection = userMessage.selection)
+    }
+    // Keep the legacy message state (used by @ mentions) and the state-based
+    // text field in sync, including the cursor/selection.
+    LaunchedEffect(userMessage.text, userMessage.selection) {
+        if (richInputState.text.toString() != userMessage.text) {
+            richInputState.edit {
+                replace(0, length, userMessage.text)
+                selection = userMessage.selection
+            }
+        } else if (richInputState.selection != userMessage.selection) {
+            richInputState.edit { selection = userMessage.selection }
+        }
+    }
+    LaunchedEffect(richInputState, onUserMessageChange) {
+        snapshotFlow {
+            TextFieldValue(richInputState.text.toString(), richInputState.selection)
+        }.collectLatest { value ->
+            onUserMessageChange(value)
+        }
+    }
+
+    val imagePasteReceiver = remember(onAttachmentRequest) {
+        object : ReceiveContentListener {
+            override fun onReceive(transferableContent: TransferableContent): TransferableContent? {
+                val clip = transferableContent.clipEntry.clipData
+                val imageUris = (0 until clip.itemCount).mapNotNull { index ->
+                    clip.getItemAt(index).uri?.takeIf { uri ->
+                        uri.scheme == "content" &&
+                            (clip.description.hasMimeType("image/*") ||
+                                context.contentResolver.getType(uri)?.startsWith("image/") == true)
+                    }
+                }
+                if (imageUris.isEmpty()) return transferableContent
+                imageUris.forEach { onAttachmentRequest(it.toString()) }
+                return null
+            }
+        }
+    }
+
     val isProcessing =
         isLoading ||
             inputState is InputProcessingState.Connecting ||
@@ -255,10 +303,10 @@ fun ClassicChatInputSection(
         chatInputTransparent && chatInputLiquidGlass && !chatInputWaterGlass && isLiquidGlassSupported()
     val inputWaterGlassEnabled =
         chatInputTransparent && chatInputWaterGlass && isWaterGlassSupported()
-    val containerShape = if (chatInputFloating) RoundedCornerShape(22.dp) else RoundedCornerShape(0.dp)
+    val containerShape = if (chatInputFloating) RoundedCornerShape(26.dp) else RoundedCornerShape(0.dp)
     val containerModifier =
         if (chatInputFloating) {
-            modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+            modifier.padding(horizontal = 12.dp, vertical = 6.dp)
         } else {
             modifier
         }
@@ -431,6 +479,7 @@ fun ClassicChatInputSection(
                             ),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        com.ai.assistance.operit.ui.theme.ToolWaitBadge(inputState)
                         Text(
                             text = message,
                             style = MaterialTheme.typography.bodySmall,
@@ -443,37 +492,6 @@ fun ClassicChatInputSection(
                 }
             }
 
-
-            // Attachment chips row - only show if there are attachments
-            if (attachments.isNotEmpty()) {
-                LazyRow(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(
-                                start = 16.dp,
-                                end = 16.dp,
-                                top = 0.dp,
-                                bottom = 6.dp
-                            ),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.Bottom
-                ) {
-                    items(attachments) { attachment ->
-                        AttachmentChip(
-                            attachmentInfo = attachment,
-                            onRemove = {
-                                onRemoveAttachment(
-                                    attachment.filePath
-                                )
-                            },
-                            onInsert = {
-                                onInsertAttachment(attachment)
-                            }
-                        )
-                    }
-                }
-            }
 
             val classicInputRowHorizontalPadding = if (chatInputFloating) 14.dp else 22.dp
             val classicInputRowVerticalPadding = if (chatInputFloating) 6.dp else 8.dp
@@ -499,11 +517,11 @@ fun ClassicChatInputSection(
                     }
 
                 BasicTextField(
-                    value = userMessage,
-                    onValueChange = onUserMessageChange,
+                    state = richInputState,
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 30.dp)
+                        .contentReceiver(imagePasteReceiver)
                         .onPreviewKeyEvent { keyEvent ->
                             if (!enableEnterToSend) {
                                 false
@@ -520,20 +538,13 @@ fun ClassicChatInputSection(
                         },
                     textStyle = modernTextStyle.copy(color = MaterialTheme.colorScheme.onSurface),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    visualTransformation = mentionVisualTransformation,
-                    maxLines = 5,
-                    minLines = 1,
+                    lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 1, maxHeightInLines = 5),
                     keyboardOptions =
                     KeyboardOptions(imeAction = if (enableEnterToSend) ImeAction.Send else ImeAction.Default),
-                    keyboardActions =
-                    if (enableEnterToSend) {
-                        KeyboardActions(onSend = { handleEnterSendAction() })
-                    } else {
-                        KeyboardActions()
-                    },
+                    onKeyboardAction = { if (enableEnterToSend) handleEnterSendAction() },
                     enabled = classicInputEnabled,
-                    decorationBox = { innerTextField ->
-                        Row(
+                    decorator = { innerTextField ->
+                        Column(
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
@@ -551,12 +562,12 @@ fun ClassicChatInputSection(
                                         }
                                     )
                                     .padding(start = 14.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            PendingAttachmentRow(attachments, onRemoveAttachment, onInsertAttachment)
                             Box(
                                 modifier =
                                     Modifier
-                                        .weight(1f)
+                                        .fillMaxWidth()
                                         .padding(end = 6.dp, top = 7.dp, bottom = 7.dp),
                                 contentAlignment = Alignment.CenterStart,
                             ) {
@@ -573,18 +584,6 @@ fun ClassicChatInputSection(
                                     )
                                 }
                                 innerTextField()
-                            }
-
-                            IconButton(
-                                onClick = { showFullscreenInput.value = true },
-                                modifier = Modifier.size(30.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Fullscreen,
-                                    contentDescription = stringResource(R.string.chat_fullscreen_input),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp),
-                                )
                             }
                         }
                     },
@@ -640,10 +639,7 @@ fun ClassicChatInputSection(
                         .clip(CircleShape)
                         .background(
                             when {
-                                showCancelAction ->
-                                    MaterialTheme
-                                        .colorScheme
-                                        .error
+                                showCancelAction -> lerp(colorScheme.surfaceVariant, colorScheme.primary, 0.16f)
                                 showQueueAction ->
                                     MaterialTheme.colorScheme.tertiary
 
@@ -697,7 +693,7 @@ fun ClassicChatInputSection(
                 ) {
                     val iconTint =
                         when {
-                            showCancelAction -> MaterialTheme.colorScheme.onError
+                            showCancelAction -> lerp(colorScheme.onSurface, colorScheme.primary, 0.25f)
                             showQueueAction -> MaterialTheme.colorScheme.onTertiary
                             canSendMessage ->
                                 if (isOverTokenLimit)
@@ -710,7 +706,7 @@ fun ClassicChatInputSection(
                     Icon(
                         imageVector =
                         when {
-                            showCancelAction -> Icons.Default.Close
+                            showCancelAction -> Icons.Rounded.Stop
                             showQueueAction -> Icons.Default.Add
                             canSendMessage -> Icons.AutoMirrored.Filled.Send
                             else -> Icons.Default.Mic
@@ -723,7 +719,7 @@ fun ClassicChatInputSection(
                             else -> context.getString(R.string.voice_input)
                         },
                         tint = iconTint,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(if (showCancelAction) 26.dp else 18.dp)
                     )
                 }
 
@@ -763,15 +759,6 @@ fun ClassicChatInputSection(
                 userQuery = userMessage.text,
                 onDismiss = { setShowAttachmentPanel(false) }
             )
-
-            if (showFullscreenInput.value) {
-                FullscreenInputDialog(
-                    value = userMessage,
-                    onValueChange = onUserMessageChange,
-                    onDismiss = { showFullscreenInput.value = false },
-                    onConfirm = { showFullscreenInput.value = false }
-                )
-            }
 
         }
     }

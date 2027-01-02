@@ -11,6 +11,7 @@ import com.ai.assistance.operit.api.chat.llmprovider.MediaLinkParser
 import com.ai.assistance.operit.api.chat.llmprovider.MediaLinkBuilder
 import com.ai.assistance.operit.core.chat.hooks.PromptTurn
 import com.ai.assistance.operit.core.chat.hooks.PromptTurnKind
+import com.ai.assistance.operit.core.config.FunctionalPrompts
 import com.ai.assistance.operit.core.chat.plugins.MessageProcessingController
 import com.ai.assistance.operit.core.chat.plugins.MessageProcessingHookParams
 import com.ai.assistance.operit.core.chat.plugins.MessageProcessingPluginRegistry
@@ -18,10 +19,11 @@ import com.ai.assistance.operit.core.tools.AIToolHandler
 import com.ai.assistance.operit.core.tools.MemoryQueryResultData
 import com.ai.assistance.operit.core.tools.packTool.PackageManager
 import com.ai.assistance.operit.data.model.AITool
+import com.ai.assistance.operit.data.model.ApiProviderType
 import com.ai.assistance.operit.data.model.AttachmentInfo
 import com.ai.assistance.operit.data.model.ChatMessage
-import com.ai.assistance.operit.data.model.ConversationSummaryConfig
 import com.ai.assistance.operit.data.model.ChatMessageTimestampAllocator
+import com.ai.assistance.operit.data.model.FunctionType
 import com.ai.assistance.operit.data.model.ToolParameter
 import com.ai.assistance.operit.data.model.PromptFunctionType
 import com.ai.assistance.operit.data.preferences.ApiPreferences
@@ -54,13 +56,6 @@ internal fun logMessageTiming(
     val elapsed = SystemClock.elapsedRealtime() - startTimeMs
     val suffix = details?.takeIf { it.isNotBlank() }?.let { ", $it" } ?: ""
     AppLogger.d(MESSAGE_PROCESS_TIMING_TAG, "$stage 耗时=${elapsed}ms$suffix")
-}
-
-internal fun formatDialogueReviewHeader(defaultHeader: String, customTitle: String): String {
-    val normalizedTitle =
-        customTitle.replace(Regex("\\s+"), " ").trim().trimEnd(':', '：')
-    val separator = if (defaultHeader.contains('：')) '：' else ':'
-    return if (normalizedTitle.isBlank()) defaultHeader else "\n\n$normalizedTitle$separator\n"
 }
 
 /**
@@ -136,6 +131,7 @@ object AIMessageManager {
          enableDirectAudioProcessing: Boolean = false,
         enableDirectVideoProcessing: Boolean = false,
         chatId: String? = null,
+        imageOwnerChatId: String? = null,
         roleCardId: String? = null,
         onHookTimeout: ((String) -> Unit)? = null
     ): String {
@@ -214,7 +210,7 @@ object AIMessageManager {
                 // 如果启用直接图片处理且附件是图片，转换为link标签
                 if (enableDirectImageProcessing && attachment.mimeType.startsWith("image/", ignoreCase = true)) {
                     try {
-                        val imageId = ImagePoolManager.addImage(attachment.filePath)
+                        val imageId = ImagePoolManager.addChatImage(attachment.filePath, imageOwnerChatId)
                         val attributes = buildString {
                             append("id=\"${attachment.filePath}\" ")
                             append("filename=\"${attachment.fileName}\" ")
@@ -369,7 +365,9 @@ object AIMessageManager {
         chatModelConfigIdOverride: String? = null,
         chatModelIndexOverride: Int? = null,
         memorySpaceIdOverride: String? = null,
-        disableWarning: Boolean = false
+        disableWarning: Boolean = false,
+        internalSummary: Boolean = false,
+        chatThinkingOption: String? = null
     ): SharedStream<String> {
         val totalStartTime = messageTimingNow()
         val chatKey = chatId ?: DEFAULT_CHAT_KEY
@@ -398,37 +396,12 @@ object AIMessageManager {
         }
 
         return withContext(Dispatchers.IO) {
-            val limitHistoryStartTime = messageTimingNow()
-            val maxImageHistoryUserTurns = apiPreferences.maxImageHistoryUserTurnsFlow.first()
-            val maxMediaHistoryUserTurns = apiPreferences.maxMediaHistoryUserTurnsFlow.first()
-
-            val memoryAfterImageLimit = limitImageLinksInChatHistory(memory, maxImageHistoryUserTurns)
-            val memoryForRequest = limitMediaLinksInChatHistory(memoryAfterImageLimit, maxMediaHistoryUserTurns)
-            val beforeImageLinkCount = memory.count { MediaLinkParser.hasImageLinks(it.content) }
-            val afterImageLinkCount = memoryForRequest.count { MediaLinkParser.hasImageLinks(it.content) }
-            if (beforeImageLinkCount != afterImageLinkCount) {
-                AppLogger.d(
-                    TAG,
-                    "历史图片裁剪生效: limit=$maxImageHistoryUserTurns, before=$beforeImageLinkCount, after=$afterImageLinkCount"
-                )
-            }
-
-            val beforeMediaLinkCount = memory.count { MediaLinkParser.hasMediaLinks(it.content) }
-            val afterMediaLinkCount = memoryForRequest.count { MediaLinkParser.hasMediaLinks(it.content) }
-            if (beforeMediaLinkCount != afterMediaLinkCount) {
-                AppLogger.d(
-                    TAG,
-                    "历史音视频裁剪生效: limit=$maxMediaHistoryUserTurns, before=$beforeMediaLinkCount, after=$afterMediaLinkCount"
-                )
-            }
-            logMessageTiming(
-                stage = "sendMessage.limitHistory",
-                startTimeMs = limitHistoryStartTime,
-                details = "chatKey=$chatKey, before=${memory.size}, after=${memoryForRequest.size}, imageLimit=$maxImageHistoryUserTurns, mediaLimit=$maxMediaHistoryUserTurns"
+            val memoryForRequest = prepareMediaHistory(
+                memory, enhancedAiService, chatModelConfigIdOverride, chatModelIndexOverride, chatKey
             )
 
             val matchPluginStartTime = messageTimingNow()
-            val pluginExecution = MessageProcessingPluginRegistry.createExecutionIfMatched(
+            val pluginExecution = if (internalSummary) null else MessageProcessingPluginRegistry.createExecutionIfMatched(
                 params = MessageProcessingHookParams(
                     context = context,
                     enhancedAIService = enhancedAiService,
@@ -502,11 +475,13 @@ object AIMessageManager {
                     proxySenderName = proxySenderName,
                     onToolInvocation = onToolInvocation,
                     notifyReplyOverride = notifyReplyOverride,
+                    chatThinkingOption = chatThinkingOption,
                     chatModelConfigIdOverride = chatModelConfigIdOverride,
                     chatModelIndexOverride = chatModelIndexOverride,
                     memorySpaceIdOverride = memorySpaceIdOverride,
                     stream = enableStream,
-                    disableWarning = disableWarning
+                    disableWarning = disableWarning,
+                    internalSummary = internalSummary
                 )
             ).shareRevisable(
                 scope = scope,
@@ -559,11 +534,9 @@ object AIMessageManager {
                 targetRoleName = currentRoleName,
                 groupOrchestrationMode = groupOrchestrationMode
             )
-        val maxImageHistoryUserTurns = apiPreferences.maxImageHistoryUserTurnsFlow.first()
-        val maxMediaHistoryUserTurns = apiPreferences.maxMediaHistoryUserTurnsFlow.first()
-        val memoryAfterImageLimit = limitImageLinksInChatHistory(memory, maxImageHistoryUserTurns)
-        val memoryForRequest =
-            limitMediaLinksInChatHistory(memoryAfterImageLimit, maxMediaHistoryUserTurns)
+        val memoryForRequest = prepareMediaHistory(
+            memory, enhancedAiService, chatModelConfigIdOverride, chatModelIndexOverride
+        )
 
         val windowSize =
             enhancedAiService.estimateRequestWindowFromMemory(
@@ -585,7 +558,50 @@ object AIMessageManager {
         return windowSize
     }
 
-    private fun limitMediaLinksInChatHistory(
+    // Sending and estimating must see the same attachments, including per-chat model overrides.
+    private suspend fun prepareMediaHistory(
+        memory: List<PromptTurn>,
+        service: EnhancedAIService,
+        configId: String?,
+        modelIndex: Int?,
+        chatKey: String? = null
+    ): List<PromptTurn> {
+        val start = messageTimingNow()
+        val mediaTurns = apiPreferences.getMaxMediaHistoryUserTurns()
+        val beforeImages = memory.count { MediaLinkParser.hasImageLinks(it.content) }
+        val codex = beforeImages > 0 &&
+            service.getModelConfigForFunction(FunctionType.CHAT, configId, modelIndex)
+                .apiProviderType == ApiProviderType.OPENAI_CODEX
+        // Codex never consults the rolling window, including an old saved value of zero.
+        val imageTurns = if (beforeImages == 0 || codex) null else apiPreferences.getMaxImageHistoryUserTurns()
+        val withImages = if (beforeImages == 0) memory else limitImageLinksInChatHistory(memory, imageTurns)
+        val result = limitMediaLinksInChatHistory(withImages, mediaTurns)
+        if (chatKey != null) {
+            val imageLimit = when {
+                beforeImages == 0 -> "none"
+                codex -> "untilSummary"
+                else -> imageTurns.toString()
+            }
+            val afterImages = result.count { MediaLinkParser.hasImageLinks(it.content) }
+            if (beforeImages != afterImages) {
+                AppLogger.d(TAG, "历史图片裁剪生效: limit=$imageLimit, before=$beforeImages, after=$afterImages")
+            }
+            val beforeMedia = memory.count { MediaLinkParser.hasMediaLinks(it.content) }
+            val afterMedia = result.count { MediaLinkParser.hasMediaLinks(it.content) }
+            if (beforeMedia != afterMedia) {
+                AppLogger.d(TAG, "历史音视频裁剪生效: limit=$mediaTurns, before=$beforeMedia, after=$afterMedia")
+            }
+            logMessageTiming(
+                stage = "sendMessage.limitHistory",
+                startTimeMs = start,
+                details = "chatKey=$chatKey, before=${memory.size}, after=${result.size}, " +
+                    "imageLimit=$imageLimit, mediaLimit=$mediaTurns, imageTurns=$beforeImages->$afterImages"
+            )
+        }
+        return result
+    }
+
+    internal fun limitMediaLinksInChatHistory(
         history: List<PromptTurn>,
         keepLastUserMediaTurns: Int
     ): List<PromptTurn> {
@@ -609,13 +625,16 @@ object AIMessageManager {
         }
     }
 
-    private fun limitImageLinksInChatHistory(
+    internal fun limitImageLinksInChatHistory(
         history: List<PromptTurn>,
-        keepLastUserImageTurns: Int
+        keepLastUserImageTurns: Int?
     ): List<PromptTurn> {
-        val limit = keepLastUserImageTurns.coerceAtLeast(0)
-        val totalUserTurns = history.count { it.kind == PromptTurnKind.USER }
-        val keepFromTurn = (totalUserTurns - limit).coerceAtLeast(0)
+        // getMemoryFromMessages starts at the latest summary. Keep every later image in
+        // place for Codex, but never replay image links quoted by the summary itself.
+        val limit = keepLastUserImageTurns?.coerceAtLeast(0)
+        val keepFromTurn = limit?.let { turns ->
+            (history.count { it.kind == PromptTurnKind.USER } - turns).coerceAtLeast(0)
+        }
 
         var currentUserTurnIndex = -1
         return history.map { turn ->
@@ -623,7 +642,11 @@ object AIMessageManager {
                 currentUserTurnIndex += 1
             }
 
-            val shouldKeepImages = limit > 0 && currentUserTurnIndex >= keepFromTurn
+            val shouldKeepImages = if (keepFromTurn == null) {
+                turn.kind != PromptTurnKind.SUMMARY
+            } else {
+                currentUserTurnIndex >= keepFromTurn
+            }
             if (!shouldKeepImages && MediaLinkParser.hasImageLinks(turn.content)) {
                 val removed = MediaLinkParser.removeImageLinks(turn.content).trim()
                 turn.copy(content = removed.ifBlank { context.getString(R.string.ai_message_image_omitted) })
@@ -686,10 +709,13 @@ object AIMessageManager {
         messages: List<ChatMessage>,
         autoContinue: Boolean = false,
         isGroupChat: Boolean = false,
-        summaryConfig: ConversationSummaryConfig = ConversationSummaryConfig()
+        chatModelConfigIdOverride: String? = null,
+        chatModelIndexOverride: Int? = null,
+        sendHiddenSummary: suspend (String) -> String
     ): ChatMessage? {
         val lastSummaryIndex = messages.indexOfLast { it.sender == "summary" }
-        val previousSummary = if (lastSummaryIndex != -1) messages[lastSummaryIndex].content.trim() else null
+
+        // Summarize only newly added conversation turns to avoid mixing old history into new content.
 
         val messagesToSummarize = when {
             lastSummaryIndex == -1 -> messages.filter { it.sender == "user" || it.sender == "ai" }
@@ -702,398 +728,12 @@ object AIMessageManager {
             return null
         }
 
-        val memoryTagRegex = Regex("<memory>.*?</memory>", RegexOption.DOT_MATCHES_ALL)
-        val conversationReviewEntries = mutableListOf<Pair<String, String>>()
-        fun normalizeForReview(text: String): String {
-            return text
-                .replace("\r\n", "\n")
-                .replace("\r", "\n")
-                .replace(Regex("\\s+"), " ")
-                .trim()
-        }
-
-        fun condenseHeadTail(text: String, headChars: Int, tailChars: Int): String {
-            val normalized = normalizeForReview(text)
-            val head = headChars.coerceAtLeast(0)
-            val tail = tailChars.coerceAtLeast(0)
-            val minTotal = head + tail
-            if (normalized.length <= minTotal + 3) return normalized
-            if (head == 0 && tail == 0) return "..."
-            if (head == 0) return "..." + normalized.takeLast(tail)
-            if (tail == 0) return normalized.take(head) + "..."
-            return normalized.take(head) + "..." + normalized.takeLast(tail)
-        }
-
-        fun stripMediaLinksForAssistant(text: String): String {
-            var cleaned = text
-            val removedImages = MediaLinkParser.hasImageLinks(cleaned)
-            if (removedImages) {
-                cleaned = MediaLinkParser.removeImageLinks(cleaned)
-            }
-            val removedMedia = MediaLinkParser.hasMediaLinks(cleaned)
-            if (removedMedia) {
-                cleaned = MediaLinkParser.removeMediaLinks(cleaned)
-            }
-            cleaned = cleaned.trim()
-            if (cleaned.isBlank()) {
-                return when {
-                    removedImages -> context.getString(R.string.ai_message_image_omitted)
-                    removedMedia -> context.getString(R.string.ai_message_media_omitted)
-                    else -> ""
-                }
-            }
-            return cleaned
-        }
-
-        fun extractXmlBody(block: String): String {
-            val openingEnd = block.indexOf('>')
-            val closingStart = block.lastIndexOf("</")
-            if (openingEnd == -1 || closingStart <= openingEnd) return ""
-            return block.substring(openingEnd + 1, closingStart).trim()
-        }
-
-        fun stripXmlTagsForReview(text: String): String {
-            return ChatMarkupRegex.anyXmlTag.replace(text, " ").trim()
-        }
-
-        fun condenseToolParams(block: String, maxParams: Int = 8): String {
-            val params = ChatMarkupRegex.toolParamPattern.findAll(block).mapNotNull { match ->
-                val paramName = match.groupValues.getOrNull(1)?.trim().orEmpty()
-                val rawValue = stripXmlTagsForReview(match.groupValues.getOrNull(2).orEmpty())
-                val preview = condenseHeadTail(rawValue, headChars = 72, tailChars = 32)
-                if (paramName.isBlank() || preview.isBlank()) {
-                    null
-                } else {
-                    "$paramName=$preview"
-                }
-            }.toList()
-            if (params.isEmpty()) return ""
-            val visible = params.take(maxParams)
-            val omittedCount = (params.size - visible.size).coerceAtLeast(0)
-            return buildString {
-                append(visible.joinToString("; "))
-                if (omittedCount > 0) {
-                    append("; ...+")
-                    append(omittedCount)
-                }
-            }
-        }
-
-        fun condenseToolBodyPreview(block: String): String {
-            val bodyWithoutParams = ChatMarkupRegex.toolParamPattern.replace(extractXmlBody(block), " ")
-            val cleanedBody = stripXmlTagsForReview(bodyWithoutParams)
-            return condenseHeadTail(cleanedBody, headChars = 120, tailChars = 48)
-        }
-
-        fun condenseToolResultPreview(block: String): String {
-            val resultBody =
-                ChatMarkupRegex.contentTag.find(block)?.groupValues?.getOrNull(1)
-                    ?: ChatMarkupRegex.errorTag.find(block)?.groupValues?.getOrNull(1)
-                    ?: extractXmlBody(block)
-            val cleanedBody = stripXmlTagsForReview(resultBody)
-            return condenseHeadTail(cleanedBody, headChars = 140, tailChars = 56)
-        }
-
-        fun pruneUserMessageForReview(text: String): String {
-            val removedLargeTags = text
-                .replace(
-                    Regex("<workspace_attachment>[\\s\\S]*?</workspace_attachment>", RegexOption.DOT_MATCHES_ALL),
-                    context.getString(R.string.ai_message_workspace_omitted)
-                )
-                .replace(
-                    Regex("<attachment[\\s\\S]*?</attachment>", RegexOption.DOT_MATCHES_ALL),
-                    context.getString(R.string.ai_message_attachment_omitted)
-                )
-                .replace(
-                    Regex("<reply_to[\\s\\S]*?</reply_to>", RegexOption.DOT_MATCHES_ALL),
-                    context.getString(R.string.ai_message_reply_omitted)
-                )
-
-            return ChatMarkupRegex.toolResultTagWithAttrs.replace(removedLargeTags) { mr ->
-                val attrs = mr.groupValues.getOrNull(2) ?: ""
-                val name = ChatMarkupRegex.nameAttr
-                    .find(attrs)
-                    ?.groupValues
-                    ?.getOrNull(1)
-                    ?.ifBlank { null }
-                val status = ChatMarkupRegex.statusAttr
-                    .find(attrs)
-                    ?.groupValues
-                    ?.getOrNull(1)
-                    ?.ifBlank { null }
-                val statusSuffix = status?.let { " $it" }.orEmpty()
-                val preview = condenseToolResultPreview(mr.value)
-                buildString {
-                    if (name != null) {
-                        append(context.getString(R.string.ai_message_result_prefix))
-                        append(name)
-                        append(statusSuffix)
-                        append(context.getString(R.string.ai_message_result_suffix))
-                    } else {
-                        append(context.getString(R.string.ai_message_tool_result_omitted_short))
-                    }
-                    if (preview.isNotBlank()) {
-                        append(" ")
-                        append(preview)
-                    }
-                }
-            }
-        }
-
-        fun condenseUserForReview(text: String): String {
-            val pruned = pruneUserMessageForReview(text)
-            return condenseHeadTail(pruned, headChars = 240, tailChars = 96)
-        }
-
-        fun condenseAssistantForReview(text: String): String {
-            val cleaned = ChatUtils.removeThinkingContent(text)
-            val normalized = normalizeForReview(cleaned)
-            if (normalized.isBlank()) return "[Empty]"
-
-            data class Segment(
-                val kind: String,
-                val raw: String,
-                val toolName: String? = null,
-                val status: String? = null
-            )
-
-            val blockRegex = ChatMarkupRegex.toolOrToolResultBlock
-            val nameAttrRegex = ChatMarkupRegex.nameAttr
-            val statusAttrRegex = ChatMarkupRegex.statusAttr
-
-            val segments = mutableListOf<Segment>()
-            var lastEnd = 0
-            for (m in blockRegex.findAll(normalized)) {
-                val start = m.range.first
-                val endExclusive = m.range.last + 1
-                if (start > lastEnd) {
-                    segments.add(Segment(kind = "text", raw = normalized.substring(lastEnd, start)))
-                }
-
-                val block = m.value
-                val tagName =
-                    ChatMarkupRegex.normalizeToolLikeTagName(
-                        ChatMarkupRegex.extractOpeningTagName(block)
-                    )
-                if (tagName == "tool") {
-                    val toolName =
-                        nameAttrRegex.find(block)?.groupValues?.getOrNull(1)?.ifBlank { null } ?: "tool"
-                    segments.add(Segment(kind = "tool", raw = block, toolName = toolName))
-                } else {
-                    val toolName =
-                        nameAttrRegex.find(block)?.groupValues?.getOrNull(1)?.ifBlank { null } ?: "tool"
-                    val status = statusAttrRegex.find(block)?.groupValues?.getOrNull(1)?.ifBlank { null }
-                    segments.add(Segment(kind = "tool_result", raw = block, toolName = toolName, status = status))
-                }
-
-                lastEnd = endExclusive
-            }
-            if (lastEnd < normalized.length) {
-                segments.add(Segment(kind = "text", raw = normalized.substring(lastEnd)))
-            }
-
-            val cleanedSegments = segments
-                .mapNotNull { seg ->
-                    when (seg.kind) {
-                        "text" -> {
-                            val stripped = stripXmlTagsForReview(seg.raw)
-                            if (stripped.isBlank()) null else seg.copy(raw = stripped)
-                        }
-                        else -> seg
-                    }
-                }
-                .toMutableList()
-
-            val maxSegments = 25
-            if (cleanedSegments.size > maxSegments) {
-                val head = cleanedSegments.take(12)
-                val tail = cleanedSegments.takeLast(10)
-                val omitted = (cleanedSegments.size - head.size - tail.size).coerceAtLeast(0)
-                cleanedSegments.clear()
-                cleanedSegments.addAll(head)
-                cleanedSegments.add(Segment(kind = "text", raw = context.getString(R.string.ai_message_omitted_segment, omitted.toString()) ) )
-                cleanedSegments.addAll(tail)
-            }
-
-            val lastTextIndex = cleanedSegments.indexOfLast { it.kind == "text" }
-            val parts = cleanedSegments.mapIndexedNotNull { index, seg ->
-                when (seg.kind) {
-                    "text" -> {
-                        val headChars = if (index == lastTextIndex) 280 else 120
-                        val tailChars = if (index == lastTextIndex) 120 else 48
-                        condenseHeadTail(seg.raw, headChars = headChars, tailChars = tailChars).takeIf { it.isNotBlank() }
-                    }
-                    "tool" -> {
-                        val name = seg.toolName ?: "tool"
-                        val paramsPreview = condenseToolParams(seg.raw)
-                        val bodyPreview = condenseToolBodyPreview(seg.raw)
-                        buildString {
-                            append(context.getString(R.string.ai_message_tool_start, name))
-                            if (paramsPreview.isNotBlank()) {
-                                append(" ")
-                                append(paramsPreview)
-                            }
-                            if (bodyPreview.isNotBlank()) {
-                                if (paramsPreview.isNotBlank()) append(" | ")
-                                else append(" ")
-                                append(bodyPreview)
-                            }
-                        }.trim().ifBlank { null }
-                    }
-                    "tool_result" -> {
-                        val s = seg.status?.lowercase()
-                        val statusText = when {
-                            s == null -> ""
-                            s == "success" -> context.getString(R.string.ai_message_success)
-                            s == "error" -> context.getString(R.string.ai_message_failure)
-                            else -> s
-                        }
-                        val name = seg.toolName ?: "tool"
-                        val resultPreview = condenseToolResultPreview(seg.raw)
-                        buildString {
-                            if (statusText.isBlank()) {
-                                append(context.getString(R.string.ai_message_result_prefix))
-                                append(name)
-                                append(context.getString(R.string.ai_message_result_suffix))
-                            } else {
-                                append(context.getString(R.string.ai_message_result_prefix))
-                                append(name)
-                                append(" ")
-                                append(statusText)
-                                append(context.getString(R.string.ai_message_result_suffix))
-                            }
-                            if (resultPreview.isNotBlank()) {
-                                append(" ")
-                                append(resultPreview)
-                            }
-                        }
-                    }
-                    else -> null
-                }
-            }
-
-            val combined = parts.joinToString(" ").trim()
-            return if (combined.isBlank()) "[Empty]" else combined
-        }
-
-        // 群聊模式：将消息打包成多角色格式
-        val conversationToSummarize = if (isGroupChat) {
-            // 打包所有消息到一条用户消息
-            val packedContent = buildString {
-                messagesToSummarize.forEach { message ->
-                    // 清理消息内容：移除 memory 标签和 thinking 内容
-                    val cleanedContent = if (message.sender == "user") {
-                        stripMediaLinksForAssistant(
-                            message.content.replace(memoryTagRegex, "").trim()
-                        )
-                    } else {
-                        // AI 消息需要先移除 thinking 内容，再移除媒体链接
-                        val withoutThinking = ChatUtils.removeThinkingContent(message.content)
-                        stripMediaLinksForAssistant(withoutThinking)
-                    }
-
-                    if (cleanedContent.isNotBlank()) {
-                        val displayContent = if (message.sender == "ai") {
-                            condenseAssistantForReview(cleanedContent)
-                        } else {
-                            condenseUserForReview(cleanedContent)
-                        }
-
-                        val speakerLabel = if (message.sender == "user") {
-                            "user"
-                        } else {
-                            message.roleName?.takeIf { it.isNotBlank() } ?: "AI"
-                        }
-
-                        conversationReviewEntries.add(speakerLabel to displayContent)
-
-                        if (isNotEmpty()) append(" ")
-                        append("$speakerLabel: $cleanedContent")
-                    }
-                }
-            }
-            listOf(Pair("user", packedContent))
-        } else {
-            // 非群聊模式：保持原有逻辑
-            messagesToSummarize.mapIndexed { index, message ->
-                val role = if (message.sender == "user") "user" else "assistant"
-                val cleanedContent = if (role == "user") {
-                    stripMediaLinksForAssistant(
-                        message.content.replace(memoryTagRegex, "").trim()
-                    )
-                } else {
-                    stripMediaLinksForAssistant(message.content)
-                }
-                if (cleanedContent.isNotBlank()) {
-                    val displayContent =
-                        if (role == "assistant") condenseAssistantForReview(cleanedContent) else condenseUserForReview(cleanedContent)
-                    val speakerLabel =
-                        if (message.sender == "user") {
-                            "user"
-                        } else {
-                            val roleName = message.roleName?.takeIf { it.isNotBlank() }
-                            if (roleName != null) roleName else "AI"
-                        }
-                    conversationReviewEntries.add(speakerLabel to displayContent)
-                }
-                Pair(role, "#${index + 1}: $cleanedContent")
-            }
-        }
-
         return try {
-            AppLogger.d(TAG, "开始使用AI生成对话总结：总结 ${messagesToSummarize.size} 条消息")
-            val summary =
-                enhancedAiService.generateSummary(
-                    conversationToSummarize,
-                    previousSummary,
-                    summaryConfig
-                )
-            AppLogger.d(TAG, "AI生成总结完成: ${summary.take(50)}...")
-
-            if (summary.isBlank()) {
-                AppLogger.e(TAG, "AI生成的总结内容为空，放弃本次总结")
-                null
-            } else {
-                // 如果是自动续写，在总结消息尾部添加续写提示
-                val trimmedSummary = summary.trim()
-                val useEnglish = !LocaleUtils.usesChineseContent(context)
-                val packageWarmupBlock = buildPackageWarmupBlock(messagesToSummarize, useEnglish)
-                val summaryWithQuotes = buildString {
-                    append(trimmedSummary)
-                    if (summaryConfig.dialogueReviewEnabled && conversationReviewEntries.isNotEmpty()) {
-                        append(
-                            formatDialogueReviewHeader(
-                                defaultHeader = context.getString(R.string.ai_message_dialogue_review),
-                                customTitle = summaryConfig.dialogueReviewTitle
-                            )
-                        )
-                        conversationReviewEntries.forEach { (speaker, content) ->
-                            append("- ")
-                            append(speaker)
-                            append(": ")
-                            append(content)
-                            append("\n")
-                        }
-                    }
-                    if (packageWarmupBlock.isNotBlank()) {
-                        append("\n\n")
-                        append(packageWarmupBlock)
-                    }
-                }.trimEnd()
-
-                val finalSummary = if (autoContinue) {
-                    context.getString(R.string.ai_message_continue_task_if_complete, summaryWithQuotes)
-                } else {
-                    summaryWithQuotes
-                }
-                
-                ChatMessage(
-                    sender = "summary",
-                    content = finalSummary,
-                    timestamp = ChatMessageTimestampAllocator.next(),
-                    roleName = "system" // 总结消息的角色名
-                )
-            }
+            AppLogger.d(TAG, "开始使用AI生成任务恢复摘要：总结 ${messagesToSummarize.size} 条消息")
+            // Hidden USER turn goes through the same CHAT sending pipeline as normal messages.
+            // Do not add either the instruction or the response to persisted chat messages.
+            val useEnglishForPrompt = !LocaleUtils.usesChineseContent(context)
+            summarizeContext(useEnglishForPrompt, autoContinue, sendHiddenSummary)
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) {
                 throw e
@@ -1101,6 +741,23 @@ object AIMessageManager {
             AppLogger.e(TAG, "AI生成总结过程中发生异常", e)
             throw e
         }
+    }
+
+    private suspend fun summarizeContext(
+        useEnglish: Boolean,
+        autoContinue: Boolean,
+        sendHiddenSummary: suspend (String) -> String
+    ): ChatMessage? {
+        val instruction = FunctionalPrompts.compactInstruction(useEnglish)
+        val body = cleanSummaryBody(sendHiddenSummary(instruction))
+        if (body.isBlank()) return null
+        val summary = "==========对话摘要==========\n$body\nFor missing details use search_chat_history."
+        return ChatMessage(
+            sender = "summary",
+            content = if (autoContinue) context.getString(R.string.ai_message_continue_task_if_complete, summary) else summary,
+            timestamp = ChatMessageTimestampAllocator.next(),
+            roleName = "system"
+        )
     }
 
     private suspend fun buildPackageWarmupBlock(
@@ -1301,22 +958,7 @@ object AIMessageManager {
             }
         }
 
-        // 检查消息条数阈值（如果启用）
-        if (enableSummaryByMessageCount) {
-            val lastSummaryIndex = messages.indexOfLast { it.sender == "summary" }
-            val relevantMessages = if (lastSummaryIndex != -1) {
-                messages.subList(lastSummaryIndex + 1, messages.size)
-            } else {
-                messages
-            }
-            val userAiMessagesSinceLastSummary = relevantMessages.count { it.sender == "user"}
-
-            if (userAiMessagesSinceLastSummary >= summaryMessageCountThreshold) {
-                AppLogger.d(TAG, "自上次总结后新消息数量达到阈值 ($userAiMessagesSinceLastSummary)，生成总结.")
-                return true
-            }
-        }
-
+        // 自动总结现在由任务完成回调触发；此旧判断方法不再参与自动总结流程。
         AppLogger.d(TAG, "未达到生成总结的条件. Token使用率: ${if (maxTokens > 0) currentTokens.toDouble() / maxTokens else 0.0}")
         return false
     }
@@ -1452,3 +1094,8 @@ object AIMessageManager {
         return PromptTurn(kind = PromptTurnKind.USER, content = baseContent)
     }
 }
+
+internal fun cleanSummaryBody(response: String): String =
+    ChatUtils.removeThinkingContent(
+        ChatUtils.stripGeminiThoughtSignatureMeta(ChatUtils.stripOpenAiResponsesProtocolMeta(response))
+    ).trim()

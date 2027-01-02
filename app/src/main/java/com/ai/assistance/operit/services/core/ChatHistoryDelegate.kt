@@ -413,7 +413,7 @@ class ChatHistoryDelegate(
         }
     }
 
-    suspend fun loadOlderMessagesForCurrentChat(): Boolean {
+    suspend fun loadOlderMessagesForCurrentChat(visibleEdge: Long? = null): Boolean {
         val chatId = _currentChatId.value ?: return false
         val currentMessages = _chatHistory.value
         val displayStartTimestamp = currentChatWindow.currentDisplayStartTimestamp() ?: return false
@@ -422,7 +422,6 @@ class ChatHistoryDelegate(
         }
 
         return try {
-            val currentPageCount = countDisplayPages(currentMessages).coerceIn(1, MAX_DISPLAY_PAGE_COUNT)
             val olderPage =
                 collectOlderDisplayPagesBefore(
                     chatId = chatId,
@@ -434,11 +433,7 @@ class ChatHistoryDelegate(
                 false
             } else {
                 val retainedCurrentMessages =
-                    if (currentPageCount < MAX_DISPLAY_PAGE_COUNT) {
-                        currentMessages
-                    } else {
-                        takeOldestDisplayPages(currentMessages, MAX_DISPLAY_PAGE_COUNT - 1)
-                    }
+                    retainVisibleDisplayPages(currentMessages, visibleEdge, loadingOlder = true)
                 applyCurrentChatDisplayWindow(
                     chatId = chatId,
                     messages = olderPage + retainedCurrentMessages,
@@ -452,7 +447,7 @@ class ChatHistoryDelegate(
         }
     }
 
-    suspend fun loadNewerMessagesForCurrentChat(): Boolean {
+    suspend fun loadNewerMessagesForCurrentChat(visibleEdge: Long? = null): Boolean {
         val chatId = _currentChatId.value ?: return false
         val currentMessages = _chatHistory.value
         if (currentMessages.isEmpty()) {
@@ -471,7 +466,7 @@ class ChatHistoryDelegate(
 
         return try {
             val retainedNewestMessages =
-                takeNewestDisplayPages(currentMessages, (currentPageCount - 1).coerceAtLeast(0))
+                retainVisibleDisplayPages(currentMessages, visibleEdge, loadingOlder = false)
             val newerPage =
                 currentChatWindow.currentDisplayEndTimestamp()?.let { displayEndTimestamp ->
                     if (currentChatWindow.hasPersistedNewerHistoryNow()) {

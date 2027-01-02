@@ -31,6 +31,7 @@ class TokenTrackingAIService(
     private val configId: String,
 ) : AIService {
     private val repository = TokenUsageRepository.getInstance(context.applicationContext)
+
     private val activeRequests = ConcurrentHashMap.newKeySet<RequestTracker>()
     private val cancellationLock = Any()
     private var cancellationEpoch = 0L
@@ -57,6 +58,8 @@ class TokenTrackingAIService(
     ): Long = delegate.calculateInputTokens(chatHistory, availableTools)
 
     override fun release() = delegate.release()
+
+    override suspend fun preconnectCodex() = delegate.preconnectCodex()
 
     override suspend fun sendMessage(
         context: Context,

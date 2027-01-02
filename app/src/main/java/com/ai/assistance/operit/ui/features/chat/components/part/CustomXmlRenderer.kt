@@ -1,5 +1,6 @@
 package com.ai.assistance.operit.ui.features.chat.components.part
 
+import com.ai.assistance.operit.api.chat.enhance.ConversationMarkupManager
 import android.webkit.WebView
 import android.webkit.WebSettings
 import androidx.compose.animation.*
@@ -1320,6 +1321,7 @@ class CustomXmlRenderer(
                     when (statusType) {
                         "completion", "complete" -> "✓ Task completed"
                         "wait_for_user_need" -> "✓ Ready for further assistance"
+                        "user_update" -> stringResource(R.string.chat_user_update, ConversationMarkupManager.userUpdateText(statusContent))
                         else -> statusContent
                     }
 

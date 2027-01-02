@@ -29,7 +29,10 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.InputStreamReader
+import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
+import kotlin.concurrent.thread
 import kotlinx.coroutines.Dispatchers as CoroutineDispatchers
 
 /** 基于Root权限的Shell命令执行器 实现ROOT权限级别的命令执行 */
@@ -164,16 +167,15 @@ class RootShellExecutor(private val context: Context) : ShellExecutor {
     private fun checkExecSuAvailable(): Boolean {
         try {
             val process = Runtime.getRuntime().exec(buildSuExecCommand("id"))
-            val reader = BufferedReader(InputStreamReader(process.inputStream))
-            val output = StringBuilder()
-            var line: String?
-            
-            while (reader.readLine().also { line = it } != null) {
-                output.append(line)
+            // Check process completion before reading streams so a stalled su prompt
+            // cannot block permission detection indefinitely.
+            if (!process.waitFor(5, TimeUnit.SECONDS)) {
+                process.destroyForcibly()
+                AppLogger.w(TAG, "exec su availability check timed out")
+                return false
             }
-            
-            val exitCode = process.waitFor()
-            val result = output.toString().trim()
+            val exitCode = process.exitValue()
+            val result = process.inputStream.bufferedReader().use { it.readText() }.trim()
             
             val available = exitCode == 0 && result.contains("uid=0")
             AppLogger.d(TAG, "exec su可用性检查: $available (结果: $result, 退出码: $exitCode)")
@@ -298,60 +300,74 @@ class RootShellExecutor(private val context: Context) : ShellExecutor {
      * @param command 要执行的命令
      * @return 命令执行结果
      */
-    private suspend fun executeCommandWithExec(command: String): ShellExecutor.CommandResult {
-        return withContext(Dispatchers.IO) {
-            try {
-                AppLogger.d(TAG, "使用exec执行Root命令: $command")
+    private fun runLibSuCommand(command: String): ShellExecutor.CommandResult {
+        val future = Shell.cmd(command).enqueue()
+        return try {
+            val result = future.get(120, TimeUnit.SECONDS)
+            ShellExecutor.CommandResult(
+                result.code == 0,
+                result.out.joinToString("\n"),
+                result.err.joinToString("\n"),
+                result.code
+            )
+        } catch (e: TimeoutException) {
+            future.cancel(true)
+            ShellExecutor.CommandResult(false, "", "Root libsu command timed out after 120 seconds", -1)
+        }
+    }
 
-                // 执行su -c命令
-                val process = Runtime.getRuntime().exec(buildSuExecCommand(command))
-                
-                // 读取标准输出
-                val stdoutReader = BufferedReader(InputStreamReader(process.inputStream))
-                val stdout = StringBuilder()
-                var line: String?
-                while (stdoutReader.readLine().also { line = it } != null) {
-                    stdout.append(line).append("\n")
-                }
-                
-                // 读取标准错误
-                val stderrReader = BufferedReader(InputStreamReader(process.errorStream))
-                val stderr = StringBuilder()
-                while (stderrReader.readLine().also { line = it } != null) {
-                    stderr.append(line).append("\n")
-                }
-                
-                // 等待进程完成并获取退出码
-                val exitCode = process.waitFor()
-                
-                val stdoutStr = stdout.toString().trimEnd()
-                val stderrStr = stderr.toString().trimEnd()
-                
-                AppLogger.d(TAG, "exec执行完成，退出码: $exitCode")
-                if (stdoutStr.isNotEmpty()) {
-                    AppLogger.v(TAG, "标准输出: $stdoutStr")
-                }
-                if (stderrStr.isNotEmpty()) {
-                    AppLogger.v(TAG, "标准错误: $stderrStr")
-                }
-                
-                return@withContext ShellExecutor.CommandResult(
-                    exitCode == 0,
-                    stdoutStr,
-                    stderrStr,
-                    exitCode
-                )
+    private fun runSuProcess(command: String): ShellExecutor.CommandResult {
+        val process = Runtime.getRuntime().exec(buildSuExecCommand(command))
+        // A closed pipe can interrupt both reads. FutureTask delivers those errors to the
+        // command caller instead of the process-wide Android uncaught exception handler.
+        fun drain(name: String, stream: InputStream): FutureTask<String> {
+            val task = FutureTask<String> {
+                stream.bufferedReader().use { it.readText().trimEnd() }
+            }
+            thread(name = name, isDaemon = true) { task.run() }
+            return task
+        }
+
+        try {
+            val stdout = drain("root-stdout", process.inputStream)
+            val stderr = drain("root-stderr", process.errorStream)
+            if (!process.waitFor(120, TimeUnit.SECONDS)) {
+                process.destroyForcibly()
+                process.waitFor(2, TimeUnit.SECONDS)
+                return ShellExecutor.CommandResult(false, "", "Root command timed out after 120 seconds", -1)
+            }
+            val exitCode = process.exitValue()
+            return ShellExecutor.CommandResult(
+                exitCode == 0,
+                stdout.get(2, TimeUnit.SECONDS),
+                stderr.get(2, TimeUnit.SECONDS),
+                exitCode
+            )
+        } catch (e: TimeoutException) {
+            return ShellExecutor.CommandResult(false, "", "Root output did not close in time", -1)
+        } catch (e: java.util.concurrent.ExecutionException) {
+            val cause = e.cause ?: e
+            AppLogger.w(TAG, "Failed to read Root command output", cause)
+            return ShellExecutor.CommandResult(false, "", "Root output read failed: ${cause.message}", -1)
+        } finally {
+            if (process.isAlive) process.destroyForcibly()
+            runCatching { process.inputStream.close() }
+            runCatching { process.errorStream.close() }
+            runCatching { process.outputStream.close() }
+        }
+    }
+
+    private suspend fun executeCommandWithExec(command: String): ShellExecutor.CommandResult =
+        withContext(Dispatchers.IO) {
+            try {
+                runSuProcess(command)
             } catch (e: Exception) {
                 AppLogger.e(TAG, "使用exec执行Root命令时出错", e)
-                return@withContext ShellExecutor.CommandResult(
-                    false,
-                    "",
-                    context.getString(R.string.root_shell_error, e.message ?: ""),
-                    -1
+                ShellExecutor.CommandResult(
+                    false, "", context.getString(R.string.root_shell_error, e.message ?: ""), -1
                 )
             }
         }
-    }
 
     override suspend fun executeCommand(
         command: String,
@@ -383,62 +399,10 @@ class RootShellExecutor(private val context: Context) : ShellExecutor {
                             } else {
                                 if (useExecMode) {
                                     val fullCmd = "$launcherPath $actualCommand"
-                                    val process = Runtime.getRuntime().exec(buildSuExecCommand(fullCmd))
-
-                                    val stdoutReader = BufferedReader(InputStreamReader(process.inputStream))
-                                    val stdout = StringBuilder()
-                                    var line: String?
-                                    while (stdoutReader.readLine().also { line = it } != null) {
-                                        stdout.append(line).append("\n")
-                                    }
-
-                                    val stderrReader = BufferedReader(InputStreamReader(process.errorStream))
-                                    val stderr = StringBuilder()
-                                    while (stderrReader.readLine().also { line = it } != null) {
-                                        stderr.append(line).append("\n")
-                                    }
-
-                                    val exitCode = process.waitFor()
-
-                                    val stdoutStr = stdout.toString().trimEnd()
-                                    val stderrStr = stderr.toString().trimEnd()
-
-                                    AppLogger.d(TAG, "shell launcher命令(exec)执行完成，退出码: $exitCode")
-                                    if (stdoutStr.isNotEmpty()) {
-                                        AppLogger.v(TAG, "标准输出: $stdoutStr")
-                                    }
-                                    if (stderrStr.isNotEmpty()) {
-                                        AppLogger.v(TAG, "标准错误: $stderrStr")
-                                    }
-
-                                    ShellExecutor.CommandResult(
-                                        exitCode == 0,
-                                        stdoutStr,
-                                        stderrStr,
-                                        exitCode
-                                    )
+                                    runSuProcess(fullCmd)
                                 } else {
                                     val shellCommand = "$launcherPath $actualCommand"
-                                    val shellResult = Shell.cmd(shellCommand).exec()
-
-                                    val stdout = shellResult.out.joinToString("\n")
-                                    val stderr = shellResult.err.joinToString("\n")
-                                    val exitCode = shellResult.code
-
-                                    AppLogger.d(TAG, "shell launcher命令(libsu)执行完成，退出码: $exitCode")
-                                    if (stdout.isNotEmpty()) {
-                                        AppLogger.v(TAG, "标准输出: $stdout")
-                                    }
-                                    if (stderr.isNotEmpty()) {
-                                        AppLogger.v(TAG, "标准错误: $stderr")
-                                    }
-
-                                    ShellExecutor.CommandResult(
-                                        exitCode == 0,
-                                        stdout,
-                                        stderr,
-                                        exitCode
-                                    )
+                                    runLibSuCommand(shellCommand)
                                 }
                             }
                         }
@@ -448,18 +412,7 @@ class RootShellExecutor(private val context: Context) : ShellExecutor {
                                 executeCommandWithExec(actualCommand)
                             } else {
                                 AppLogger.d(TAG, "执行Root命令: $actualCommand (原始命令: $command)")
-                                val shellResult = Shell.cmd(actualCommand).exec()
-
-                                val stdout = shellResult.out.joinToString("\n")
-                                val stderr = shellResult.err.joinToString("\n")
-                                val exitCode = shellResult.code
-
-                                ShellExecutor.CommandResult(
-                                    exitCode == 0,
-                                    stdout,
-                                    stderr,
-                                    exitCode
-                                )
+                                runLibSuCommand(actualCommand)
                             }
                         }
                     }

@@ -22,6 +22,7 @@ import kotlinx.coroutines.withContext
 
 internal class QueuedTtsPlayback(
     private val tag: String,
+    private val audioUsage: () -> Int = { AudioAttributes.USAGE_MEDIA },
     private val prepareAudioFile: suspend (Request) -> File?,
 ) {
     data class Request(
@@ -226,7 +227,7 @@ internal class QueuedTtsPlayback(
                         setAudioAttributes(
                             AudioAttributes.Builder()
                                 .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                                .setUsage(AudioAttributes.USAGE_MEDIA)
+                                .setUsage(audioUsage())
                                 .build()
                         )
                         setDataSource(fis.fd)

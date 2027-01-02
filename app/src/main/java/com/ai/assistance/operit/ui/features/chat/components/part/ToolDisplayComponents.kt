@@ -5,8 +5,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.FileOpen
@@ -30,6 +30,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
@@ -38,7 +39,36 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** 简洁样式的工具调用显示组件 使用箭头图标+工具名+参数的简洁行样式 */
+/** A single tap opens the full parameters without expanding the transcript. */
+@Composable
+private fun TraceToolRow(
+    name: String, params: String, description: String, modifier: Modifier,
+    interactive: Boolean, openDialog: () -> Unit
+) {
+    val canOpen = interactive && params.isNotBlank()
+    val tint = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        modifier = modifier.fillMaxWidth()
+            .then(if (canOpen) Modifier.clickable(onClick = openDialog) else Modifier)
+            .semantics { contentDescription = description }
+            .heightIn(min = 36.dp)
+            .padding(horizontal = 4.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Icon(getToolIcon(name), null, tint = tint, modifier = Modifier.size(16.dp))
+        Text(
+            text = name, style = MaterialTheme.typography.labelMedium, color = tint,
+            modifier = Modifier.weight(1f, fill = false),
+            maxLines = 1, overflow = TextOverflow.Ellipsis
+        )
+        if (canOpen) {
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null,
+                tint = tint.copy(alpha = 0.65f), modifier = Modifier.size(16.dp))
+        }
+    }
+}
+
 @Composable
 fun CompactToolDisplay(
         toolName: String,
@@ -73,23 +103,9 @@ fun CompactToolDisplay(
         )
     }
 
-    val summary = remember(displayParams) { buildParamsHeadPreview(displayParams) }
-
-    CanvasToolSummaryRow(
-        toolName = displayToolName,
-        summary = summary,
-        semanticDescription = semanticDescription,
-        leadingIcon = getToolIcon(displayToolName),
-        titleColor = MaterialTheme.colorScheme.primary,
-        summaryColor = textColor.copy(alpha = 0.7f),
-        modifier = modifier,
-        onClick =
-            if (hasParams && enableDialog) {
-                { showDetailDialog = true }
-            } else {
-                null
-            },
-    )
+    TraceToolRow(displayToolName, displayParams, semanticDescription, modifier, enableDialog) {
+        showDetailDialog = true
+    }
 }
 
 /** 卡片式工具显示组件 用于显示较长内容的工具调用，支持流式渲染，美化版 */
@@ -115,10 +131,6 @@ fun DetailedToolDisplay(
             useByteSummary = true
         )
     }
-    val paramsSizeLabel = remember(displayParams) {
-        buildToolParamsSizeLabel(context, displayParams)
-    }
-
     if (showDetailDialog && hasParams && enableDialog) {
         ContentDetailDialog(
             title = "$displayToolName ${context.getString(R.string.tool_call_parameters)}",
@@ -128,21 +140,9 @@ fun DetailedToolDisplay(
         )
     }
 
-    CanvasToolSummaryRow(
-        toolName = displayToolName,
-        summary = paramsSizeLabel,
-        semanticDescription = semanticDescription,
-        leadingIcon = getToolIcon(displayToolName),
-        titleColor = MaterialTheme.colorScheme.primary,
-        summaryColor = textColor.copy(alpha = 0.7f),
-        modifier = modifier,
-        onClick =
-            if (hasParams && enableDialog) {
-                { showDetailDialog = true }
-            } else {
-                null
-            },
-    )
+    TraceToolRow(displayToolName, displayParams, semanticDescription, modifier, enableDialog) {
+        showDetailDialog = true
+    }
 }
 
 /** 显示带行号的代码内容 */

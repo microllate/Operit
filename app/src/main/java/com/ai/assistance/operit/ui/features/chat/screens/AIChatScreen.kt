@@ -19,11 +19,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.CodeOff
-import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -41,17 +39,20 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.debounce
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.core.tools.AIToolHandler
 import com.ai.assistance.operit.data.model.AITool
-import com.ai.assistance.operit.data.model.ApiProviderType
 import com.ai.assistance.operit.data.model.AttachmentInfo
 import com.ai.assistance.operit.data.model.CharacterCardChatModelBindingMode
 import com.ai.assistance.operit.data.model.CharacterCardMemoryProfileBindingMode
 import com.ai.assistance.operit.data.model.InputProcessingState
 import com.ai.assistance.operit.data.model.ToolParameter
-import com.ai.assistance.operit.data.preferences.ApiPreferences
 import com.ai.assistance.operit.data.preferences.DisplayPreferencesManager
 import com.ai.assistance.operit.data.preferences.UserPreferencesManager
 import com.ai.assistance.operit.data.preferences.WaifuPreferences
@@ -74,7 +75,6 @@ import com.ai.assistance.operit.ui.features.chat.components.WindowsExportDialog
 import com.ai.assistance.operit.ui.features.chat.webview.MentionSuggestionPanelStyle
 import com.ai.assistance.operit.ui.features.chat.webview.workspace.WorkspaceScreen
 import com.ai.assistance.operit.ui.features.chat.webview.MentionSuggestionPanel
-import com.ai.assistance.operit.ui.features.chat.webview.computer.ComputerScreen
 import com.ai.assistance.operit.ui.features.chat.viewmodel.ChatViewModel
 import com.ai.assistance.operit.ui.main.LocalTopBarActions
 import com.ai.assistance.operit.ui.main.PendingChatDraftHandler
@@ -94,7 +94,6 @@ import com.ai.assistance.operit.ui.main.components.LocalSetScreenSoftInputMode
 import com.ai.assistance.operit.ui.main.components.LocalSetUseScreenImePadding
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.CancellationException
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.TextRange
@@ -114,7 +113,7 @@ import java.util.UUID
 
 
 @RequiresApi(Build.VERSION_CODES.O)
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, kotlinx.coroutines.FlowPreview::class)
 @Composable
 @Preview(showBackground = true)
 fun AIChatScreen(
@@ -125,7 +124,6 @@ fun AIChatScreen(
         onLoading: (Boolean) -> Unit = {},
         onError: (String) -> Unit = {},
         hasBackgroundImage: Boolean = false,
-        onNavigateToTokenConfig: () -> Unit = {},
         onNavigateToSettings: () -> Unit = {},
         onNavigateToMemoryBase: () -> Unit = {},
         onNavigateToModelConfig: () -> Unit = {},
@@ -177,7 +175,6 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
     val backgroundImageUri = themeSnapshot.backgroundImageUri
     val chatHeaderTransparent = themeSnapshot.chatHeaderTransparent
     val chatInputTransparent = themeSnapshot.chatInputTransparent
-    val chatInputFloating = themeSnapshot.chatInputFloating
     val chatInputLiquidGlassRaw = themeSnapshot.chatInputLiquidGlass
     val chatInputWaterGlass = themeSnapshot.chatInputWaterGlass
     val chatInputLiquidGlass = chatInputLiquidGlassRaw && !chatInputWaterGlass
@@ -207,19 +204,12 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
     val bubbleUserBubbleWaterGlass = themeSnapshot.bubbleUserBubbleWaterGlass
     val bubbleUserBubbleLiquidGlass =
         bubbleUserBubbleLiquidGlassRaw && !bubbleUserBubbleWaterGlass
-    val bubbleAiBubbleLiquidGlassRaw = themeSnapshot.bubbleAiBubbleLiquidGlass
-    val bubbleAiBubbleWaterGlass = themeSnapshot.bubbleAiBubbleWaterGlass
-    val bubbleAiBubbleLiquidGlass =
-        bubbleAiBubbleLiquidGlassRaw && !bubbleAiBubbleWaterGlass
     val cursorUserBubbleColorValue = themeSnapshot.cursorUserBubbleColor
     val bubbleUserBubbleColorValue = themeSnapshot.bubbleUserBubbleColor
-    val bubbleAiBubbleColorValue = themeSnapshot.bubbleAiBubbleColor
     val bubbleUserTextColorValue = themeSnapshot.bubbleUserTextColor
     val bubbleAiTextColorValue = themeSnapshot.bubbleAiTextColor
     val bubbleUserUseImage = themeSnapshot.bubbleUserUseImage
-    val bubbleAiUseImage = themeSnapshot.bubbleAiUseImage
     val bubbleUserImageUri = themeSnapshot.bubbleUserImageUri
-    val bubbleAiImageUri = themeSnapshot.bubbleAiImageUri
     val bubbleUserImageCropLeft = themeSnapshot.bubbleUserImageCropLeft
     val bubbleUserImageCropTop = themeSnapshot.bubbleUserImageCropTop
     val bubbleUserImageCropRight = themeSnapshot.bubbleUserImageCropRight
@@ -229,22 +219,10 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
     val bubbleUserImageRepeatYStart = themeSnapshot.bubbleUserImageRepeatYStart
     val bubbleUserImageRepeatYEnd = themeSnapshot.bubbleUserImageRepeatYEnd
     val bubbleUserImageScale = themeSnapshot.bubbleUserImageScale
-    val bubbleAiImageCropLeft = themeSnapshot.bubbleAiImageCropLeft
-    val bubbleAiImageCropTop = themeSnapshot.bubbleAiImageCropTop
-    val bubbleAiImageCropRight = themeSnapshot.bubbleAiImageCropRight
-    val bubbleAiImageCropBottom = themeSnapshot.bubbleAiImageCropBottom
-    val bubbleAiImageRepeatStart = themeSnapshot.bubbleAiImageRepeatStart
-    val bubbleAiImageRepeatEnd = themeSnapshot.bubbleAiImageRepeatEnd
-    val bubbleAiImageRepeatYStart = themeSnapshot.bubbleAiImageRepeatYStart
-    val bubbleAiImageRepeatYEnd = themeSnapshot.bubbleAiImageRepeatYEnd
-    val bubbleAiImageScale = themeSnapshot.bubbleAiImageScale
     val bubbleImageRenderMode = themeSnapshot.bubbleImageRenderMode
     val bubbleUserRoundedCornersEnabled = themeSnapshot.bubbleUserRoundedCornersEnabled
-    val bubbleAiRoundedCornersEnabled = themeSnapshot.bubbleAiRoundedCornersEnabled
     val bubbleUserContentPaddingLeft = themeSnapshot.bubbleUserContentPaddingLeft
     val bubbleUserContentPaddingRight = themeSnapshot.bubbleUserContentPaddingRight
-    val bubbleAiContentPaddingLeft = themeSnapshot.bubbleAiContentPaddingLeft
-    val bubbleAiContentPaddingRight = themeSnapshot.bubbleAiContentPaddingRight
     // Collect chat area horizontal padding from preferences
     val chatAreaHorizontalPadding by preferencesManager.chatAreaHorizontalPadding.collectAsState(initial = 16f)
 
@@ -253,7 +231,6 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
     val editingMessageContent = remember { mutableStateOf("") }
 
     // Collect state from ViewModel
-    val apiKey by actualViewModel.apiKey.collectAsState()
     val activeChatConfigId by actualViewModel.activeChatConfigId.collectAsState()
     val modelName by actualViewModel.modelName.collectAsState()
     val chatHistory by actualViewModel.chatHistory.collectAsState()
@@ -279,8 +256,6 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
     val showChatHistorySelector by actualViewModel.showChatHistorySelector.collectAsState()
     val chatHistories by actualViewModel.chatHistories.collectAsState()
     val currentChatId by actualViewModel.currentChatId.collectAsState()
-    val hasNewerDisplayHistory by actualViewModel.hasNewerDisplayHistory.collectAsState()
-    val isLoadingDisplayWindow by actualViewModel.isLoadingDisplayWindow.collectAsState()
     val popupMessage by actualViewModel.popupMessage.collectAsState()
     val chatViewRuntime = if (isFloatingMode) "floating" else "main"
     val chatViewId = rememberSaveable { UUID.randomUUID().toString() }
@@ -324,55 +299,14 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
             )
         }
     }
-    // 收集滚动事件
-    val scrollToBottomEvent = actualViewModel.scrollToBottomEvent
     // 从ViewModel收集新的状态
     val shouldShowConfigDialog by actualViewModel.shouldShowConfigDialog.collectAsState()
     val isWorkspaceOpen by actualViewModel.isWorkspaceOpen.collectAsState()
     val isWorkspacePreparing by actualViewModel.isWorkspacePreparing.collectAsState()
 
-    // 添加模型建议对话框状态
-    var showModelSuggestionDialog by remember { mutableStateOf(false) }
-    
     // 添加记忆文件夹选择对话框状态
     var showMemoryFolderDialog by remember { mutableStateOf(false) }
 
-    // 当模型名称加载后，检查是否为建议更换的模型
-    LaunchedEffect(modelName) {
-        if (modelName.isNotBlank() && modelName.contains("deepseek-r1-0528-qwen3-8b:free", ignoreCase = true)) {
-            showModelSuggestionDialog = true
-        }
-    }
-
-    // 模型建议对话框
-    if (showModelSuggestionDialog) {
-        AlertDialog(
-            onDismissRequest = { showModelSuggestionDialog = false },
-            title = { Text(stringResource(R.string.model_suggestion_title)) },
-            text = { Text(stringResource(R.string.model_suggestion_message)) },
-            confirmButton = {
-                Row {
-                    TextButton(onClick = {
-                        showModelSuggestionDialog = false
-                        // 如果用户已输入token，直接保存配置
-                        actualViewModel.updateApiKey("")
-                        actualViewModel.updateApiEndpoint(ApiPreferences.DEFAULT_API_ENDPOINT)
-                        actualViewModel.updateModelName(ApiPreferences.DEFAULT_MODEL_NAME)
-                        actualViewModel.updateApiProviderType(ApiProviderType.DEEPSEEK)
-                        actualViewModel.saveApiSettings()
-
-                    }) {
-                        Text(stringResource(R.string.change_model))
-                    }
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showModelSuggestionDialog = false }) {
-                    Text(stringResource(R.string.ignore))
-                }
-            }
-        )
-    }
 
     SharedIncomingContentHandler(
         sharedFiles = sharedFiles,
@@ -405,7 +339,7 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
     val canDrawOverlays = remember { mutableStateOf(Settings.canDrawOverlays(context)) }
 
     // UI state
-    val scrollState = rememberScrollState()
+    val scrollState = rememberLazyListState()
     val historyListState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
     val characterCardManager = remember { CharacterCardManager.getInstance(context) }
@@ -426,6 +360,23 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
             is ActivePrompt.CharacterCard -> flowOf(null)
         }
     }.collectAsState(initial = null)
+    val codexLifecycle = LocalLifecycleOwner.current.lifecycle
+    val foregroundChatId = currentChatView?.id
+    LaunchedEffect(
+        actualViewModel, codexLifecycle, isCurrentScreen, isFloatingMode, foregroundChatId,
+        activePrompt, activeChatConfigId, modelName, disableStreamOutput
+    ) {
+        val chatId = foregroundChatId ?: return@LaunchedEffect
+        if (!isCurrentScreen || isFloatingMode || disableStreamOutput) return@LaunchedEffect
+        // Debounce only background transitions. Leaving this chat cancels the effect immediately.
+        codexLifecycle.currentStateFlow
+            .map { it.isAtLeast(Lifecycle.State.STARTED) }
+            .debounce { visible -> if (visible) 0L else 30_000L }
+            .distinctUntilChanged()
+            .collectLatest { visible ->
+                if (visible) actualViewModel.keepCodexConnected(chatId)
+            }
+    }
     var historyDisplayMode by rememberLocal(
         "chat_history_display_mode",
         ChatHistoryDisplayMode.BY_FOLDER
@@ -524,10 +475,8 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
 
 
     val defaultUserMessageColor = MaterialTheme.colorScheme.primaryContainer
-    val defaultAiMessageColor = MaterialTheme.colorScheme.surface
     val cursorCustomUserMessageColor = cursorUserBubbleColorValue?.let(::Color)
     val bubbleCustomUserMessageColor = bubbleUserBubbleColorValue?.let(::Color)
-    val bubbleCustomAiMessageColor = bubbleAiBubbleColorValue?.let(::Color)
     val bubbleCustomUserTextColor = bubbleUserTextColorValue?.let(::Color)
     val bubbleCustomAiTextColor = bubbleAiTextColorValue?.let(::Color)
 
@@ -543,11 +492,7 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
 
             ChatStyle.BUBBLE -> bubbleCustomUserMessageColor ?: defaultUserMessageColor
         }
-    val aiMessageColor =
-        when (chatStyle) {
-            ChatStyle.BUBBLE -> bubbleCustomAiMessageColor ?: defaultAiMessageColor
-            ChatStyle.CURSOR -> defaultAiMessageColor
-        }
+    val aiMessageColor = MaterialTheme.colorScheme.surface
     val userTextColor =
         when {
             chatStyle == ChatStyle.CURSOR && cursorUserBubbleFollowTheme ->
@@ -560,8 +505,6 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
         when {
             chatStyle == ChatStyle.BUBBLE && bubbleCustomAiTextColor != null ->
                 bubbleCustomAiTextColor
-            chatStyle == ChatStyle.BUBBLE ->
-                getTextColorForBackground(aiMessageColor.copy(alpha = 1f))
             else -> MaterialTheme.colorScheme.onSurface
         }
     val systemMessageColor = MaterialTheme.colorScheme.surfaceVariant
@@ -613,77 +556,24 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
             }
         }
 
-    val bubbleAiImageStyle =
-        remember(
-            chatStyle,
-            bubbleAiUseImage,
-            bubbleAiBubbleLiquidGlass,
-            bubbleAiBubbleWaterGlass,
-            bubbleAiImageUri,
-            bubbleAiImageCropLeft,
-            bubbleAiImageCropTop,
-            bubbleAiImageCropRight,
-            bubbleAiImageCropBottom,
-            bubbleAiImageRepeatStart,
-            bubbleAiImageRepeatEnd,
-            bubbleAiImageRepeatYStart,
-            bubbleAiImageRepeatYEnd,
-            bubbleAiImageScale,
-            bubbleImageRenderMode,
-        ) {
-            val imageUri = bubbleAiImageUri
-            if (
-                chatStyle == ChatStyle.BUBBLE &&
-                    !bubbleAiBubbleLiquidGlass &&
-                    !bubbleAiBubbleWaterGlass &&
-                    bubbleAiUseImage &&
-                    !imageUri.isNullOrBlank()
-            ) {
-                BubbleImageStyleConfig(
-                    imageUri = imageUri,
-                    cropLeftRatio = bubbleAiImageCropLeft,
-                    cropTopRatio = bubbleAiImageCropTop,
-                    cropRightRatio = bubbleAiImageCropRight,
-                    cropBottomRatio = bubbleAiImageCropBottom,
-                    repeatXStartRatio = bubbleAiImageRepeatStart,
-                    repeatXEndRatio = bubbleAiImageRepeatEnd,
-                    repeatYStartRatio = bubbleAiImageRepeatYStart,
-                    repeatYEndRatio = bubbleAiImageRepeatYEnd,
-                    imageScale = bubbleAiImageScale,
-                    renderMode = bubbleImageRenderMode,
-                )
-            } else {
-                null
-            }
-        }
-
     // 滚动状态
     var autoScrollToBottom by remember { mutableStateOf(true) }
     val onAutoScrollToBottomChange = remember { { it: Boolean -> autoScrollToBottom = it } }
-    val requestAutoScrollToBottom = remember { { autoScrollToBottom = true } }
-    val imeBottomPx = WindowInsets.ime.getBottom(density)
-    val latestChatHistory by rememberUpdatedState(chatHistory)
-    val latestAutoScrollToBottom by rememberUpdatedState(autoScrollToBottom)
-    val latestHasNewerDisplayHistory by rememberUpdatedState(hasNewerDisplayHistory)
-    val latestIsLoadingDisplayWindow by rememberUpdatedState(isLoadingDisplayWindow)
-
-    // 处理来自ViewModel的滚动事件（流式输出时）
-    LaunchedEffect(Unit) {
-        scrollToBottomEvent.collect {
-            if (
-                latestAutoScrollToBottom &&
-                    !latestHasNewerDisplayHistory &&
-                    !latestIsLoadingDisplayWindow
-            ) {
-                try {
-                    if (latestChatHistory.isNotEmpty()) {
-                        scrollState.animateScrollTo(scrollState.maxValue)
-                    }
-                } catch (e: Exception) {
-                    // AppLogger.e("AIChatScreen", "自动滚动失败", e)
-                }
-            }
+    // Explicit bottom requests and sends must also work when follow mode is already enabled.
+    var bottomRequest by remember { mutableIntStateOf(0) }
+    val requestAutoScrollToBottom: () -> Unit = remember {
+        {
+            autoScrollToBottom = true
+            bottomRequest += 1
         }
+    }
+    val imeBottomPx = WindowInsets.ime.getBottom(density)
+    val scrollLifecycle by codexLifecycle.currentStateFlow.collectAsState()
+    val chatVisible = isCurrentScreen && scrollLifecycle.isAtLeast(Lifecycle.State.STARTED)
+    LaunchedEffect(chatVisible, currentChatId) {
+        if (!chatVisible) return@LaunchedEffect
+        // A different conversation must not inherit the previous reader's scroll lock.
+        requestAutoScrollToBottom()
     }
 
     // 移除原有的 snackbar 错误处理
@@ -703,13 +593,6 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
         }
     }
 
-    var isSavingInitialConfiguration by remember { mutableStateOf(false) }
-    var initialConfigurationSaveFailed by
-        rememberSaveable(activeChatConfigId) { mutableStateOf(false) }
-    val showConfig =
-        shouldShowConfigDialog ||
-            isSavingInitialConfiguration ||
-            initialConfigurationSaveFailed
 
     // 添加手势状态
     var chatScreenGestureConsumed by remember { mutableStateOf(false) }
@@ -731,14 +614,11 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
 
     // 收集WebView显示状态
     val showWebView by actualViewModel.showWebView.collectAsState()
-    // 收集AI电脑显示状态
-    val showAiComputer by actualViewModel.showAiComputer.collectAsState()
     // AppContent owns the primary chat IME layout; embedded chat retains its local translation.
     val shouldUseChatLocalImeHandling =
         embedded &&
             inputStyle == UserPreferencesManager.INPUT_STYLE_AGENT &&
-            !showWebView &&
-            !showAiComputer
+            !showWebView
     var hasEverShownWebView by remember { mutableStateOf(false) }
     LaunchedEffect(showWebView, isWorkspacePreparing) {
         if (showWebView || isWorkspacePreparing) {
@@ -792,27 +672,9 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
     }
 
 
-    // 当showWebView或showAiComputer状态改变时，更新TopAppBar的actions
-    // 使用DisposableEffect确保当AIChatScreen离开组合时，actions被清空
-    LaunchedEffect(isCurrentScreen, embedded, showWebView, showAiComputer, isWorkspacePreparing, appBarContentColor, hasBoundWorkspace) {
+    LaunchedEffect(isCurrentScreen, embedded, showWebView, isWorkspacePreparing, appBarContentColor, hasBoundWorkspace) {
         if (isCurrentScreen && !embedded) {
             setTopBarActions {
-                // AI电脑模式切换按钮
-                IconButton(
-                        enabled = !isWorkspacePreparing,
-                        onClick = {
-                            actualViewModel.onAiComputerButtonClick()
-                        }
-                ) {
-                    Icon(
-                            imageVector = Icons.Default.Terminal,
-                            contentDescription = stringResource(R.string.ai_computer),
-                            tint =
-                            if (showAiComputer) MaterialTheme.colorScheme.primaryContainer
-                            else appBarContentColor
-                    )
-                }
-
                 // Web开发模式切换按钮
                 IconButton(
                         enabled = !isWorkspacePreparing,
@@ -879,39 +741,8 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
                 snackbarHost = { SnackbarHost(snackbarHostState) },
         ) { paddingValues ->
             // 根据前面的逻辑条件决定是否显示配置界面
-            if (showConfig) {
-                ConfigurationScreen(
-                        apiKey = apiKey,
-                        isSaving = isSavingInitialConfiguration,
-                        onSaveApiKey = { normalizedApiKey ->
-                            if (!isSavingInitialConfiguration) {
-                                coroutineScope.launch {
-                                    isSavingInitialConfiguration = true
-                                    initialConfigurationSaveFailed = false
-                                    try {
-                                        actualViewModel.saveDeepSeekConfiguration(
-                                            activeChatConfigId,
-                                            normalizedApiKey
-                                        )
-                                    } catch (e: CancellationException) {
-                                        throw e
-                                    } catch (e: Exception) {
-                                        initialConfigurationSaveFailed = true
-                                        actualViewModel.showErrorMessage(
-                                            e.message ?: context.getString(R.string.save_failed)
-                                        )
-                                    } finally {
-                                        isSavingInitialConfiguration = false
-                                    }
-                                }
-                            }
-                        },
-                        onNavigateToTokenConfig = onNavigateToTokenConfig,
-                        onNavigateToModelConfig = {
-                            initialConfigurationSaveFailed = false
-                            onNavigateToOnboardingModelConfig()
-                        }
-                )
+            if (shouldShowConfigDialog) {
+                ConfigurationScreen(onNavigateToOnboardingModelConfig)
             } else {
                 Box(
                     modifier =
@@ -956,6 +787,8 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
                                 dragThreshold = dragThreshold,
                                 scrollState = scrollState,
                                 autoScrollToBottom = autoScrollToBottom,
+                                bottomRequest = bottomRequest,
+                                onRequestBottom = requestAutoScrollToBottom,
                                 onAutoScrollToBottomChange = onAutoScrollToBottomChange,
                                 coroutineScope = coroutineScope,
                                 chatHistories = chatHistories,
@@ -969,8 +802,6 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
                                 cursorUserBubbleWaterGlass = cursorUserBubbleWaterGlass,
                                 bubbleUserBubbleLiquidGlass = bubbleUserBubbleLiquidGlass,
                                 bubbleUserBubbleWaterGlass = bubbleUserBubbleWaterGlass,
-                                bubbleAiBubbleLiquidGlass = bubbleAiBubbleLiquidGlass,
-                                bubbleAiBubbleWaterGlass = bubbleAiBubbleWaterGlass,
                                 historyListState = historyListState,
                                 showCharacterSelector = showCharacterSelector,
                                 onShowCharacterSelectorChange = { showCharacterSelector = it },
@@ -978,13 +809,9 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
                                 onOpenCharacterSettings = onNavigateToModelPrompts,
                                 chatAreaHorizontalPadding = chatAreaHorizontalPadding,
                                 bubbleUserImageStyle = bubbleUserImageStyle,
-                                bubbleAiImageStyle = bubbleAiImageStyle,
                                 bubbleUserRoundedCornersEnabled = bubbleUserRoundedCornersEnabled,
-                                bubbleAiRoundedCornersEnabled = bubbleAiRoundedCornersEnabled,
                                 bubbleUserContentPaddingLeft = bubbleUserContentPaddingLeft,
                                 bubbleUserContentPaddingRight = bubbleUserContentPaddingRight,
-                                bubbleAiContentPaddingLeft = bubbleAiContentPaddingLeft,
-                                bubbleAiContentPaddingRight = bubbleAiContentPaddingRight,
                                 showChatFloatingDotsAnimation = showChatFloatingDotsAnimation,
                         )
 
@@ -1026,10 +853,6 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
                                     onContextLengthChange = {
                                         actualViewModel.updateContextLength(it)
                                     },
-                                    enableMemoryAutoUpdate = enableMemoryAutoUpdate,
-                                    onToggleMemoryAutoUpdate = {
-                                        actualViewModel.toggleMemoryAutoUpdate()
-                                    },
                                     enableMaxContextMode = enableMaxContextMode,
                                     onToggleEnableMaxContextMode = {
                                         actualViewModel.toggleEnableMaxContextMode()
@@ -1063,9 +886,6 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
                                     onToggleDisableUserPreferenceDescription = {
                                         actualViewModel.toggleDisableUserPreferenceDescription()
                                     },
-                                    onManualMemoryUpdate = {
-                                        actualViewModel.manuallyUpdateMemory()
-                                    },
                                     characterCardBoundChatModelConfigId = characterCardBoundChatModelConfigId,
                                     characterCardBoundChatModelIndex = characterCardBoundChatModelIndex,
                                     characterCardBoundMemoryProfileId = characterCardBoundMemoryProfileId
@@ -1092,7 +912,7 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
                                 inputState = inputProcessingState,
                                 hasBackgroundImage = effectiveHasBackgroundImage,
                                 chatInputTransparent = chatInputTransparent,
-                                chatInputFloating = chatInputFloating,
+                                chatInputFloating = true,
                                 chatInputLiquidGlass = chatInputLiquidGlass,
                                 chatInputWaterGlass = chatInputWaterGlass,
                                 showInputProcessingStatus = showInputProcessingStatus,
@@ -1203,7 +1023,7 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
                 MentionSuggestionPanelStyle(
                     hasBackgroundImage = effectiveHasBackgroundImage,
                     chatInputTransparent = chatInputTransparent,
-                    chatInputFloating = chatInputFloating,
+                    chatInputFloating = true,
                     chatInputLiquidGlass = chatInputLiquidGlass,
                     chatInputWaterGlass = chatInputWaterGlass,
                 ),
@@ -1258,17 +1078,6 @@ val actualViewModel: ChatViewModel = viewModel ?: viewModel { ChatViewModel(cont
                     // 同时由于它仍在组合中，因此可以保持其状态。
                     layout(0, 0) {}
                 }
-            }
-        }
-
-        // AI电脑模式作为浮层：关闭时完全移出组合，确保 SurfaceView 被释放，避免机型相关残影
-        if (!embedded && showAiComputer) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clipToBounds()
-            ) {
-                ComputerScreen()
             }
         }
 
@@ -1688,7 +1497,6 @@ private fun ChatInputBottomBar(
 
         focusManager.clearFocus()
         actualViewModel.sendTextMessage(triggerText)
-        onRequestAutoScrollToBottom()
         ChatInputHookRegistry.dispatchNotification(
             buildChatInputHookContext(
                 eventName = ChatInputEvents.SUBMITTED,
@@ -1701,72 +1509,52 @@ private fun ChatInputBottomBar(
         )
     }
 
-    fun restorePendingQueueItem(chatId: String, item: PendingQueueMessageItem) {
-        actualViewModel.restorePendingQueueMessage(chatId, item)
-    }
-
     fun removePendingQueueMessageById(id: Long): PendingQueueMessageItem? {
         val chatId = currentChatId ?: return null
         return actualViewModel.removePendingQueueMessage(chatId, id)
     }
 
-    val sendQueuedItemNow: (String, PendingQueueMessageItem, Boolean) -> Unit =
-        { queueChatId, item, cancelCurrentConversation ->
-            coroutineScope.launch {
-                val submitDecision =
-                    ChatInputHookRegistry.dispatchSubmitRequested(
-                        buildChatInputHookContext(
-                            eventName = ChatInputEvents.SUBMIT_REQUESTED,
-                            text = item.text,
-                            selectionStart = item.text.length,
-                            selectionEnd = item.text.length,
-                            source = "queue",
-                            submitSource = "queue",
-                            chatId = queueChatId,
-                        )
-                    )
-                when (submitDecision.action) {
-                    ChatInputSubmitActions.BLOCK -> {
-                        restorePendingQueueItem(queueChatId, item)
-                        showChatInputHookMessage(submitDecision.message)
-                        return@launch
-                    }
-                    ChatInputSubmitActions.CONSUME -> {
-                        showChatInputHookMessage(submitDecision.message)
-                        return@launch
-                    }
-                }
-                showChatInputHookMessage(submitDecision.noticeMessage)
-                val finalText = submitDecision.text ?: item.text
-                val shouldWaitForCancel = cancelCurrentConversation && latestQueueBlocked.value
-                if (shouldWaitForCancel) {
-                    actualViewModel.suppressNextPendingQueueAutoDequeue(queueChatId)
-                }
-                if (cancelCurrentConversation) {
-                    actualViewModel.cancelMessage(queueChatId)
-                }
-                if (shouldWaitForCancel) {
-                    snapshotFlow { latestQueueBlocked.value }.first { !it }
-                }
+    fun attachToTurn(chatId: String): Boolean =
+        !isSummarizing && !isSendTriggeredSummarizing && !isWaifuModeEnabled &&
+            actualViewModel.attachPendingMessages(chatId, inputStyle)
 
-                focusManager.clearFocus()
-                actualViewModel.sendTextMessage(finalText, chatId = queueChatId)
-                if (latestCurrentChatId.value == queueChatId) {
-                    onRequestAutoScrollToBottom()
+    fun sendQueuedItemNow(chatId: String, item: PendingQueueMessageItem) {
+        coroutineScope.launch {
+            var sent = false
+            try {
+                sent = actualViewModel.submitPendingMessage(chatId, item, inputStyle, false) { text ->
+                    if (latestCurrentChatId.value != chatId || latestQueueBlocked.value) {
+                        return@submitPendingMessage false
+                    }
+                    focusManager.clearFocus()
+                    actualViewModel.sendTextMessage(text, chatId = chatId)
+                    true
                 }
-                ChatInputHookRegistry.dispatchNotification(
-                    buildChatInputHookContext(
-                        eventName = ChatInputEvents.SUBMITTED,
-                        text = finalText,
-                        selectionStart = finalText.length,
-                        selectionEnd = finalText.length,
-                        source = "queue",
-                        submitSource = "queue",
-                        chatId = queueChatId,
-                    )
-                )
+            } finally {
+                if (!sent) actualViewModel.restorePendingQueueMessage(chatId, item)
             }
         }
+    }
+
+    fun sendPendingMessage(id: Long) {
+        val chatId = currentChatId ?: return
+        onRequestAutoScrollToBottom()
+        if (latestQueueBlocked.value) {
+            actualViewModel.prioritizePendingMessage(chatId, id)
+            if (!attachToTurn(chatId)) {
+                actualViewModel.showToast(context.getString(R.string.chat_queue_added))
+            }
+        } else {
+            removePendingQueueMessageById(id)?.let { sendQueuedItemNow(chatId, it) }
+        }
+    }
+
+    // Messages can arrive during request preparation, before the execution context exists.
+    LaunchedEffect(currentChatId, inputState is InputProcessingState.ExecutingTool) {
+        if (inputState is InputProcessingState.ExecutingTool && pendingQueueMessages.isNotEmpty()) {
+            currentChatId?.let { attachToTurn(it) }
+        }
+    }
 
     LaunchedEffect(isQueueBlocked, pendingQueueMessages.size, currentChatId) {
         val queueChatId = currentChatId ?: return@LaunchedEffect
@@ -1775,7 +1563,7 @@ private fun ChatInputBottomBar(
             val nextMessage = pendingQueueMessages.firstOrNull()
             if (!latestQueueBlocked.value && nextMessage != null) {
                 actualViewModel.removePendingQueueMessage(queueChatId, nextMessage.id)?.let { item ->
-                    sendQueuedItemNow(queueChatId, item, false)
+                    sendQueuedItemNow(queueChatId, item)
                 }
             }
         }
@@ -1792,7 +1580,10 @@ private fun ChatInputBottomBar(
             isQueueBlocked = isQueueBlocked,
         )
         actualViewModel.updateUserMessage(TextFieldValue(""))
-        actualViewModel.showToast(context.getString(R.string.chat_queue_added))
+        onRequestAutoScrollToBottom()
+        if (!attachToTurn(chatId)) {
+            actualViewModel.showToast(context.getString(R.string.chat_queue_added))
+        }
     }
 
     val sendMessage: () -> Unit = {
@@ -1838,6 +1629,8 @@ private fun ChatInputBottomBar(
                     )
                 )
             }
+            // Follow as soon as the submit hook accepts the draft, before dispatching it.
+            onRequestAutoScrollToBottom()
             val shouldUseWaifuMergeSend =
                 isWaifuModeEnabled &&
                     isWaifuMergeSendEnabled &&
@@ -1851,13 +1644,11 @@ private fun ChatInputBottomBar(
                 actualViewModel.updateUserMessage(TextFieldValue(""))
                 actualViewModel.resetAttachmentPanelState()
                 focusManager.clearFocus()
-                onRequestAutoScrollToBottom()
                 return@launch
             }
             focusManager.clearFocus()
             actualViewModel.sendUserMessage()
             actualViewModel.resetAttachmentPanelState()
-            onRequestAutoScrollToBottom()
             ChatInputHookRegistry.dispatchNotification(
                 buildChatInputHookContext(
                     eventName = ChatInputEvents.SUBMITTED,
@@ -1916,8 +1707,6 @@ private fun ChatInputBottomBar(
                 inputMenuRuntime = inputMenuRuntime,
                 permissionLevel = permissionLevel,
                 onSetPermissionLevel = actualViewModel::setMasterPermissionLevel,
-                enableMemoryAutoUpdate = enableMemoryAutoUpdate,
-                onToggleMemoryAutoUpdate = actualViewModel::toggleMemoryAutoUpdate,
                 isAutoReadEnabled = isAutoReadEnabled,
                 onToggleAutoRead = actualViewModel::toggleAutoRead,
                 onToggleTools = actualViewModel::toggleTools,
@@ -1932,7 +1721,6 @@ private fun ChatInputBottomBar(
                 onSaveToolPromptVisibilityMap = actualViewModel::saveToolPromptVisibilityMap,
                 toolOrder = toolPromptOrder,
                 onSaveToolOrder = actualViewModel::saveToolPromptOrder,
-                onManualMemoryUpdate = actualViewModel::manuallyUpdateMemory,
                 onNavigateToModelConfig = onNavigateToModelConfig,
                 characterCardBoundChatModelConfigId = characterCardBoundChatModelConfigId,
                 characterCardBoundChatModelIndex = characterCardBoundChatModelIndex,
@@ -1958,13 +1746,7 @@ private fun ChatInputBottomBar(
                         )
                     }
                 },
-                onSendPendingQueueMessage = { id ->
-                    removePendingQueueMessageById(id)?.let { queueItem ->
-                        currentChatId?.let { chatId ->
-                            sendQueuedItemNow(chatId, queueItem, true)
-                        }
-                    }
-                },
+                onSendPendingQueueMessage = ::sendPendingMessage,
         )
     } else {
         ClassicChatInputSection(
@@ -2021,13 +1803,7 @@ private fun ChatInputBottomBar(
                         )
                     }
                 },
-                onSendPendingQueueMessage = { id ->
-                    removePendingQueueMessageById(id)?.let { queueItem ->
-                        currentChatId?.let { chatId ->
-                            sendQueuedItemNow(chatId, queueItem, true)
-                        }
-                    }
-                },
+                onSendPendingQueueMessage = ::sendPendingMessage,
         )
     }
 }

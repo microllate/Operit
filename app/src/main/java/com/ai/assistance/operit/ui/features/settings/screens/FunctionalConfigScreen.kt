@@ -62,8 +62,8 @@ fun FunctionalConfigScreen(
     val modelConfigManager = remember { ModelConfigManager(context) }
 
     // 配置映射状态
-    val configMapping =
-            functionalConfigManager.functionConfigMappingFlow.collectAsState(initial = emptyMap())
+    val summaryFollowsChat =
+            functionalConfigManager.summaryFollowsChatFlow.collectAsState(initial = true)
     val configMappingWithIndex =
             functionalConfigManager.functionConfigMappingWithIndexFlow.collectAsState(initial = emptyMap())
 
@@ -173,6 +173,14 @@ fun FunctionalConfigScreen(
                             currentConfig = currentConfig,
                             currentModelIndex = currentConfigMapping.modelIndex,
                             availableConfigs = configSummaries,
+                            followsChat = functionType == FunctionType.SUMMARY && summaryFollowsChat.value,
+                            onFollowChat = {
+                                scope.launch {
+                                    functionalConfigManager.followChatForSummary()
+                                    EnhancedAIService.refreshServiceForFunction(context, FunctionType.SUMMARY)
+                                    showSaveSuccess = true
+                                }
+                            },
                             onConfigSelected = { configId, modelIndex ->
                                 scope.launch {
                                     functionalConfigManager.setConfigForFunction(
@@ -267,6 +275,8 @@ fun FunctionConfigCard(
         currentConfig: ModelConfigSummary?,
         currentModelIndex: Int,
         availableConfigs: List<ModelConfigSummary>,
+        followsChat: Boolean,
+        onFollowChat: () -> Unit,
         onConfigSelected: (String, Int) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -372,7 +382,8 @@ fun FunctionConfigCard(
                             Text(
                                     text = stringResource(
                                         id = R.string.current_config_label,
-                                        currentConfig?.name ?: stringResource(id = R.string.default_config)
+                                        if (followsChat) stringResource(R.string.summary_follow_chat)
+                                        else currentConfig?.name ?: stringResource(id = R.string.default_config)
                                     ),
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Medium
@@ -796,9 +807,22 @@ fun FunctionConfigCard(
                                 modifier = Modifier.padding(bottom = 8.dp)
                         )
 
+                        if (functionType == FunctionType.SUMMARY) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().clickable {
+                                    onFollowChat()
+                                    expanded = false
+                                }.padding(vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RadioButton(selected = followsChat, onClick = null)
+                                Spacer(Modifier.width(12.dp))
+                                Text(stringResource(R.string.summary_follow_chat))
+                            }
+                        }
                         availableConfigs.forEach { config ->
                             val isSelected =
-                                    config.id ==
+                                    !followsChat && config.id ==
                                             (currentConfig?.id
                                                     ?: FunctionalConfigManager.DEFAULT_CONFIG_ID)
                             val modelList = getModelList(config.modelName)

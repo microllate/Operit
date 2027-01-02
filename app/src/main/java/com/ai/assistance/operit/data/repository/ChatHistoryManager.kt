@@ -1,8 +1,11 @@
 package com.ai.assistance.operit.data.repository
 
+import com.ai.assistance.operit.util.OperitPaths
 import android.content.Context
 import android.net.Uri
 import com.ai.assistance.operit.util.AppLogger
+import com.ai.assistance.operit.util.ImagePoolManager
+import com.ai.assistance.operit.api.chat.llmprovider.MediaLinkParser
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -435,6 +438,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
             try {
                 // 预先尝试执行一个简单查询
                 val chats = chatDao.getAllChats().first()
+                ImagePoolManager.releaseMissingChats(chats.mapTo(mutableSetOf()) { it.id })
                 AppLogger.d(TAG, "数据库预加载完成，现有聊天数：${chats.size}")
             } catch (e: Exception) {
                 AppLogger.e(TAG, "数据库预加载失败", e)
@@ -702,6 +706,29 @@ class ChatHistoryManager private constructor(private val context: Context) {
         }
     }
 
+    // A summary can be inserted before the newest messages. Release only references
+    // outside the remaining window, and only after the summary has been persisted.
+    private suspend fun pruneChatImages(chatId: String) {
+        if (!ImagePoolManager.hasChatImages(chatId)) return
+        withContext(Dispatchers.IO) {
+            try {
+                val tail = chatContentDao.getMessagesForChatInRangeAsc(
+                    chatId, messageDao.getLatestSummaryTimestamp(chatId), null, null
+                )
+                val variants = chatContentDao.getVariantsForMessages(chatId, tail.map { it.timestamp })
+                val remaining = (tail.asSequence().map { it.content } + variants.asSequence().map { it.content })
+                    .filter { it.contains("<link", ignoreCase = true) }
+                    .flatMap { MediaLinkParser.extractImageLinkIds(it).asSequence() }
+                    .toSet()
+                ImagePoolManager.releaseChatImages(chatId, remaining)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLogger.e(TAG, "更新对话图片引用失败", e)
+            }
+        }
+    }
+
     private suspend fun persistMessageLocked(chatId: String, messageToPersist: ChatMessage): ChatMessage {
         val nextOrderIndex = (messageDao.getMaxOrderIndex(chatId) ?: -1) + 1
         val messageEntity =
@@ -711,6 +738,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
                 orderIndex = nextOrderIndex,
             )
         messageDao.insertMessage(messageEntity)
+        if (messageToPersist.sender == "summary") pruneChatImages(chatId)
 
         chatDao.getChatById(chatId)?.let { chat ->
             chatDao.updateChatMetadata(
@@ -975,6 +1003,9 @@ class ChatHistoryManager private constructor(private val context: Context) {
                         chatDao.removeGroupFromChats(groupName)
                     }
                 }
+                if (deleteChats) withContext(Dispatchers.IO) {
+                    ImagePoolManager.releaseMissingChats(chatDao.getAllChatsDirectly().mapTo(mutableSetOf()) { it.id })
+                }
             } catch (e: Exception) {
                 AppLogger.e(
                     TAG,
@@ -997,6 +1028,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
                 AppLogger.d(TAG, "正在从数据库删除消息. ChatId: $chatId, Timestamp: $timestamp")
                 messageVariantDao.deleteVariantsForMessage(chatId, timestamp)
                 messageDao.deleteMessageByTimestamp(chatId, timestamp)
+                pruneChatImages(chatId)
                 AppLogger.d(TAG, "消息从数据库删除成功.")
 
                 // Update chat metadata
@@ -1053,6 +1085,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
                             selectedVariantIndex = 0,
                             provider = replacementVariant.provider,
                             modelName = replacementVariant.modelName,
+                            thinkingLevel = replacementVariant.thinkingLevel,
                             inputTokens = replacementVariant.inputTokens,
                             outputTokens = replacementVariant.outputTokens,
                             cachedInputTokens = replacementVariant.cachedInputTokens,
@@ -1106,6 +1139,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
                     )
                 }
 
+                pruneChatImages(chatId)
                 chatDao.getChatById(chatId)?.let { chat ->
                     chatDao.updateChatMetadata(
                         chatId = chatId,
@@ -1320,6 +1354,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
                 AppLogger.d(TAG, "正在从数据库删除消息. ChatId: $chatId, Timestamp >=: $timestamp")
                 messageVariantDao.deleteVariantsFrom(chatId, timestamp)
                 messageDao.deleteMessagesFrom(chatId, timestamp)
+                pruneChatImages(chatId)
                 AppLogger.d(TAG, "后续消息从数据库删除成功.")
                 // 更新聊天元数据时间戳
                 chatDao.getChatById(chatId)?.let { chat ->
@@ -1353,6 +1388,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
             try {
                 messageVariantDao.deleteAllVariantsForChat(chatId)
                 messageDao.deleteAllMessagesForChat(chatId)
+                withContext(Dispatchers.IO) { ImagePoolManager.releaseChatImages(chatId) }
                 // 更新聊天元数据
                 chatDao.getChatById(chatId)?.let { chat ->
                     chatDao.updateChatMetadata(
@@ -1473,6 +1509,8 @@ class ChatHistoryManager private constructor(private val context: Context) {
                 }
                 // 删除聊天实体（级联删除所有消息）
                 chatDao.deleteChat(chatId)
+                com.ai.assistance.operit.services.core.ChatThinking.remove(context, chatId)
+                withContext(Dispatchers.IO) { ImagePoolManager.releaseChatImages(chatId) }
 
                 // 如果删除的是当前聊天，清除当前聊天ID
                 val currentChatId = currentChatIdFlow.first()
@@ -1579,12 +1617,12 @@ class ChatHistoryManager private constructor(private val context: Context) {
                 )
             }
 
-            val workspaceRoot = File(context.filesDir, "workspace").apply { mkdirs() }.canonicalFile
             val sourceDir = File(workspacePath).canonicalFile
             if (!sourceDir.exists() || !sourceDir.isDirectory) {
                 throw IllegalStateException(context.getString(R.string.workspace_directory_invalid))
             }
-            if (sourceDir.parentFile?.canonicalFile != workspaceRoot) {
+            val workspaceRoot = OperitPaths.managedWorkspaceRoot(context, sourceDir)
+            if (workspaceRoot == null) {
                 throw IllegalStateException(
                     context.getString(R.string.workspace_rename_only_managed_supported)
                 )
@@ -1628,6 +1666,11 @@ class ChatHistoryManager private constructor(private val context: Context) {
             }
         }
     }
+
+    suspend fun getChatWorkspacePath(chatId: String): String? =
+        withContext(Dispatchers.IO) {
+            chatDao.getChatById(chatId)?.workspace?.trim()?.takeIf { it.isNotBlank() }
+        }
 
     suspend fun getChatTitle(chatId: String): String? {
         return kotlinx.coroutines.withContext(Dispatchers.IO) {
@@ -2467,6 +2510,108 @@ class ChatHistoryManager private constructor(private val context: Context) {
         }
     }
 
+    private fun visibleHistoryText(row: MessageEntity): String =
+        HistoryText.render(com.ai.assistance.operit.core.chat.cleanSummaryBody(row.content), brief = false)
+
+    suspend fun expandVisibleHistory(
+        chatId: String, messageId: Long, radius: Int, offset: Int
+    ): String? = withContext(Dispatchers.IO) {
+        require(radius in 0..3 && offset >= 0)
+        val summaryTime = messageDao.getLatestSummaryTimestamp(chatId) ?: return@withContext null
+        val target = messageDao.visibleHistoryMessage(chatId, messageId, summaryTime) ?: return@withContext null
+        val body = visibleHistoryText(target)
+        if (body.isBlank() || offset >= body.length || body[offset].isLowSurrogate()) return@withContext null
+
+        fun entry(row: MessageEntity, text: String, start: Int, size: Int): org.json.JSONObject {
+            var end = start + minOf(size, text.length - start)
+            if (end < text.length && text[end].isLowSurrogate()) end--
+            return org.json.JSONObject().put("message_id", row.messageId.toString())
+                .put("timestamp", row.timestamp).put("sender", row.sender)
+                .put("content", text.substring(start, end)).apply {
+                    if (end < text.length) put("next_offset", end)
+                }
+        }
+
+        // Continue beyond tool-only rows, using the same stable ordering as keyword search.
+        suspend fun neighbors(older: Boolean): List<org.json.JSONObject> {
+            val found = mutableListOf<org.json.JSONObject>()
+            var edge = target
+            while (found.size < radius) {
+                val count = radius - found.size
+                val rows = if (older) {
+                    messageDao.historyCandidates(chatId, "", edge.timestamp, edge.messageId, count, summaryTime)
+                } else {
+                    messageDao.historyAfter(chatId, edge.timestamp, edge.messageId, count, summaryTime)
+                }
+                for (row in rows) {
+                    edge = row
+                    val text = visibleHistoryText(row)
+                    if (text.isNotBlank()) found.add(entry(row, text, 0, 2000))
+                }
+                if (rows.size < count) break
+            }
+            return found
+        }
+
+        val messages = org.json.JSONArray()
+        for (item in neighbors(true).asReversed()) messages.put(item)
+        messages.put(entry(target, body, offset, 8000).put("target", true))
+        for (item in neighbors(false)) messages.put(item)
+        org.json.JSONObject().put("messages", messages).toString()
+    }
+
+    suspend fun searchVisibleHistory(
+        chatId: String, query: String, beforeTime: Long, beforeId: Long, limit: Int, beforeScore: Int?
+    ): String = withContext(Dispatchers.IO) {
+        data class Hit(val score: Int, val time: Long, val id: Long, val sender: String, val snippet: String)
+        // A cursor controls pagination, never access to the active context.
+        val summaryTime = messageDao.getLatestSummaryTimestamp(chatId)
+            ?: return@withContext """{"hits":[]}"""
+        val project = chatDao.getChatById(chatId)?.workspace?.trimEnd('/')?.substringAfterLast('/')
+        val search = HistoryRanking(query, summaryTime, project)
+        val order = compareByDescending<Hit> { it.score }.thenByDescending { it.time }.thenByDescending { it.id }
+        val page = mutableListOf<Hit>()
+        // Legacy cursors restrict time. Ranked pages can also contain newer, lower-scoring rows.
+        var time = if (beforeScore == null) beforeTime else Long.MAX_VALUE
+        var id = if (beforeScore == null) beforeId else Long.MAX_VALUE
+        scan@ while (true) {
+            val rows = messageDao.historyCandidates(chatId, search.anchor, time, id, 8, summaryTime)
+            for (row in rows) {
+                time = row.timestamp
+                id = row.messageId
+                val source = com.ai.assistance.operit.core.chat.cleanSummaryBody(row.content)
+                val match = search.select(source, time) ?: continue
+                if (beforeScore != null && (match.score > beforeScore ||
+                    (match.score == beforeScore && (time > beforeTime || (time == beforeTime && id >= beforeId))))) continue
+                if (page.size > limit && match.score <= page.last().score) continue
+                val snippet = match.snippet
+                if (query != "*") {
+                    val duplicate = page.indexOfFirst { it.sender == row.sender && it.snippet == snippet }
+                    if (duplicate >= 0) {
+                        if (page[duplicate].score >= match.score) continue
+                        page.removeAt(duplicate)
+                    }
+                }
+                page.add(Hit(match.score, time, id, row.sender, snippet))
+                page.sortWith(order)
+                if (page.size > limit + 1) page.removeAt(page.lastIndex)
+                if (page.size > limit && page[limit - 1].score >= search.scoreCeiling(time)) break@scan
+            }
+            if (rows.size < 8) break
+        }
+        val hits = org.json.JSONArray()
+        val result = org.json.JSONObject().put("hits", hits)
+        for (hit in page.take(limit)) {
+            hits.put(org.json.JSONObject().put("timestamp", hit.time).put("sender", hit.sender)
+                .put("message_id", hit.id.toString()).put("snippet", hit.snippet))
+        }
+        if (page.size > limit) {
+            val last = page[limit - 1]
+            result.put("next_cursor", "${last.time}:${last.id}:${last.score}")
+        }
+        result.toString()
+    }
+
     suspend fun loadChatMessageLocatorPreviews(
         chatId: String,
         query: String = "",
@@ -2734,6 +2879,9 @@ class ChatHistoryManager private constructor(private val context: Context) {
                     chatDao.deleteUnlockedUnboundChats()
                 } else {
                     chatDao.deleteUnlockedChatsByCharacterCardName(sourceCharacterCardName)
+                }
+                if (deletedCount > 0) {
+                    ImagePoolManager.releaseMissingChats(chatDao.getAllChatsDirectly().mapTo(mutableSetOf()) { it.id })
                 }
 
                 val currentChatShouldBeCleared =

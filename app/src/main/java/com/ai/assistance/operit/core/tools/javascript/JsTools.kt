@@ -803,7 +803,7 @@ fun getJsToolsDefinition(): String {
                         }
                     }
                 },
-                shell: (command) => toolCall("execute_shell", { command }),
+                shell: (command, options = {}) => toolCall("execute_shell", { ...options, command }),
                 // 执行终端命令 - 一次性收集输出
                 terminal: {
                     create: (sessionName) => toolCall("create_terminal_session", { session_name: sessionName }),
@@ -1236,137 +1236,6 @@ fun getJsToolsDefinition(): String {
                     if (normalizedCallerCardId !== undefined) params.caller_card_id = normalizedCallerCardId;
                     return toolCall("get_memory_by_title", params);
                 },
-                // 创建记忆
-                create: (title, content, contentType, source, folderPath, tags, callerCardId) => {
-                    const options =
-                        title && typeof title === 'object' && !Array.isArray(title)
-                            ? title
-                            : {
-                                title,
-                                content,
-                                contentType,
-                                source,
-                                folderPath,
-                                tags,
-                                callerCardId
-                            };
-                    const params = { title: options.title, content: options.content };
-                    if (options.contentType) params.content_type = options.contentType;
-                    if (options.source) params.source = options.source;
-                    if (options.folderPath) params.folder_path = options.folderPath;
-                    if (options.tags) params.tags = options.tags;
-                    const normalizedCallerCardId = Tools.Memory._normalizeCallerCardId(options.callerCardId);
-                    if (normalizedCallerCardId !== undefined) params.caller_card_id = normalizedCallerCardId;
-                    return toolCall("create_memory", params);
-                },
-                // 更新记忆
-                update: (oldTitle, updates = {}, callerCardId) => {
-                    const options =
-                        oldTitle && typeof oldTitle === 'object' && !Array.isArray(oldTitle)
-                            ? oldTitle
-                            : { oldTitle, ...updates, callerCardId };
-                    const params = { old_title: options.oldTitle };
-                    if (options.newTitle) params.new_title = options.newTitle;
-                    if (options.content) params.content = options.content;
-                    if (options.contentType) params.content_type = options.contentType;
-                    if (options.source) params.source = options.source;
-                    if (options.credibility !== undefined) params.credibility = options.credibility;
-                    if (options.importance !== undefined) params.importance = options.importance;
-                    if (options.folderPath) params.folder_path = options.folderPath;
-                    if (options.tags) params.tags = options.tags;
-                    const normalizedCallerCardId = Tools.Memory._normalizeCallerCardId(options.callerCardId);
-                    if (normalizedCallerCardId !== undefined) params.caller_card_id = normalizedCallerCardId;
-                    return toolCall("update_memory", params);
-                },
-                // 删除记忆
-                deleteMemory: (title, callerCardId) => {
-                    const options =
-                        title && typeof title === 'object' && !Array.isArray(title)
-                            ? title
-                            : { title, callerCardId };
-                    const params = { title: options.title };
-                    const normalizedCallerCardId = Tools.Memory._normalizeCallerCardId(options.callerCardId);
-                    if (normalizedCallerCardId !== undefined) params.caller_card_id = normalizedCallerCardId;
-                    return toolCall("delete_memory", params);
-                },
-                // 批量移动记忆（按标题列表和/或来源文件夹筛选）
-                move: (targetFolderPath, titles, sourceFolderPath, callerCardId) => {
-                    const options =
-                        targetFolderPath && typeof targetFolderPath === 'object' && !Array.isArray(targetFolderPath)
-                            ? targetFolderPath
-                            : { targetFolderPath, titles, sourceFolderPath, callerCardId };
-                    const params = { target_folder_path: options.targetFolderPath };
-                    if (options.titles) {
-                        params.titles = Array.isArray(options.titles) ? options.titles.join(",") : String(options.titles);
-                    }
-                    if (options.sourceFolderPath !== undefined && options.sourceFolderPath !== null) params.source_folder_path = String(options.sourceFolderPath);
-                    const normalizedCallerCardId = Tools.Memory._normalizeCallerCardId(options.callerCardId);
-                    if (normalizedCallerCardId !== undefined) params.caller_card_id = normalizedCallerCardId;
-                    return toolCall("move_memory", params);
-                },
-                // 链接记忆
-                link: (sourceTitle, targetTitle, linkType, weight, description, callerCardId) => {
-                    const options =
-                        sourceTitle && typeof sourceTitle === 'object' && !Array.isArray(sourceTitle)
-                            ? sourceTitle
-                            : { sourceTitle, targetTitle, linkType, weight, description, callerCardId };
-                    const params = { source_title: options.sourceTitle, target_title: options.targetTitle };
-                    if (options.linkType) params.link_type = options.linkType;
-                    if (options.weight !== undefined) params.weight = options.weight;
-                    if (options.description) params.description = options.description;
-                    const normalizedCallerCardId = Tools.Memory._normalizeCallerCardId(options.callerCardId);
-                    if (normalizedCallerCardId !== undefined) params.caller_card_id = normalizedCallerCardId;
-                    return toolCall("link_memories", params);
-                },
-                // 查询记忆链接
-                queryLinks: (linkId, sourceTitle, targetTitle, linkType, limit, callerCardId) => {
-                    const options =
-                        linkId && typeof linkId === 'object' && !Array.isArray(linkId)
-                            ? linkId
-                            : { linkId, sourceTitle, targetTitle, linkType, limit, callerCardId };
-                    const params = {};
-                    if (options.linkId !== undefined && options.linkId !== null) params.link_id = options.linkId;
-                    if (options.sourceTitle) params.source_title = options.sourceTitle;
-                    if (options.targetTitle) params.target_title = options.targetTitle;
-                    if (options.linkType) params.link_type = options.linkType;
-                    if (options.limit !== undefined) params.limit = options.limit;
-                    const normalizedCallerCardId = Tools.Memory._normalizeCallerCardId(options.callerCardId);
-                    if (normalizedCallerCardId !== undefined) params.caller_card_id = normalizedCallerCardId;
-                    return toolCall("query_memory_links", params);
-                },
-                // 更新记忆链接（优先按 linkId）
-                updateLink: (linkId, sourceTitle, targetTitle, linkType, newLinkType, weight, description, callerCardId) => {
-                    const options =
-                        linkId && typeof linkId === 'object' && !Array.isArray(linkId)
-                            ? linkId
-                            : { linkId, sourceTitle, targetTitle, linkType, newLinkType, weight, description, callerCardId };
-                    const params = {};
-                    if (options.linkId !== undefined && options.linkId !== null) params.link_id = options.linkId;
-                    if (options.sourceTitle) params.source_title = options.sourceTitle;
-                    if (options.targetTitle) params.target_title = options.targetTitle;
-                    if (options.linkType) params.link_type = options.linkType;
-                    if (options.newLinkType) params.new_link_type = options.newLinkType;
-                    if (options.weight !== undefined) params.weight = options.weight;
-                    if (options.description !== undefined) params.description = options.description;
-                    const normalizedCallerCardId = Tools.Memory._normalizeCallerCardId(options.callerCardId);
-                    if (normalizedCallerCardId !== undefined) params.caller_card_id = normalizedCallerCardId;
-                    return toolCall("update_memory_link", params);
-                },
-                // 删除记忆链接（优先按 linkId）
-                deleteLink: (linkId, sourceTitle, targetTitle, linkType, callerCardId) => {
-                    const options =
-                        linkId && typeof linkId === 'object' && !Array.isArray(linkId)
-                            ? linkId
-                            : { linkId, sourceTitle, targetTitle, linkType, callerCardId };
-                    const params = {};
-                    if (options.linkId !== undefined && options.linkId !== null) params.link_id = options.linkId;
-                    if (options.sourceTitle) params.source_title = options.sourceTitle;
-                    if (options.targetTitle) params.target_title = options.targetTitle;
-                    if (options.linkType) params.link_type = options.linkType;
-                    const normalizedCallerCardId = Tools.Memory._normalizeCallerCardId(options.callerCardId);
-                    if (normalizedCallerCardId !== undefined) params.caller_card_id = normalizedCallerCardId;
-                    return toolCall("delete_memory_link", params);
-                }
             },
             // 计算功能
             calc: (expression) => toolCall("calculate", { expression }),

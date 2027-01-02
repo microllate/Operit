@@ -28,9 +28,12 @@ data class ChatMessage(
         @Transient
         val isVariantPreview: Boolean = false,
         @Transient
-        var contentStream: Stream<String>? =
-                null // 修改为Stream<String>类型，与EnhancedAIService.sendMessage返回类型匹配
+        var contentStream: Stream<String>? = null,
+        val thinkingLevel: String = "",
 ) : Parcelable {
+    val displayModelName: String
+        get() = if (modelName.isBlank() || thinkingLevel.isBlank()) modelName else "$modelName · $thinkingLevel"
+
     init {
         ChatMessageTimestampAllocator.observe(timestamp)
     }
@@ -55,6 +58,7 @@ data class ChatMessage(
         displayMode = readDisplayModeFromParcel(parcel),
         isFavorite = readBooleanFromParcel(parcel),
         completedAt = if (parcel.dataAvail() > 0) parcel.readLong() else 0L,
+        thinkingLevel = if (parcel.dataAvail() > 0) parcel.readString().orEmpty() else "",
     )
 
     override fun writeToParcel(parcel: Parcel, flags: Int) {
@@ -75,6 +79,7 @@ data class ChatMessage(
         parcel.writeString(displayMode.name)
         parcel.writeInt(if (isFavorite) 1 else 0)
         parcel.writeLong(completedAt)
+        parcel.writeString(thinkingLevel)
         // 不需要序列化contentStream，因为它是暂时性的
     }
 

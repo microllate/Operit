@@ -149,7 +149,6 @@ fun AppContent(
         navigationTransitionSource: NavigationTransitionSource,
         onScreenChange: (Screen) -> Unit,
         onToggleSidebar: () -> Unit,
-        navigateToTokenConfig: () -> Unit,
         onLoading: (Boolean) -> Unit = {},
         onError: (String) -> Unit = {},
         onGestureConsumed: (Boolean) -> Unit = {},
@@ -166,12 +165,12 @@ fun AppContent(
     val hostActivity = remember(context) { context.findActivity() }
     val manifestSoftInputMode = remember(hostActivity) { hostActivity?.manifestSoftInputMode() }
     val density = LocalDensity.current
-    val pageTransitionDurationMillis = if (enableNavigationAnimation) 280 else 400
-    val drawerRelayTransitionDurationMillis = 320
+    val pageTransitionDurationMillis = if (enableNavigationAnimation) 220 else 400
+    val drawerRelayTransitionDurationMillis = if (enableNavigationAnimation) 250 else 320
     val pageTransitionOffsetPx =
-        with(density) { if (useTabletLayout) 28.dp.toPx() else 20.dp.toPx() }
+        with(density) { if (enableNavigationAnimation) 12.dp.toPx() else if (useTabletLayout) 28.dp.toPx() else 20.dp.toPx() }
     val drawerNavigationOffsetPx =
-        with(density) { if (useTabletLayout) 40.dp.toPx() else 30.dp.toPx() }
+        with(density) { if (enableNavigationAnimation) 18.dp.toPx() else if (useTabletLayout) 40.dp.toPx() else 30.dp.toPx() }
     ImeWakeListeningEffect(context = context, density = density)
     val themeSnapshot = LocalThemePreferenceSnapshot.current
     val useBackgroundImage = themeSnapshot.useBackgroundImage
@@ -189,6 +188,7 @@ fun AppContent(
     val forceAppBarContentColor = themeSnapshot.forceAppBarContentColor
     val appBarContentColorMode = themeSnapshot.appBarContentColorMode
 
+    val useDefaultAppBarColor = !(useCustomAppBarColor && customAppBarColor != null)
     val appBarContentColor =
             if (forceAppBarContentColor) {
                 when (appBarContentColorMode) {
@@ -196,6 +196,8 @@ fun AppContent(
                     UserPreferencesManager.APP_BAR_CONTENT_COLOR_MODE_DARK -> Color.Black
                     else -> MaterialTheme.colorScheme.onPrimary
                 }
+            } else if (useDefaultAppBarColor) {
+                MaterialTheme.colorScheme.onBackground
             } else {
                 MaterialTheme.colorScheme.onPrimary
             }
@@ -355,7 +357,7 @@ fun AppContent(
                         when {
                             toolbarTransparent -> Color.Transparent
                             useCustomAppBarColor && customAppBarColor != null -> Color(customAppBarColor)
-                            else -> MaterialTheme.colorScheme.primary
+                            else -> MaterialTheme.colorScheme.background
                         },
                         titleContentColor = appBarContentColor,
                         navigationIconContentColor = appBarContentColor,

@@ -47,6 +47,7 @@ data class MemoryUiState(
         val isEditingEdge: Boolean = false,
         val isBoxSelectionMode: Boolean = false, // 新增：是否处于框选模式
         val boxSelectedNodeIds: Set<String> = emptySet(), // 新增：框选中的节点ID
+        val legacyWorkspace: Map<Long, String> = emptyMap(),
         val showBatchDeleteConfirm: Boolean = false, // 新增：是否显示批量删除确认对话框
 
         // --- 新增：文档相关状态 ---
@@ -66,9 +67,6 @@ data class MemoryUiState(
         // --- 新增：搜索设置 ---
         val isSearchSettingsDialogVisible: Boolean = false,
         val searchConfig: MemorySearchConfig = MemorySearchConfig(),
-        val autoSaveIntervalMinutes: Int = MemorySearchSettingsPreferences.DEFAULT_AUTO_SAVE_INTERVAL_MINUTES,
-        val memoryExtractionCustomRules: String =
-            MemorySearchSettingsPreferences.DEFAULT_MEMORY_EXTRACTION_CUSTOM_RULES,
         val cloudEmbeddingConfig: CloudEmbeddingConfig = CloudEmbeddingConfig(),
         val embeddingDimensionUsage: EmbeddingDimensionUsage = EmbeddingDimensionUsage(),
         val isEmbeddingRebuildRunning: Boolean = false,
@@ -108,6 +106,39 @@ class MemoryViewModel(
         // Initially load the graph
         loadMemoryGraph()
         loadFolderPaths()
+        viewModelScope.launch {
+            try {
+                val snapshot = repository.legacyWorkspaceSnapshot()
+                _uiState.update { it.copy(legacyWorkspace = snapshot) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLogger.e(TAG, "Workspace preview failed", e)
+            }
+        }
+    }
+
+    fun dismissWorkspaceCleanup() {
+        _uiState.update { it.copy(legacyWorkspace = emptyMap()) }
+    }
+
+    fun confirmWorkspaceCleanup(snapshot: Map<Long, String>) {
+        if (snapshot.isEmpty() || snapshot != _uiState.value.legacyWorkspace) return
+        dismissWorkspaceCleanup()
+        viewModelScope.launch {
+            try {
+                repository.clearLegacyWorkspace(snapshot)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update { it.copy(error = context.getString(R.string.memory_error_delete_selected, e.message.orEmpty())) }
+            } finally {
+                _uiState.update { it.copy(selectedFolderPath = "", selectedMemory = null, selectedNodeId = null) }
+                loadMemoryGraph()
+                loadFolderPaths()
+                refreshEmbeddingDimensionUsage()
+            }
+        }
     }
 
     private suspend fun refreshGraph(): Graph {
@@ -263,28 +294,17 @@ class MemoryViewModel(
     fun saveSearchSettings(
         newConfig: MemorySearchConfig,
         newCloudConfig: CloudEmbeddingConfig,
-        autoSaveIntervalMinutes: Int,
-        memoryExtractionCustomRules: String
     ) {
         val normalizedSearchConfig = newConfig.normalized()
         val normalizedCloudConfig = newCloudConfig.normalized()
-        val normalizedInterval =
-            autoSaveIntervalMinutes.coerceIn(
-                MemorySearchSettingsPreferences.MIN_AUTO_SAVE_INTERVAL_MINUTES,
-                MemorySearchSettingsPreferences.MAX_AUTO_SAVE_INTERVAL_MINUTES
-            )
         _uiState.update {
             it.copy(
                 searchConfig = normalizedSearchConfig,
                 cloudEmbeddingConfig = normalizedCloudConfig,
-                autoSaveIntervalMinutes = normalizedInterval,
-                memoryExtractionCustomRules = memoryExtractionCustomRules
             )
         }
         viewModelScope.launch(Dispatchers.IO) {
             searchSettingsPreferences.save(normalizedSearchConfig)
-            searchSettingsPreferences.saveAutoSaveIntervalMinutes(normalizedInterval)
-            searchSettingsPreferences.saveMemoryExtractionCustomRules(memoryExtractionCustomRules)
             repository.saveCloudEmbeddingConfig(normalizedCloudConfig)
         }
     }
@@ -297,14 +317,9 @@ class MemoryViewModel(
     private fun loadSearchSettings() {
         viewModelScope.launch(Dispatchers.IO) {
             val config = searchSettingsPreferences.load()
-            val autoSaveIntervalMinutes = searchSettingsPreferences.loadAutoSaveIntervalMinutes()
-            val memoryExtractionCustomRules =
-                searchSettingsPreferences.loadMemoryExtractionCustomRules()
             _uiState.update {
                 it.copy(
                     searchConfig = config,
-                    autoSaveIntervalMinutes = autoSaveIntervalMinutes,
-                    memoryExtractionCustomRules = memoryExtractionCustomRules
                 )
             }
         }

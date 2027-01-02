@@ -47,21 +47,18 @@ import com.ai.assistance.operit.data.model.EmbeddingDimensionUsage
 import com.ai.assistance.operit.data.model.EmbeddingRebuildProgress
 import com.ai.assistance.operit.data.model.MemoryScoreMode
 import com.ai.assistance.operit.data.model.MemorySearchConfig
-import com.ai.assistance.operit.data.preferences.MemorySearchSettingsPreferences
 import kotlin.math.roundToInt
 
 @Composable
 fun MemorySearchSettingsDialog(
     currentConfig: MemorySearchConfig,
-    autoSaveIntervalMinutes: Int,
-    memoryExtractionCustomRules: String,
     cloudConfig: CloudEmbeddingConfig,
     dimensionUsage: EmbeddingDimensionUsage,
     rebuildProgress: EmbeddingRebuildProgress,
     error: String?,
     isRebuilding: Boolean,
     onDismiss: () -> Unit,
-    onSave: (MemorySearchConfig, CloudEmbeddingConfig, Int, String) -> Unit,
+    onSave: (MemorySearchConfig, CloudEmbeddingConfig) -> Unit,
     onRebuild: () -> Unit,
     onSimulateSearch: () -> Unit
 ) {
@@ -70,12 +67,6 @@ fun MemorySearchSettingsDialog(
     var vectorWeight by remember(currentConfig) { mutableFloatStateOf(currentConfig.vectorWeight) }
     var edgeWeight by remember(currentConfig) { mutableFloatStateOf(currentConfig.edgeWeight) }
     var scoreMode by remember(currentConfig) { mutableStateOf(currentConfig.scoreMode) }
-    var editedAutoSaveIntervalMinutes by remember(autoSaveIntervalMinutes) {
-        mutableFloatStateOf(autoSaveIntervalMinutes.toFloat())
-    }
-    var editedMemoryExtractionCustomRules by remember(memoryExtractionCustomRules) {
-        mutableStateOf(memoryExtractionCustomRules)
-    }
 
     var cloudEnabled by remember(cloudConfig) { mutableStateOf(cloudConfig.enabled) }
     var endpoint by remember(cloudConfig) {
@@ -145,46 +136,6 @@ fun MemorySearchSettingsDialog(
                         valueText = String.format("%.2f", edgeWeight),
                         valueRange = 0.0f..2.0f,
                         onValueChange = { edgeWeight = it }
-                    )
-                }
-
-                SettingsSection(title = stringResource(R.string.memory_auto_save_settings_title)) {
-                    SliderSettingItem(
-                        title = stringResource(R.string.memory_auto_save_interval_minutes),
-                        value = editedAutoSaveIntervalMinutes,
-                        valueText = stringResource(
-                            R.string.memory_auto_save_interval_value,
-                            editedAutoSaveIntervalMinutes.roundToInt(),
-                            MemorySearchSettingsPreferences.MIN_AUTO_SAVE_INTERVAL_MINUTES,
-                            MemorySearchSettingsPreferences.MAX_AUTO_SAVE_INTERVAL_MINUTES
-                        ),
-                        valueRange = MemorySearchSettingsPreferences.MIN_AUTO_SAVE_INTERVAL_MINUTES.toFloat()..
-                            MemorySearchSettingsPreferences.MAX_AUTO_SAVE_INTERVAL_MINUTES.toFloat(),
-                        steps = MemorySearchSettingsPreferences.MAX_AUTO_SAVE_INTERVAL_MINUTES -
-                            MemorySearchSettingsPreferences.MIN_AUTO_SAVE_INTERVAL_MINUTES - 1,
-                        onValueChange = { editedAutoSaveIntervalMinutes = it }
-                    )
-                    Text(
-                        text = stringResource(
-                            R.string.memory_auto_save_interval_hint,
-                            MemorySearchSettingsPreferences.MIN_AUTO_SAVE_INTERVAL_MINUTES,
-                            MemorySearchSettingsPreferences.MAX_AUTO_SAVE_INTERVAL_MINUTES,
-                            MemorySearchSettingsPreferences.DEFAULT_AUTO_SAVE_INTERVAL_MINUTES
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    OutlinedTextField(
-                        value = editedMemoryExtractionCustomRules,
-                        onValueChange = { editedMemoryExtractionCustomRules = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = {
-                            Text(stringResource(R.string.memory_extraction_custom_rules))
-                        },
-                        placeholder = {
-                            Text(stringResource(R.string.memory_extraction_custom_rules_placeholder))
-                        },
-                        minLines = 4
                     )
                 }
 
@@ -353,8 +304,6 @@ fun MemorySearchSettingsDialog(
                             edgeWeight = edgeWeight
                         ).normalized(),
                         editedCloudConfig,
-                        editedAutoSaveIntervalMinutes.roundToInt(),
-                        editedMemoryExtractionCustomRules
                     )
                     Toast.makeText(context, settingsSavedMessage, Toast.LENGTH_SHORT).show()
                 }
@@ -371,10 +320,6 @@ fun MemorySearchSettingsDialog(
                         tagWeight = 0.0f
                         vectorWeight = 0.0f
                         edgeWeight = 0.4f
-                        editedAutoSaveIntervalMinutes =
-                            MemorySearchSettingsPreferences.DEFAULT_AUTO_SAVE_INTERVAL_MINUTES.toFloat()
-                        editedMemoryExtractionCustomRules =
-                            MemorySearchSettingsPreferences.DEFAULT_MEMORY_EXTRACTION_CUSTOM_RULES
                     }
                 ) {
                     Text(stringResource(R.string.memory_search_reset_default))

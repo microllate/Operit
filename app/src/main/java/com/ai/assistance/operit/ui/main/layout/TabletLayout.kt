@@ -59,7 +59,6 @@ fun TabletLayout(
         onDrawerItemSelected: (Screen) -> Unit,
         onNavigationEntrySelected: (NavigationEntrySpec) -> Unit,
         onToggleSidebar: () -> Unit,
-        navigateToTokenConfig: () -> Unit,
         canGoBack: Boolean,
         onGoBack: () -> Unit,
         isNavigatingBack: Boolean = false,
@@ -192,7 +191,6 @@ fun TabletLayout(
                                 navigationTransitionSource = navigationTransitionSource,
                                 onScreenChange = onScreenChange,
                                 onToggleSidebar = onToggleSidebar,
-                                navigateToTokenConfig = navigateToTokenConfig,
                                 onGestureConsumed = { consumed ->
                                         // 当聊天页面的手势被消费时，这里不需要特别处理
                                         // 因为平板模式不像手机模式那样有侧滑抽屉

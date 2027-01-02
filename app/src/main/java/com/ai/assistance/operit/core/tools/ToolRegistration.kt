@@ -3,6 +3,7 @@ package com.ai.assistance.operit.core.tools
 import android.content.Context
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.api.chat.enhance.ToolExecutionManager
+import com.ai.assistance.operit.api.chat.enhance.PackageExecutions
 import com.ai.assistance.operit.core.tools.climode.CliToolModeSupport
 import com.ai.assistance.operit.core.tools.climode.ToolExposureMode
 import com.ai.assistance.operit.core.tools.defaultTool.ToolGetter
@@ -270,7 +271,12 @@ fun registerAllTools(handler: AIToolHandler, context: Context) {
             name = "execute_shell",
             descriptionGenerator = { tool ->
                 val command = tool.parameters.find { it.name == "command" }?.value ?: ""
-                s(R.string.toolreg_execute_shell_desc, command)
+                if (tool.parameters.any { it.name == "environment" && it.value.trim().equals("termux", true) }) {
+                    val dir = tool.parameters.firstOrNull { it.name == "workdir" }?.value.orEmpty()
+                    "Termux [" + dir.ifBlank { "~" } + "] " + command
+                } else {
+                    s(R.string.toolreg_execute_shell_desc, command)
+                }
             },
             executor = { tool ->
                 val adbTool = ToolGetter.getShellToolExecutor(context)
@@ -348,6 +354,12 @@ fun registerAllTools(handler: AIToolHandler, context: Context) {
                             return terminalTool.executeCommandInSessionStream(tool)
                         }
                     }
+    )
+
+    handler.registerTool(
+            name = "wait_hidden_terminal",
+            descriptionGenerator = { "wait_hidden_terminal" },
+            executor = { tool -> ToolGetter.getTerminalCommandExecutor(context).waitHiddenTerminal(tool) }
     )
 
     handler.registerTool(
@@ -804,6 +816,12 @@ fun registerAllTools(handler: AIToolHandler, context: Context) {
             }
     )
 
+    handler.registerTool(
+            name = "search_chat_history",
+            descriptionGenerator = { "Search chat history" },
+            executor = { tool -> ToolGetter.getMemoryQueryToolExecutor(context).invoke(tool) }
+    )
+
     // 注册记忆库查询工具
     handler.registerTool(
             name = "query_memory",
@@ -858,142 +876,14 @@ fun registerAllTools(handler: AIToolHandler, context: Context) {
             }
     )
 
-    // 注册创建记忆工具
     handler.registerTool(
-            name = "create_memory",
+            name = "remember_common_fact",
             descriptionGenerator = { tool ->
                 val title = tool.parameters.find { it.name == "title" }?.value ?: ""
                 s(R.string.toolreg_create_memory_desc, title)
             },
             executor = { tool ->
-                val memoryTool = ToolGetter.getMemoryQueryToolExecutor(context)
-                memoryTool.invoke(tool)
-            }
-    )
-
-    // 注册更新记忆工具
-    handler.registerTool(
-            name = "update_memory",
-            descriptionGenerator = { tool ->
-                val oldTitle = tool.parameters.find { it.name == "old_title" }?.value ?: ""
-                val newTitle = tool.parameters.find { it.name == "new_title" }?.value ?: oldTitle
-                s(R.string.toolreg_update_memory_desc, oldTitle, newTitle)
-            },
-            executor = { tool ->
-                val memoryTool = ToolGetter.getMemoryQueryToolExecutor(context)
-                memoryTool.invoke(tool)
-            }
-    )
-
-    // 注册删除记忆工具
-    handler.registerTool(
-            name = "delete_memory",
-            descriptionGenerator = { tool ->
-                val title = tool.parameters.find { it.name == "title" }?.value ?: ""
-                s(R.string.toolreg_delete_memory_desc, title)
-            },
-            executor = { tool ->
-                val memoryTool = ToolGetter.getMemoryQueryToolExecutor(context)
-                memoryTool.invoke(tool)
-            }
-    )
-
-    // 注册批量移动记忆工具
-    handler.registerTool(
-            name = "move_memory",
-            descriptionGenerator = { tool ->
-                val sourceFolder = tool.parameters.find { it.name == "source_folder_path" }?.value
-                val targetFolder = tool.parameters.find { it.name == "target_folder_path" }?.value ?: ""
-                val titles = tool.parameters.find { it.name == "titles" }?.value
-                when {
-                    !titles.isNullOrBlank() && !sourceFolder.isNullOrBlank() ->
-                        "Move selected memories from '$sourceFolder' to '$targetFolder'"
-                    !titles.isNullOrBlank() ->
-                        "Move selected memories to '$targetFolder'"
-                    !sourceFolder.isNullOrBlank() ->
-                        "Move memories from '$sourceFolder' to '$targetFolder'"
-                    else -> "Move memories to '$targetFolder'"
-                }
-            },
-            executor = { tool ->
-                val memoryTool = ToolGetter.getMemoryQueryToolExecutor(context)
-                memoryTool.invoke(tool)
-            }
-    )
-
-    // 注册链接记忆工具
-    handler.registerTool(
-            name = "link_memories",
-            descriptionGenerator = { tool ->
-                val sourceTitle = tool.parameters.find { it.name == "source_title" }?.value ?: ""
-                val targetTitle = tool.parameters.find { it.name == "target_title" }?.value ?: ""
-                val linkType = tool.parameters.find { it.name == "link_type" }?.value ?: "related"
-                s(R.string.toolreg_link_memories_desc, sourceTitle, targetTitle, linkType)
-            },
-            executor = { tool ->
-                val memoryTool = ToolGetter.getMemoryQueryToolExecutor(context)
-                memoryTool.invoke(tool)
-            }
-    )
-
-    // 注册查询记忆链接工具
-    handler.registerTool(
-            name = "query_memory_links",
-            descriptionGenerator = { tool ->
-                val linkId = tool.parameters.find { it.name == "link_id" }?.value
-                val sourceTitle = tool.parameters.find { it.name == "source_title" }?.value
-                val targetTitle = tool.parameters.find { it.name == "target_title" }?.value
-                val linkType = tool.parameters.find { it.name == "link_type" }?.value
-                val locator = when {
-                    !linkId.isNullOrBlank() -> "link_id=$linkId"
-                    !sourceTitle.isNullOrBlank() || !targetTitle.isNullOrBlank() -> "${sourceTitle ?: "*"} -> ${targetTitle ?: "*"}"
-                    else -> "all links"
-                }
-                "Query memory links: $locator${if (!linkType.isNullOrBlank()) ", type=$linkType" else ""}"
-            },
-            executor = { tool ->
-                val memoryTool = ToolGetter.getMemoryQueryToolExecutor(context)
-                memoryTool.invoke(tool)
-            }
-    )
-
-    // 注册更新记忆链接工具
-    handler.registerTool(
-            name = "update_memory_link",
-            descriptionGenerator = { tool ->
-                val linkId = tool.parameters.find { it.name == "link_id" }?.value
-                val sourceTitle = tool.parameters.find { it.name == "source_title" }?.value
-                val targetTitle = tool.parameters.find { it.name == "target_title" }?.value
-                val locator = when {
-                    !linkId.isNullOrBlank() -> "link_id=$linkId"
-                    !sourceTitle.isNullOrBlank() && !targetTitle.isNullOrBlank() -> "$sourceTitle -> $targetTitle"
-                    else -> "unknown link"
-                }
-                "Update memory link: $locator"
-            },
-            executor = { tool ->
-                val memoryTool = ToolGetter.getMemoryQueryToolExecutor(context)
-                memoryTool.invoke(tool)
-            }
-    )
-
-    // 注册删除记忆链接工具
-    handler.registerTool(
-            name = "delete_memory_link",
-            descriptionGenerator = { tool ->
-                val linkId = tool.parameters.find { it.name == "link_id" }?.value
-                val sourceTitle = tool.parameters.find { it.name == "source_title" }?.value
-                val targetTitle = tool.parameters.find { it.name == "target_title" }?.value
-                val locator = when {
-                    !linkId.isNullOrBlank() -> "link_id=$linkId"
-                    !sourceTitle.isNullOrBlank() && !targetTitle.isNullOrBlank() -> "$sourceTitle -> $targetTitle"
-                    else -> "unknown link"
-                }
-                "Delete memory link: $locator"
-            },
-            executor = { tool ->
-                val memoryTool = ToolGetter.getMemoryQueryToolExecutor(context)
-                memoryTool.invoke(tool)
+                ToolGetter.getMemoryQueryToolExecutor(context).invoke(tool)
             }
     )
 
@@ -1133,6 +1023,17 @@ fun registerAllTools(handler: AIToolHandler, context: Context) {
                     forwardedParameters = resolvedInvocation.forwardedParameters,
                     useEnglish = useEnglish
                 )
+            }
+    )
+
+    handler.registerTool(
+            name = "package_wait",
+            descriptionGenerator = { "package_wait" },
+            executor = { tool ->
+                val id = tool.parameters.firstOrNull { it.name == "execution_id" }?.value?.trim().orEmpty()
+                val owner = ToolExecutionManager.currentToolRuntimeContext()
+                val access = resolveCurrentRoleCardToolAccess()
+                runBlocking { PackageExecutions.collect(id, owner, access) }
             }
     )
 

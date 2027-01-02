@@ -86,7 +86,6 @@
     <string name="colorpicker_select_pip_icon">Pilih warna ikon tetingkap terapung</string>
     <string name="colorpicker_select_cursor_user_bubble">Pilih warna gelembung mesej pengguna arahan</string>
     <string name="colorpicker_select_bubble_user_bubble">Pilih warna gelembung pengguna perbualan</string>
-    <string name="colorpicker_select_bubble_ai_bubble">Pilih warna gelembung AI perbualan</string>
     <string name="colorpicker_select_bubble_user_text">Pilih warna teks pengguna perbualan</string>
     <string name="colorpicker_select_bubble_ai_text">Pilih warna teks AI perbualan</string>
     <string name="colorpicker_select_color">Pilih warna</string>
@@ -110,7 +109,6 @@
     <string name="nav_group_tools">Alatan</string>
     <string name="nav_group_system">Sistem</string>
     <string name="menu">Menu</string>
-    <string name="token_config">Dapatkan Token</string>
     <string name="package_category_plugin">Plugin</string>
     <string name="desktop_pet_start">Mulakan Haiwan Peliharaan Desktop</string>
     <string name="workflow_list_title">Senarai Aliran Kerja</string>
@@ -351,8 +349,8 @@
     <string name="how_to_import">Bagaimana untuk membuat dan mengimport model?</string>
     <string name="how_to_import_tap_to_expand">Bagaimana untuk membuat dan mengimport model? (Ketik untuk kembangkan)</string>
     <string name="how_to_import_tap_to_collapse">Bagaimana untuk membuat dan mengimport model? (Ketik untuk tutup)</string>
-    <string name="avatar_config_supported_formats">Disokong: DragonBones (.json + _tex.json + _tex.png), WebP (.webp), MP4 (.mp4), MMD (.pmx/.pmd + pilihan .vmd), glTF (.glb/.gltf), FBX (.fbx).</string>
-    <string name="avatar_config_import_methods">Import fail langsung menyokong .glb/.gltf/.mp4/.fbx; DragonBones, WebP, MP4, MMD, glTF berbilang fail, atau FBX dengan tekstur/sumber luaran, sila import .zip.</string>
+    <string name="avatar_config_supported_formats">Disokong: WebP (.webp) / MP4 (.mp4)</string>
+    <string name="avatar_config_import_methods">Import MP4 secara langsung atau gunakan ZIP yang mengandungi fail WebP atau MP4.</string>
     <string name="avatar_mood_trigger_mapping_title">Pemetaan Pencetus Mood</string>
     <string name="avatar_mood_trigger_mapping_desc">&lt;mood&gt; yang dikembalikan oleh desktop pet dan avatar suara akan dipadankan dengan pencetus di sini terlebih dahulu. Hanya jenis tersuai yang terikat dengan animasi akan dicantumkan ke dalam petunjuk.</string>
     <string name="avatar_no_model_actions">Avatar semasa tiada aksi tersedia</string>
@@ -417,7 +415,7 @@
     <string name="avatar_import_methods_desc">- Pilih fail terus: .glb / .gltf / .mp4 / .fbx\n- Import ZIP: DragonBones, WebP, MP4, MMD, glTF berbilang fail, atau pakej FBX dengan tekstur/sumber luaran</string>
     <string name="import_structure_guide_tap_to_expand">Panduan Struktur Import (Ketik untuk kembangkan)</string>
     <string name="import_structure_guide_tap_to_collapse">Panduan Struktur Import (Ketik untuk tutup)</string>
-    <string name="import_structure_guide_content">Ini adalah struktur direktori untuk "pakej import" (ZIP atau dalam fail yang dipilih), bukan storan dalaman aplikasi.\n\nDragonBones (.zip)\n  my_dragonbones.zip\n    any_folder_name/\n      hero_ske.json\n      hero_tex.json\n      hero_tex.png\n  Keperluan: Awalan nama fail ske/tex json/png mesti sama.\n\nWebP (.zip)\n  my_webp.zip\n    any_folder_name/\n      idle.webp\n      talking.webp\n      happy.webp\n  Keperluan: Mesti mengandungi sekurang-kurangnya satu fail .webp.\n\nMP4\n  Kaedah A (fail terus):\n    avatar.mp4\n  Kaedah B (.zip):\n    my_mp4.zip\n      any_folder_name/\n        idle.mp4\n        talking.mp4\n        happy.mp4\n  Keperluan: Mesti mengandungi sekurang-kurangnya satu fail .mp4.\n\nMMD (.zip)\n  my_mmd.zip\n    any_folder_name/\n      character.pmx (atau .pmd)\n      motions/idle.vmd (pilihan)\n      textures/...\n  Keperluan: Kekalkan laluan relatif yang dirujuk oleh PMX/PMD.\n\nglTF\n  Kaedah A (fail terus):\n    avatar.glb\n  Kaedah B (glTF berbilang fail guna .zip):\n    my_gltf.zip\n      any_folder_name/\n        avatar.gltf\n        avatar.bin\n        textures/...\n  Keperluan: Kekalkan laluan relatif yang dirujuk oleh .gltf.\n\nFBX\n  Kaedah A (fail terus, hanya sumber terbenam):\n    avatar.fbx\n  Kaedah B (guna .zip untuk tekstur/sumber luaran):\n    my_fbx.zip\n      any_folder_name/\n        avatar.fbx\n        textures/...\n  Keperluan: Muat naik langsung .fbx hanya menyokong sumber terbenam; jika model merujuk tekstur luaran atau sumber lain, kekalkan laluan relatif dan masukkan ke dalam ZIP.</string>
+    <string name="import_structure_guide_content">MP4: avatar.mp4\n\nWebP ZIP: my_webp.zip\n    idle.webp\n    talking.webp\n\nMP4 ZIP: my_mp4.zip\n    idle.mp4\n    talking.mp4</string>
     <string name="enter">Masuk</string>
     <string name="about_avatar_formats">Aplikasi ini menyokong pelbagai format avatar maya, termasuk DragonBones. Berikut adalah penerangan untuk membuat dan mengimport model.</string>
     <string name="dragon_bones_config">Konfigurasi DragonBones</string>
@@ -494,7 +492,6 @@
     <string name="terminal">Terminal</string>
     <string name="toolbox">Kotak Alat</string>
     <string name="mcp">MCP</string>
-    <string name="token_config_title">Konfigurasi Token DeepSeek</string>
     <string name="character_card_change_title">Kad Watak Telah Diubah</string>
     <string name="character_card_change_prompt">Kad watak telah diubah, adakah anda ingin pergi ke antara muka pengurusan perbualan untuk mengendalikan kad watak yang terikat dengan perbualan?</string>
     <string name="go_to_chat_management">Pergi ke Pengurusan Perbualan</string>
@@ -561,13 +558,9 @@
     <string name="network_status">Status rangkaian: %1$s</string>
     <string name="network_status_label">Status rangkaian</string>
     <string name="config_title">Pembantu Operit AI</string>
-    <string name="config_description">Gunakan Kunci API DeepSeek atau konfigurasikan perkhidmatan model lain</string>
     <string name="config_api_key_label">Kunci API</string>
-    <string name="config_api_key_placeholder">Kunci API DeepSeek</string>
     <string name="config_save_button">Sahkan dan simpan</string>
-    <string name="config_get_token">Dapatkan Kunci API DeepSeek</string>
     <string name="config_saving">Menyimpan...</string>
-    <string name="config_api_key_invalid_format">Format Kunci API DeepSeek tidak betul. Gunakan hanya huruf ASCII, nombor dan simbol, tanpa ruang atau aksara halimunan.</string>
     <string name="config_use_free">Gunakan percuma penyumbang</string>
 
     <string name="config_custom">Konfigurasikan Model Lain</string>
@@ -590,10 +583,6 @@
     <string name="one_click_config_login_prompt">Sila log masuk atau daftar akaun</string>
     <string name="one_click_config_info_text">Sila log masuk atau daftar dahulu, sistem akan mendapatkan kunci API secara automatik selepas log masuk</string>
     <string name="one_click_config_getting_key">Mendapatkan kunci API...</string>
-    <string name="token_info_title">Dapatkan DeepSeek API Token</string>
-    <string name="token_info_content">Anda akan dihantar ke laman web rasmi DeepSeek API. Kami menyediakan akses ke laman web rasmi DeepSeek kerana kami percaya ia adalah API yang paling berpatutan untuk digunakan di negara ini, bukan sahaja berprestasi tinggi, tetapi juga menawarkan pelbagai diskaun dan cache cakera untuk mengurangkan kos penggunaan.\n\nAkses API dan penetapan Token tidak berkaitan dengan pembangun perisian, kami tidak menyediakan sebarang perkhidmatan dalam hal ini, dan tidak akan memperoleh sebarang bayaran.\n\nUntuk penggunaan pertama dengan token sendiri, disyorkan untuk hanya menambah nilai RM1, yang sudah cukup untuk digunakan sepenuhnya.</string>
-    <string name="token_info_cancel">Batal</string>
-    <string name="token_info_confirm">Pergi Dapatkan</string>
     <string name="free_usage_title">Sahkan Penggunaan Sumber Percuma</string>
     <string name="free_usage_message_1">Kurangkan sikit, kalau banyak sangat saya muflis nanti qwq</string>
     <string name="free_usage_cancel">Batal</string>
@@ -987,8 +976,6 @@
     <string name="theme_chat_input_transparent_title">Tetapan Kotak Input</string>
     <string name="theme_chat_input_transparent">Kotak Input Telus</string>
     <string name="theme_chat_input_transparent_desc">Kotak input sembang akan menjadi telus selepas dihidupkan</string>
-    <string name="theme_chat_input_floating">Kotak Input Terapung</string>
-    <string name="theme_chat_input_floating_desc">Kotak input akan berubah daripada susunan melekap bawah kepada segi empat tepat sudut bulat penuh terapung selepas dihidupkan, kedua-dua gaya input akan berkesan</string>
 
     <string name="root_wizard_test_command">Uji Perintah Root</string>
     <string name="root_wizard_device_rooted_message">Peranti anda dikesan telah di-root, tetapi aplikasi belum mendapat kebenaran Root. Sila klik butang di bawah untuk memohon kebenaran daripada pengurus ROOT (seperti Magisk, SuperSU, dll.).</string>
@@ -1902,17 +1889,12 @@
     <string name="tool_process_limit_remover_desc">Urus had bilangan proses hantu Android 12+, benarkan lebih banyak proses latar belakang</string>
     <string name="tool_html_packager">Pengepak HTML</string>
     <string name="tool_html_packager_desc">Kemas fail HTML dan kebergantungannya menjadi satu fail HTML tunggal, mudah untuk dikongsi dan disebarkan</string>
-    <string name="tool_autoglm_one_click">Konfigurasi Satu Klik AutoGLM</string>
-    <string name="tool_autoglm_one_click_desc">Konfigurasikan model autoglm-phone untuk pengawal UI dan tukar kit alat AutoGLM dengan satu klik</string>
     <string name="tool_autoglm_tool">Pelaksanaan AutoGLM</string>
     <string name="tool_autoglm_tool_desc">Gunakan proksi autoglm-phone untuk melaksanakan tugas automasi telefon mengikut langkah</string>
     <string name="autoglm_config_name">Konfigurasi AutoGLM</string>
-    <string name="autoglm_one_click_title">Konfigurasi Satu Klik AutoGLM</string>
-    <string name="autoglm_one_click_subtitle">Buat konfigurasi model autoglm-phone Zhipu untuk pengawal UI secara automatik, dan tukar kit alat AutoGLM.</string>
     <string name="autoglm_open_apikey_center">Pergi ke Halaman Kunci API Zhipu</string>
     <string name="autoglm_open_apikey_tip">Selepas log masuk, buat dan salin Kunci API di platform Zhipu</string>
     <string name="autoglm_api_key_placeholder">Tampal Kunci API Zhipu anda di sini</string>
-    <string name="autoglm_one_click_button">Konfigurasi AutoGLM Satu Klik</string>
     <string name="process_limit_title">Pembuang Had Proses Hantu</string>
     <string name="process_limit_subtitle">Urus had bilangan proses hantu Android 12+</string>
 
@@ -2068,7 +2050,6 @@
     <string name="overlay_settings_failed">Tidak dapat membuka tetapan tetingkap terapung</string>
     <string name="battery_settings_failed">Tidak dapat membuka tetapan pengoptimuman bateri</string>
     <string name="accessibility_settings_failed">Tidak dapat membuka tetapan perkhidmatan kebolehcapaian</string>
-    <string name="provider_installed">Penyedia perkhidmatan telah dipasang</string>
     <string name="shizuku_not_found">Aplikasi Shizuku tidak ditemui</string>
     <string name="shizuku_start_failed">Tidak dapat memulakan aplikasi Shizuku</string>
     <string name="doc_link_failed">Tidak dapat membuka pautan dokumen</string>
@@ -2952,7 +2933,7 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="enter_remote_service_info">Sila masukkan alamat perkhidmatan jauh dan maklumat berkaitan</string>
 
     <string name="function_desc_memory">Memproses ingatan dan menyimpannya ke dalam bank ingatan</string>
-    <string name="function_desc_file_binding">Memproses pengikatan dan percampuran pintar kandungan fail, menyediakan keupayaan pemprosesan kod yang lebih tepat. Disyorkan menggunakan model murah pantas seperti Gemini Flash, tidak disyorkan menggunakan DeepSeek R1</string>
+    <string name="function_desc_file_binding">Memproses pengikatan dan percampuran pintar kandungan fail, menyediakan keupayaan pemprosesan kod yang lebih tepat.</string>
     <string name="function_desc_ui_controller">Digunakan untuk penerokaan dan pengendalian automatik antara muka UI, model pengawal UI yang sepadan hanya akan diaktifkan apabila pengguna secara eksplisit meminta penggunaan kawalan "agen", contohnya boleh memilih model khusus seperti autoglm.</string>
     <string name="function_desc_translation">Menyediakan fungsi terjemahan pelbagai bahasa, menyokong penukaran bahasa kandungan teks. Disyorkan menggunakan model yang menyokong pelbagai bahasa.</string>
     <string name="function_desc_grep">Digunakan untuk perancangan pencarian grep_context dan penapisan hasil (grep_code berbilang pusingan)</string>
@@ -3026,29 +3007,6 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="chat_history_batch_management">Pengurusan pukal</string>
     <string name="chat_history_selected_actions">Tindakan untuk sembang terpilih (%1$d)</string>
     <string name="chat_history_selected_actions_title">Tindakan sembang terpilih</string>
-    <string name="chat_memory_rebuild_title">Bina pustaka memori mengikut tetingkap</string>
-    <string name="chat_memory_rebuild_subtitle">Pilih julat masa dan ekstrak memori daripada tetingkap terhad mesej asal pengguna dan pembantu</string>
-    <string name="chat_memory_rebuild_window_size">Mesej bagi setiap tetingkap</string>
-    <string name="chat_memory_rebuild_window_size_value">%1$d mesej</string>
-    <string name="chat_memory_rebuild_start">Bina memori untuk %1$d sembang terpilih</string>
-    <string name="chat_memory_rebuild_preparing">Membaca rekod sembang dan merancang tetingkap...</string>
-    <string name="chat_memory_rebuild_progress">%1$s · Tetingkap %2$d/%3$d · Mesej %4$d/%5$d · Gagal %6$d</string>
-    <string name="chat_memory_rebuild_completed">Pembinaan selesai: %1$d sembang, %2$d tetingkap, %3$d gagal</string>
-    <string name="chat_memory_rebuild_cancel">Batalkan pembinaan</string>
-    <string name="chat_memory_rebuild_cancelled">Pembinaan dibatalkan, %1$d/%2$d tetingkap selesai</string>
-    <string name="chat_memory_rebuild_failed">Pembinaan gagal: %1$s</string>
-    <string name="chat_memory_rebuild_confirm_title">Sahkan pembinaan memori</string>
-    <string name="chat_memory_rebuild_confirm_message">%1$d sembang yang dipilih akan dihantar kepada model memori secara berurutan, dengan %2$d mesej bagi setiap tetingkap. Proses ini membuat permintaan model dan menulis ke ruang memori yang sepadan.</string>
-    <string name="chat_memory_rebuild_confirm_message_range">Mesej dari %2$s hingga %3$s dalam %1$d sembang terpilih akan dihantar kepada model memori secara berurutan, dengan %4$d mesej bagi setiap tetingkap. Proses ini membuat permintaan model dan menulis ke ruang memori yang sepadan.</string>
-    <string name="chat_memory_rebuild_confirm_action">Mulakan pembinaan</string>
-    <string name="chat_memory_rebuild_time_scope">Julat masa mesej</string>
-    <string name="chat_memory_rebuild_time_scope_all">Semua mesej</string>
-    <string name="chat_memory_rebuild_time_scope_range">Julat masa tersuai</string>
-    <string name="chat_memory_rebuild_time_scope_pick">Pilih tarikh mula dan tamat</string>
-    <string name="chat_memory_rebuild_time_scope_value">%1$s – %2$s</string>
-    <string name="chat_memory_rebuild_date_range_title">Pilih julat masa memori</string>
-    <string name="chat_memory_rebuild_date_range_confirm">OK</string>
-    <string name="chat_memory_rebuild_empty_range">Julat masa yang dipilih tidak mengandungi mesej pengguna untuk membina memori</string>
     <string name="long_press_to_manage">Tekan lama untuk urus</string>
     <string name="edit_title_desc">Edit Tajuk</string>
     <string name="reorder">Susun Semula</string>
@@ -3229,7 +3187,6 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="chat_style_preview_ai_name">Nama Watak</string>
     <string name="chat_style_preview_ai_meta">Model Contoh oleh Pembekal Contoh</string>
     <string name="chat_style_preview_user_source_title">Pratonton Grid 9 Gambar Asal Pengguna</string>
-    <string name="chat_style_preview_ai_source_title">Pratonton Grid 9 Gambar Asal AI</string>
     <string name="chat_style_bubble_image_saved">Imej Buih Disimpan</string>
     <string name="display_options_title">Pilihan Paparan</string>
     <string name="show_thinking_process">Tunjukkan Proses Pemikiran</string>
@@ -3266,8 +3223,6 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="no_config_selected">Tiada Konfigurasi Dipilih</string>
     <string name="default_config_warning">Sila ubah API Key konfigurasi lalai, jika tidak ia akan dianggap sebagai tidak menggunakan konfigurasi sendiri</string>
 
-    <string name="enable_deepseek_reasoning">Aktifkan mod penaakulan DeepSeek</string>
-    <string name="enable_deepseek_reasoning_desc">Apabila diaktifkan, kandungan dalam tag &lt;think&gt; akan dihantar sebagai reasoning_content kepada model DeepSeek untuk menyokong panggilan alat model penaakulan seperti DeepSeek-R1</string>
     <string name="search_sources">Sumber carian</string>
     <string name="api_settings_saved">Tetapan API telah disimpan</string>
     <string name="save_api_settings">Simpan tetapan API</string>
@@ -3284,31 +3239,7 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="models_selected_suffix"> telah dipilih</string>
     <string name="model_name_multiple_hint"> (boleh pisahkan berbilang model dengan koma)</string>
     <string name="auto_save_failed">Simpanan automatik gagal</string>
-    <string name="provider_openai">ChatGPT API</string>
-    <string name="provider_xai">SpaceXAI (Grok)</string>
-    <string name="provider_openai_responses">ChatGPT Responses API</string>
-    <string name="provider_openai_responses_generic">OpenAI Responses generik</string>
-    <string name="provider_anthropic">Anthropic (siri Claude)</string>
-    <string name="provider_anthropic_generic">Anthropic generik</string>
     <string name="provider_google">Google (siri Gemini)</string>
-    <string name="provider_gemini_generic">Gemini generik</string>
-    <string name="provider_baidu">Baidu (siri ERNIE)</string>
-    <string name="provider_aliyun">Alibaba Cloud (siri Tongyi Qianwen)</string>
-    <string name="provider_xunfei">iFLYTEK (siri Spark)</string>
-    <string name="provider_zhipu">Zhipu AI (siri ChatGLM)</string>
-    <string name="provider_baichuan">Model Baichuan</string>
-    <string name="provider_moonshot">Model Moonshot AI</string>
-    <string name="provider_deepseek">Model DeepSeek</string>
-    <string name="provider_mistral">Mistral AI (Codestral)</string>
-    <string name="provider_siliconflow">SiliconFlow</string>
-    <string name="provider_iflow">iFlow</string>
-    <string name="provider_openrouter">OpenRouter (agregasi pelbagai model)</string>
-    <string name="provider_opencode">OpenCode</string>
-    <string name="provider_infiniai">Infinigence-AI</string>
-    <string name="provider_alipay_bailing">Model Bailing Alipay</string>
-    <string name="provider_lmstudio">LM Studio (model tempatan)</string>
-    <string name="provider_ollama">Ollama (model tempatan)</string>
-    <string name="provider_openai_local">Serasi OpenAI (model tempatan)</string>
 
     <string name="settings_theme_subtitle">Penyesuaian tema dan penampilan</string>
     <string name="layout_adjustment">Pelarasan susun atur</string>
@@ -3419,9 +3350,6 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="chat_style_bubble_image_render_mode_nine_patch">Mod .9</string>
     <string name="chat_style_bubble_image_render_mode_tiled">Susunan petak sembilan petak</string>
     <string name="chat_style_bubble_rounded_corners">Hidupkan gelembung sudut bulat</string>
-    <string name="chat_style_bubble_rounded_corners_desc">Apabila dimatikan, gelembung mesej menggunakan segi empat tepat sudut tajam</string>
-    <string name="chat_style_bubble_rounded_corners_user">Pengguna</string>
-    <string name="chat_style_bubble_rounded_corners_ai">AI</string>
     <string name="chat_style_bubble_advanced_options">Pilihan lanjutan</string>
     <string name="chat_style_bubble_padding_left">Padding kiri</string>
     <string name="chat_style_bubble_padding_right">Padding kanan</string>
@@ -3461,7 +3389,6 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="api_provider">Pembekal API</string>
     <string name="select_api_provider">Klik untuk memilih pembekal API</string>
     <string name="select">Pilih</string>
-    <string name="default_config_model_restriction">Apabila menggunakan konfigurasi lalai, hanya model deepseek-v4-flash boleh digunakan</string>
     <string name="enable_direct_image_processing">Model menyokong pemprosesan imej langsung</string>
     <string name="enable_direct_image_processing_desc">Setelah diaktifkan, imej akan dihantar terus kepada AI untuk diproses, bukan membiarkan AI membacanya melalui alat OCR</string>
     <string name="enable_direct_audio_processing">Model menyokong pemprosesan audio langsung</string>
@@ -3470,8 +3397,6 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="enable_direct_video_processing_desc">Setelah diaktifkan, video akan dihantar terus kepada AI untuk diproses, bukan melalui alat yang mengekstrak bingkai/menganalisis</string>
     <string name="enable_google_search">Aktifkan Google Search</string>
     <string name="enable_google_search_desc">Setelah diaktifkan, Gemini akan menggunakan carian Google untuk meningkatkan jawapan (mungkin menyebabkan kos tambahan)</string>
-    <string name="enable_claude_1h_prompt_cache">Aktifkan cache prompt Claude 1 jam</string>
-    <string name="enable_claude_1h_prompt_cache_desc">Setelah diaktifkan, Claude dan penyedia serasi Claude akan menggunakan TTL cache prompt 1 jam</string>
     <string name="enable_tool_call">Model menyokong ToolCall</string>
     <string name="enable_tool_call_desc">Apabila ditutup, mekanisme panggilan alat dalam perisian akan digunakan, dan panggilan alat juga boleh diselesaikan. Setelah dibuka, antara muka khusus API akan digunakan untuk panggilan alat asli (memerlukan sokongan model)</string>
 
@@ -3479,24 +3404,16 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="chat_style_bubble_user_bubble_liquid_glass_desc">Apabila dihidupkan, latar belakang gelembung mesej pengguna akan memaparkan kesan kaca mati gaya iOS</string>
     <string name="chat_style_bubble_user_bubble_water_glass">Latar Belakang Kaca Air untuk Gelembung Mesej Pengguna</string>
     <string name="chat_style_bubble_user_bubble_water_glass_desc">Apabila dihidupkan, latar belakang gelembung mesej pengguna akan memaparkan kesan kaca air</string>
-    <string name="chat_style_bubble_ai_bubble_liquid_glass">Latar Belakang Kaca Mati untuk Gelembung Mesej AI</string>
-    <string name="chat_style_bubble_ai_bubble_liquid_glass_desc">Apabila dihidupkan, latar belakang gelembung mesej AI akan memaparkan kesan kaca mati gaya iOS</string>
-    <string name="chat_style_bubble_ai_bubble_water_glass">Latar Belakang Kaca Air untuk Gelembung Mesej AI</string>
-    <string name="chat_style_bubble_ai_bubble_water_glass_desc">Apabila dihidupkan, latar belakang gelembung mesej AI akan memaparkan kesan kaca air</string>
     <string name="chat_style_cursor_user_bubble_color">Kotak Mesej Pengguna Gaya Arahan</string>
-    <string name="chat_style_bubble_color_title">Warna Gelembung Gaya Perbualan</string>
     <string name="chat_style_bubble_user_color">Gelembung Pengguna</string>
-    <string name="chat_style_bubble_ai_color">Gelembung AI</string>
     <string name="chat_style_bubble_text_style_title">Gaya Teks Gaya Perbualan</string>
     <string name="chat_style_bubble_user_text_color">Teks Pengguna</string>
     <string name="chat_style_bubble_ai_text_color">Teks AI</string>
     <string name="chat_style_bubble_user_font_title">Fon Pengguna</string>
     <string name="chat_style_bubble_ai_font_title">Fon AI</string>
     <string name="chat_style_bubble_user_image_title">Imej Gelembung Pengguna</string>
-    <string name="chat_style_bubble_ai_image_title">Imej Gelembung AI</string>
     <string name="chat_style_bubble_image_desc">Apabila diaktifkan, gunakan gelembung imej dan sokong pemotongan serta regangan berulang bahagian tengah</string>
     <string name="chat_style_bubble_user_image_disabled_by_glass">Latar belakang kaca mati atau kaca air gelembung pengguna telah dihidupkan, imej gelembung pengguna tidak akan berkesan</string>
-    <string name="chat_style_bubble_ai_image_disabled_by_glass">Latar belakang kaca mati atau kaca air gelembung AI telah dihidupkan, imej gelembung AI tidak akan berkesan</string>
     <string name="chat_style_bubble_pick_image">Pilih Imej</string>
     <string name="chat_style_bubble_clear_image">Kosongkan Imej</string>
     <string name="chat_style_bubble_no_image_selected">Tiada Imej Dipilih</string>
@@ -3558,13 +3475,6 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="parameter_type">Jenis parameter</string>
     <string name="settings_title">Tetapan</string>
 
-    <string name="provider_mnn">Inferens Tempatan MNN</string>
-    <string name="provider_llama_cpp">Inferens Tempatan llama.cpp</string>
-    <string name="provider_ppinfra">Pai Ou Yun</string>
-    <string name="provider_novita">Novita AI</string>
-    <string name="provider_minimax">MiniMax</string>
-    <string name="provider_openai_generic">OpenAI Generik</string>
-    <string name="provider_other">Pembekal Lain</string>
     <string name="select_api_provider_title">Pilih Pembekal API</string>
     <string name="search_providers">Cari Pembekal</string>
     <string name="max_tokens_name">Bilangan Token Maksimum Dijana</string>
@@ -3602,7 +3512,6 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
 
     <string name="screen_title_speech_to_text">Pengecaman Suara</string>
     <string name="screen_title_process_limit_remover">Buang Had Proses Illusion</string>
-    <string name="screen_title_autoglm_one_click">Konfigurasi Satu Klik AutoGLM</string>
     <string name="screen_title_autoglm_tool">Pelaksanaan autoglm</string>
     <string name="screen_title_default_assistant_guide">Tetapan Pembantu Lalai</string>
     <string name="screen_title_mcp_market">Pasaran MCP</string>
@@ -4185,32 +4094,6 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="custom">Tersuai</string>
     <string name="voice_assistant_widget_description">Lancarkan pembantu suara Operit dengan pantas</string>
     <string name="voice_assistant_widget_title">Pembantu Suara</string>
-    <string name="screen_title_mnn_model_download">Muat turun model MNN</string>
-    <string name="mnn_model_download">Muat turun model MNN</string>
-    <string name="mnn_model_management">Pengurusan model</string>
-    <string name="mnn_download_from_modelscope">Muat turun dari ModelScope</string>
-    <string name="mnn_model_size">Saiz model: %1$.2f GB</string>
-    <string name="mnn_downloading">Sedang memuat turun</string>
-    <string name="mnn_download_speed">Kelajuan: %1$s</string>
-    <string name="mnn_download_complete">Muat turun selesai</string>
-    <string name="mnn_download_failed">Muat turun gagal: %1$s</string>
-    <string name="mnn_no_models_downloaded">Tiada model yang dimuat turun buat masa ini</string>
-    <string name="mnn_select_downloaded_model">Pilih model yang telah dimuat turun</string>
-    <string name="mnn_model_name_only">Nama model</string>
-    <string name="mnn_download_progress">Kemajuan: %1$d%%</string>
-    <string name="mnn_pause_download">Hentikan sementara muat turun</string>
-    <string name="mnn_resume_download">Sambung muat turun</string>
-    <string name="mnn_delete_model">Padam model</string>
-    <string name="mnn_confirm_delete">Sahkan untuk memadam model ini?</string>
-    <string name="mnn_loading_models">Memuat senarai model...</string>
-    <string name="mnn_connecting">Sedang menyambung...</string>
-    <string name="mnn_load_failed">Gagal memuat</string>
-    <string name="mnn_retry">Cuba semula</string>
-    <string name="mnn_start_download">Mula muat turun</string>
-    <string name="mnn_no_local_models">Belum memuat turun sebarang model</string>
-    <string name="mnn_go_download">Pergi muat turun</string>
-    <string name="mnn_search_models">Cari model...</string>
-    <string name="mnn_no_search_results">Tiada model yang sepadan ditemui</string>
     <string name="persona_card_generation_title">Kad watak yang akan diubah suai</string>
     <string name="error_character_card_not_exist">Kad watak tidak wujud</string>
     <string name="error_unsupported_field">Medan tidak disokong: %1$s</string>
@@ -4288,14 +4171,6 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="message_limit_reached_title">Had Bilangan Perbualan Tercapai</string>
     <string name="message_limit_reached_message">Bilangan perbualan semasa telah mencapai had %1$d.\nUntuk mengekalkan kualiti dan prestasi perbualan, sila kosongkan rekod sejarah sebelum meneruskan.</string>
     <string name="go_clear">Pergi Kosongkan</string>
-    <string name="mnn_local_model_tip">Model yang dijalankan secara tempatan mempunyai pemahaman yang lebih lemah, disyorkan untuk mematikan pautan ingatan dan membuka larangan alat untuk perbualan</string>
-    <string name="mnn_model_path">Laluan Fail Model</string>
-    <string name="mnn_model_path_placeholder">Masukkan laluan penuh fail model MNN</string>
-    <string name="mnn_forward_type">Jenis Pengiraan</string>
-    <string name="mnn_thread_count">Bilangan Benang</string>
-    <string name="llama_local_model_tip">Model yang dijalankan secara tempatan mempunyai pemahaman yang lebih lemah, disyorkan untuk mematikan pautan ingatan dan membuka larangan alat untuk perbualan</string>
-    <string name="llama_local_model_download_tip">Model llama.cpp perlu dimuat turun sendiri (.gguf). Sila letakkan fail model dalam folder berikut, kemudian isikan nama fail dalam "Nama Model":</string>
-    <string name="llama_local_model_dir">Direktori Model Lalai: %1$s</string>
 
     <string name="no_valid_keys_found">Tiada kunci sah ditemui</string>
     <string name="api_key_pool_keys_count">Kini terdapat %1$d kunci</string>
@@ -4310,8 +4185,6 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="api_key_pool_test_pause">Jeda</string>
     <string name="api_key_pool_clear_marks">Kosongkan tanda</string>
     <string name="api_key_pool_test_failed">Ujian gagal: %1$s</string>
-    <string name="manual_memory_update">Kemas kini ingatan manual</string>
-    <string name="manual_memory_update_desc">Jika perlu menyimpan kandungan berharga perbualan ini dengan segera, picu penyimpanan ingatan secara manual untuk menulisnya ke dalam pangkalan data ingatan jangka panjang.</string>
     <string name="manual_conversation_summary">Rumuskan perbualan secara manual</string>
     <string name="manual_conversation_summary_desc">Segera picu satu rumusan perbualan untuk membantu memampatkan konteks dan mengekalkan kandungan penting kedua-dua pihak, sesuai untuk perbualan panjang atau membersihkan sejarah sebelum menghantar.</string>
     <string name="screen_title_context_summary_settings">Tetapan Konteks dan Rumusan</string>
@@ -4338,25 +4211,6 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="external_http_chat_status_error">Ralat perkhidmatan: %1$s</string>
     <string name="external_http_chat_web_title">Kemasukan Perbualan Web</string>
 
-    <string name="llama_auto_config_tip">Parameter keserasian Android seperti saiz kelompok, mmap, Flash Attention, KV telah terbina dalam. Untuk kegunaan biasa, hanya perlu laraskan bilangan benang, saiz konteks dan bilangan lapisan GPU.</string>
-    <string name="llama_select_downloaded_model">Pilih model yang telah dimuat turun</string>
-    <string name="llama_thread_count">Bilangan benang</string>
-    <string name="llama_context_size">Saiz konteks</string>
-    <string name="llama_context_size_subtitle">Disyorkan bermula dengan 2048 pada Android, terlalu besar lebih mudah gagal inisialisasi kerana tekanan memori</string>
-    <string name="llama_batch_size">Saiz kelompok</string>
-    <string name="llama_batch_size_subtitle">Disyorkan tidak melebihi 512, dan jangan lebih besar daripada saiz konteks</string>
-    <string name="llama_ubatch_size">Saiz kelompok mikro</string>
-    <string name="llama_ubatch_size_subtitle">Disyorkan tidak melebihi saiz kelompok, biasanya 512 lebih stabil pada Android</string>
-    <string name="llama_gpu_layers">Bilangan lapisan GPU</string>
-    <string name="llama_gpu_layers_subtitle">Hanya berkesan jika terdapat GPU backend dalam binaan semasa, 0 bermaksud CPU sahaja</string>
-    <string name="llama_use_mmap">Gunakan mmap</string>
-    <string name="llama_use_mmap_subtitle">Secara lalai disyorkan ditutup pada Android, banyak model lebih mudah memuat GGUF selepas ditutup</string>
-    <string name="llama_flash_attention">Dayakan Flash Attention</string>
-    <string name="llama_flash_attention_subtitle">Secara lalai disyorkan ditutup pada peranti mudah alih, elakkan ketidakstabilan sebahagian backend Android</string>
-    <string name="llama_kv_unified">Cache KV bersatu</string>
-    <string name="llama_kv_unified_subtitle">Secara lalai disyorkan dibuka untuk sembang sesi tunggal, boleh mengurangkan kos pengurusan konteks pada Android</string>
-    <string name="llama_offload_kqv">Pindah KQV ke GPU</string>
-    <string name="llama_offload_kqv_subtitle">Hanya bermakna jika bilangan lapisan GPU lebih besar daripada 0, akan diabaikan secara automatik jika tiada GPU backend</string>
     <string name="workflow_execution_running">Sedang dilaksanakan…</string>
     <string name="workflow_execution_success">Pelaksanaan berjaya</string>
     <string name="workflow_execution_failed">Pelaksanaan gagal</string>
@@ -5042,8 +4896,6 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="backup_memory_import_strategy_create_new_desc">Cipta ingatan baharu walaupun UUID sama (mungkin menyebabkan pengulangan)</string>
     <string name="backup_confirm">Sahkan</string>
     <string name="backup_cancel">Batal</string>
-    <string name="provider_doubao">Doubao (Model Volcano)</string>
-    <string name="provider_nvidia">NVIDIA (API Catalog)</string>
     <string name="help_loading_message">Sedang memuatkan manual penggunaan...</string>
     <string name="vd_overlay_a11y_minimize">Minimakan</string>
     <string name="vd_overlay_a11y_exit_fullscreen">Keluar skrin penuh</string>
@@ -5635,7 +5487,6 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="graph_end_node_not_exist">Nod sasaran \'%1$s\' tidak wujud</string>
     <string name="stream_tag_required">Tag mesti ditetapkan</string>
     <string name="stream_data_required">Aliran data mesti ditetapkan</string>
-    <string name="deepseek_request_body">Badan permintaan mod penaakulan DeepSeek akhir: </string>
     <string name="admin_shell_permission">Memerlukan keizinan pentadbir peranti untuk melaksanakan operasi sistem</string>
     <string name="virtual_display_not_ready">Skrin maya Shower belum sedia</string>
     <string name="xml_content">Kandungan XML</string>
@@ -5833,12 +5684,6 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="plan_error_task_cancelled">Tugasan telah dibatalkan</string>
     <string name="plan_error_summary_failed">Gagal membuat ringkasan pelaksanaan</string>
     <string name="conversation_summary_preparing">Sedang menghasilkan ringkasan...</string>
-    <string name="conversation_summary_writing_title">Sedang menghasilkan tajuk...</string>
-    <string name="conversation_summary_core_task">Sedang menghasilkan status tugasan teras...</string>
-    <string name="conversation_summary_interaction">Sedang menghasilkan plot interaksi dan tetapan...</string>
-    <string name="conversation_summary_progress">Sedang menghasilkan perjalanan perbualan dan ringkasan...</string>
-    <string name="conversation_summary_key_info">Sedang menghasilkan maklumat utama dan konteks...</string>
-    <string name="conversation_summary_finishing">Sedang menyelesaikan...</string>
     <string name="conversation_summary_completed">Ringkasan selesai</string>
     <string name="plan_mode_executing_deep_search">Sedang melaksanakan mod carian mendalam...</string>
     <string name="plan_mode_starting">Memulakan mod carian mendalam...</string>
@@ -6033,8 +5878,6 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="gemini_error_connection_timeout">Sambungan tamat masa atau terputus, telah mencuba semula %1$d kali: %2$s</string>
     <string name="gemini_connection_success">Sambungan berjaya!</string>
     <string name="gemini_connection_test_failed">Ujian sambungan gagal: %1$s</string>
-    <string name="provider_error_response_empty">Respons API kosong</string>
-    <string name="provider_error_parsing_failed">Gagal menghuraikan respons</string>
     <string name="provider_error_retry_message">%1$s, sedang mencuba semula kali ke-%2$d...</string>
     <string name="provider_error_timeout">Sambungan tamat masa</string>
     <string name="provider_error_unknown_host">Tidak dapat menyelesaikan hos</string>
@@ -6161,14 +6004,6 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="html_export_group">Kumpulan</string>
     <string name="html_export_message_count">Bilangan Mesej</string>
     <string name="html_export_footer">Dieksport dari Operit AI Assistant</string>
-    <string name="mnn_no_cache_data">Tiada data cache</string>
-    <string name="mnn_response_empty">Badan respons kosong</string>
-    <string name="mnn_fetch_repo_files_failed">Gagal mendapatkan senarai fail repositori: %1$s</string>
-    <string name="mnn_download_failed_http">Muat turun gagal: HTTP %1$d %2$s</string>
-    <string name="mnn_rename_failed">Gagal menamakan semula</string>
-    <string name="mnn_unknown_error">Ralat tidak diketahui</string>
-    <string name="mnn_download_file_failed">Gagal memuat turun fail: %1$s (HTTP %2$d)</string>
-    <string name="mnn_download_paused">Muat turun telah dijeda</string>
     <string name="mcp_send_command">Hantar arahan penghubung</string>
     <string name="mcp_service_label">Perkhidmatan</string>
     <string name="mcp_other_params">Parameter lain</string>
@@ -6381,15 +6216,6 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="ai_message_dialogue_review">\n\nUlasan dialog:\n</string>
     <string name="ai_message_continue_task_if_complete">%1$s\n\nSila teruskan, jika tugasan selesai, keluarkan ringkasan</string>
     <string name="ai_message_user_label">Pengguna</string>
-    <string name="mnn_model_dir_not_exist">Direktori model tidak wujud: %1$s\nPastikan model telah dimuat turun</string>
-    <string name="mnn_config_not_exist">Fail konfigurasi tidak wujud: %1$s\nPastikan model dimuat turun sepenuhnya</string>
-    <string name="mnn_cannot_create_session">Tidak dapat mencipta sesi MNN LLM, sila semak fail dan konfigurasi model</string>
-    <string name="mnn_user_prompt">Pengguna: %1$s\n</string>
-    <string name="mnn_assistant_prompt">Pembantu: %1$s\n</string>
-    <string name="mnn_system_prompt">Sistem: %1$s\n</string>
-    <string name="mnn_message_format">Pengguna: %1$s\n</string>
-    <string name="mnn_assistant">Pembantu: </string>
-    <string name="mnn_error_with_message">Ralat: %1$s</string>
 
     <string name="stateful_graph_from_node_not_exist">Nod permulaan \'%1$s\' tidak wujud</string>
     <string name="stateful_graph_to_node_not_exist">Nod sasaran \'%1$s\' tidak wujud</string>
@@ -6432,14 +6258,6 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="shizuku_install_install">Pasang</string>
     <string name="shizuku_install_unknown">Tidak diketahui</string>
 
-    <string name="mnn_session_not_initialized">Ralat: Sesi LLM tidak diinisialisasi</string>
-    <string name="mnn_reasoning_error">\n\n[Ralat dalam proses penaakulan]</string>
-    <string name="mnn_generic_error">Ralat: %1$s</string>
-    <string name="mnn_model_not_configured">Nama model tidak dikonfigurasikan</string>
-    <string name="mnn_model_dir_missing">Direktori model tidak wujud: %1$s\nSila muat turun model terlebih dahulu</string>
-    <string name="mnn_file_status">Status fail:</string>
-    <string name="mnn_init_failed">Inisialisasi model gagal</string>
-    <string name="mnn_connection_success">Sambungan model MNN LLM berjaya!\n\nModel: %1$s\nDirektori: %2$s\nJumlah saiz: %3$s\n\n%4$s</string>
     <string name="apk_unnamed_function">(Fungsi tanpa nama)</string>
     <string name="apk_unknown_error">Ralat tidak diketahui</string>
     <string name="apk_extract_failed">Pengekstrakan APK gagal: %1$s</string>
@@ -6515,13 +6333,6 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="conversation_analyze_image_prompt">Sila analisis imej ini.</string>
     <string name="conversation_analyze_audio_prompt">Sila analisis audio ini.</string>
     <string name="conversation_analyze_video_prompt">Sila analisis video ini.</string>
-    <string name="llama_error_model_file_not_exist">Fail model tidak wujud: %1$s</string>
-    <string name="llama_error_create_session_failed">Gagal mencipta sesi llama.cpp (nativeCreateSession mengembalikan 0)</string>
-    <string name="llama_error_prefix">Ralat</string>
-    <string name="llama_error_session_create_failed">Ralat: Gagal mencipta sesi llama.cpp (sila semak fail model dan output kompilasi JNI)</string>
-    <string name="llama_error_chat_template_failed">Ralat: Gagal menggunakan templat perbualan model (llama_model_chat_template/llama_chat_apply_template)</string>
-    <string name="llama_error_inference_failed">Ralat berlaku semasa proses inferens llama.cpp</string>
-    <string name="llama_error_inference_tag">[Ralat berlaku semasa proses inferens]</string>
     <string name="task_error_execution_failed">Tugasan gagal dilaksanakan: %1$s</string>
     <string name="task_context_original_request">Permintaan asal pengguna: %1$s</string>
     <string name="task_context_current_task">Tugasan semasa: %1$s</string>
@@ -6639,10 +6450,6 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="a11y_wizard_risk_acknowledgment">Saya telah memahami dan mengetahui risiko sekatan akaun atau had fungsi akaun aplikasi lain yang disebabkan oleh kebenaran aksesibilitas, dan saya akan menanggung akibatnya sendiri</string>
     <string name="a11y_wizard_new_version_detected">Versi baru dikesan</string>
     <string name="a11y_wizard_installed_version">Telah dipasang: %1$s</string>
-    <string name="url_config_api_key">Kunci API</string>
-    <string name="url_config_usage">Penggunaan</string>
-    <string name="url_config_top_up">Isi semula</string>
-    <string name="url_config_profile">Profil</string>
     <string name="floating_chat_window_title">Tetingkap Terapung Pembantu AI</string>
     <string name="floating_chat_running_in_background">Pembantu AI sedang berjalan di latar belakang</string>
     <string name="ocr_cannot_read_image">Tidak dapat membaca fail imej: %1$s</string>
@@ -6882,7 +6689,6 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="chat_message_variant_counter">%1$d/%2$d</string>
     <string name="chat_previous_variant">Jawapan sebelumnya</string>
     <string name="chat_next_variant">Jawapan seterusnya</string>
-    <string name="provider_nous_portal">Nous Portal</string>
     <string name="market_tab_artifact">Pakej Kotak Pasir</string>
     <string name="market_tab_mcp">MCP</string>
     <string name="market_tab_skill">Skill</string>
@@ -6993,8 +6799,6 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="speech_services_vits_options_placeholder">{\"sample_rate\":\"22050\",\"noise_scale\":\"0.667\",\"length_scale\":\"1.0\",\"noise_w\":\"0.8\",\"frontend\":\"lexicon\"}</string>
     <string name="speech_services_vits_options_hint">Pilihan: sample_rate, threads, noise_scale, length_scale, noise_w, frontend, text_mode, speaker_count, nama input, token blank/bos/eos, model_path, config_path, lexicon_path, dsb.</string>
     <string name="speech_services_vits_options_error">Parameter VITS/Piper JSON tidak sah</string>
-    <string name="memory_auto_update_runtime_status">%1$d item ingatan untuk diekstrak, %2$d minit lagi sebelum simpan seterusnya</string>
-    <string name="provider_4router">4Router</string>
     <string name="character_card_memory_profile_binding">Ikatan Konfigurasi Ingatan</string>
     <string name="character_card_memory_profile_follow_global">Ikut Global</string>
     <string name="character_card_memory_profile_fixed_profile">Konfigurasi Tetap</string>
@@ -7024,8 +6828,6 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="show_message_timestamp">Tunjukkan Masa Mesej</string>
     <string name="show_message_timestamp_description">Tunjukkan masa mesej di bahagian bawah mesej AI</string>
     <string name="chat_message_timestamp_compact">masa: %1$s</string>
-    <string name="memory_auto_save_settings_title">Simpan Ingatan Automatik</string>
-    <string name="memory_auto_save_interval_minutes">Selang Simpan Automatik (minit)</string>
     <string name="character_card_memory_switch_confirm_title">Ubah Ikatan Konfigurasi Ingatan Kad Watak</string>
     <string name="character_card_memory_switch_confirm_message">Kad watak semasa telah diikat dengan konfigurasi ingatan. Meneruskan akan mengubah ikatan konfigurasi ingatan kad watak ini, tanpa mengubah konfigurasi ingatan global.</string>
     <string name="character_card_memory_switch_confirm_action">Sahkan Perubahan</string>
@@ -7109,7 +6911,6 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="agent_menu_permission_disabled">Lumpuhkan</string>
     <string name="agent_menu_behavior_streaming">Penstriman</string>
     <string name="agent_menu_behavior_non_streaming">Bukan Penstriman</string>
-    <string name="add_selected_to_memory">Masukkan ke dalam Ingatan Ringkasan</string>
     <string name="speech_services_tts_type_mimo">MiMo TTS</string>
     <string name="speech_services_tts_type_doubao">Doubao TTS</string>
     <string name="speech_services_mimo_config">Konfigurasi MiMo TTS</string>
@@ -7147,7 +6948,6 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     </plurals>
     <string name="pin_chat">Semat Sembang</string>
     <string name="unpin_chat">Nyahsemat Sembang</string>
-    <string name="provider_mimo">Xiaomi MiMo</string>
     <string name="waifu_merge_send">Hantar Bergabung</string>
     <string name="waifu_merge_send_desc">Apabila menghantar beberapa mesej pendek berturut-turut, gabungkan selepas jeda dan serahkan kepada AI untuk diproses</string>
     <string name="waifu_merge_send_delay">Selang Hantar Bergabung</string>
@@ -7251,10 +7051,6 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="market_detail_preview_rejected_message">Entiti ini telah ditolak, halaman memaparkan pratonton kandungan penghantaran terakhir.</string>
     <string name="backup_raw_snapshot_progress_zipping_external_files">Sedang memampatkan Android/data/nama_pakej/files...</string>
     <string name="backup_raw_snapshot_progress_replacing_external_files">Sedang menulis Android/data/nama_pakej/files...</string>
-    <string name="memory_auto_save_interval_value">%1$d minit · julat %2$d-%3$d</string>
-    <string name="memory_auto_save_interval_hint">Julat boleh laras %1$d-%2$d minit, lalai %3$d minit</string>
-    <string name="memory_extraction_custom_rules">Peraturan Tambahan Pengekstrakan Memori</string>
-    <string name="memory_extraction_custom_rules_placeholder">Contohnya: simpan hanya keputusan projek dan pilihan pengguna; susun mengikut projek.</string>
     <string name="chat_selected_messages_no_user_for_memory">Tiada mesej pengguna dalam mesej yang dipilih yang boleh dimasukkan ke dalam ingatan</string>
     <string name="chat_selected_messages_added_to_memory_queue">%1$d mesej pengguna telah ditambahkan ke baris gilir ringkasan ingatan automatik</string>
     <string name="chat_selected_messages_add_to_memory_queue_failed">Gagal menambah ke baris gilir ringkasan ingatan automatik: %1$s</string>
@@ -7362,19 +7158,6 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="notification_kind_review_rejected">Tidak diluluskan</string>
     <string name="notification_kind_review_changes">Perlu pengubahsuaian</string>
     <string name="notification_kind_entry_curated">Dipilih sebagai pilihan</string>
-
-    <string name="settings_summary_custom_rules">Peraturan Ringkasan Tersuai</string>
-    <string name="settings_summary_custom_rules_desc">Peraturan tambahan yang dihantar semasa meringkaskan perbualan, biarkan kosong untuk tidak menambah</string>
-    <string name="settings_summary_structure">Struktur Ringkasan</string>
-    <string name="settings_summary_section_enabled_desc">Matikan untuk mengecualikan bahagian ini daripada ringkasan yang dijana</string>
-    <string name="settings_summary_section_title">Tajuk Bahagian</string>
-    <string name="settings_summary_section_title_desc">Tajuk yang dipaparkan dalam ringkasan</string>
-    <string name="settings_summary_section_instruction">Arahan Bahagian</string>
-    <string name="settings_summary_section_instruction_desc">Terangkan perkara yang perlu direkodkan oleh bahagian ini</string>
-    <string name="settings_summary_dialogue_review">Ulasan Perbualan</string>
-    <string name="settings_summary_dialogue_review_desc">Tambahkan rekod pengguna, pembantu dan panggilan alat yang dijana program pada akhir ringkasan</string>
-    <string name="settings_summary_dialogue_review_title">Tajuk Ulasan</string>
-    <string name="settings_summary_dialogue_review_title_desc">Tajuk yang dipaparkan pada akhir ringkasan. Biarkan kosong untuk menggunakan tajuk lalai</string>
     <string name="title_activity_data_recovery">Pemulihan Data</string>
     <string name="shortcut_data_recovery">Pemulihan Data</string>
     <string name="memory_space_select">Pilih Ruang Memori</string>
@@ -7552,8 +7335,6 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="token_stats_chart_next_bucket">Bucket masa seterusnya</string>
     <string name="token_stats_chart_bucket_of">Bucket %1$d / %2$d</string>
     <string name="token_stats_chart_summary">%1$s, %2$s, %3$s, jumlah %4$s</string>
-    <string name="enable_deepseek_web_search">Dayakan carian web DeepSeek</string>
-    <string name="enable_deepseek_web_search_desc">Apabila menggunakan titik akhir DeepSeek Responses, benarkan model menggunakan carian web pelayan.</string>
     <string name="enable_codex_web_search">Dayakan carian web Codex</string>
     <string name="enable_codex_web_search_desc">Selepas log masuk ke Codex, benarkan model menggunakan carian web pelayan.</string>
     <string name="search_query_label">Pertanyaan</string>
@@ -7591,10 +7372,8 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="workflow_storage_file_root_invalid">Format fail alur kerja tidak sah: %1$s bukan objek JSON</string>
     <string name="workflow_storage_invalid_files">Ditemui %1$d fail alur kerja dengan format tidak sah, telah dilangkau: %2$s</string>
     <string name="workflow_storage_single_file_invalid">Format fail alur kerja tidak sah, tidak dapat dibuka: %1$s</string>
-    <string name="mnn_error_request_cancelled">Permintaan telah dibatalkan oleh pengguna</string>
     <string name="openai_file_omitted">Kandungan fail telah ditinggalkan, model semasa tidak menyokong pemprosesan fail</string>
     <string name="conversation_media_file_link">&lt;link type="file" id="%1$s" filename="%2$s"&gt;PDF&lt;/link&gt;</string>
-    <string name="llama_error_request_cancelled">Permintaan telah dibatalkan oleh pengguna</string>
     <string name="chat_category_all">Semua</string>
     <string name="chat_category_recent">Terkini</string>
     <string name="chat_category_favorites">Kegemaran</string>
@@ -7749,4 +7528,5 @@ Kini anda boleh menggunakan mod AutoGLM di antara muka perbualan.</string>
     <string name="token_stats_trends">Analisis trend</string>
     <string name="token_stats_settings">Tetapan statistik</string>
     <string name="token_stats_custom_range_confirm">OK</string>
+    <string name="summary_follow_chat">Ikut model sembang</string>
 </resources>

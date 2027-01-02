@@ -1,7 +1,6 @@
 package com.ai.assistance.operit.ui.features.settings.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -10,8 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,27 +20,16 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Analytics
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.Summarize
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -56,8 +42,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -71,25 +55,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.ai.assistance.operit.R
-import com.ai.assistance.operit.core.config.FunctionalPrompts
 import com.ai.assistance.operit.data.model.FunctionType
 import com.ai.assistance.operit.data.model.ModelConfigData
-import com.ai.assistance.operit.data.model.SummarySectionConfig
+import com.ai.assistance.operit.data.model.ApiProviderType
+import com.ai.assistance.operit.data.model.getModelByIndex
+import com.ai.assistance.operit.data.model.resolveKnownModelContextLengthK
+import com.ai.assistance.operit.api.chat.llmprovider.ModelListFetcher
 import com.ai.assistance.operit.data.preferences.ApiPreferences
 import com.ai.assistance.operit.data.preferences.FunctionConfigMapping
 import com.ai.assistance.operit.data.preferences.FunctionalConfigManager
 import com.ai.assistance.operit.data.preferences.ModelConfigManager
 import com.ai.assistance.operit.ui.components.CustomScaffold
-import com.ai.assistance.operit.ui.theme.LocalThemePreferenceSnapshot
 import com.ai.assistance.operit.util.AppLogger
-import com.ai.assistance.operit.util.LocaleUtils
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
@@ -118,13 +98,7 @@ fun ContextSummarySettingsScreen(onBackPressed: () -> Unit) {
             initial = ApiPreferences.DEFAULT_MAX_MEDIA_HISTORY_USER_TURNS
         )
 
-    val hasBackgroundImage = LocalThemePreferenceSnapshot.current.useBackgroundImage
-    val componentBackgroundColor =
-        if (hasBackgroundImage) {
-            MaterialTheme.colorScheme.surface
-        } else {
-            MaterialTheme.colorScheme.surface.copy(alpha = 0.5f)
-        }
+    val componentBackgroundColor = MaterialTheme.colorScheme.surface
 
     LaunchedEffect(Unit) {
         maxImageHistoryUserTurnsInput = apiPreferences.maxImageHistoryUserTurnsFlow.first().toString()
@@ -153,6 +127,64 @@ fun ContextSummarySettingsScreen(onBackPressed: () -> Unit) {
     }
     var contextError by remember { mutableStateOf<String?>(null) }
 
+    // 官方 OpenAI：先通过 /v1/models 确认当前 Key 可见的模型 ID，再匹配官方规格。
+    // /v1/models 不返回上下文窗口，因此容量仍由本地维护的官方规格映射提供。
+    LaunchedEffect(
+        currentConfig?.id,
+        currentConfig?.modelName,
+        currentConfig?.apiEndpoint,
+        currentConfig?.apiKey,
+        currentChatConfigMapping.modelIndex
+    ) {
+        val config = currentConfig ?: return@LaunchedEffect
+        val selectedModelId =
+            getModelByIndex(config.modelName, currentChatConfigMapping.modelIndex)
+        if (selectedModelId.isBlank()) return@LaunchedEffect
+
+        val isOfficialOpenAi =
+            (config.apiProviderType == ApiProviderType.OPENAI ||
+                config.apiProviderType == ApiProviderType.OPENAI_RESPONSES) &&
+                config.apiEndpoint.contains("api.openai.com", ignoreCase = true)
+        if (!isOfficialOpenAi || config.apiKey.isBlank()) return@LaunchedEffect
+
+        val modelListResult = ModelListFetcher.getModelsList(
+            context = context,
+            apiKey = config.apiKey,
+            apiEndpoint = config.apiEndpoint,
+            apiProviderType = config.apiProviderType
+        )
+        val visibleModelIds = modelListResult.getOrElse {
+            AppLogger.w("ContextSummarySettings", "向 OpenAI 查询模型列表失败，保留当前上下文配置", it)
+            return@LaunchedEffect
+        }.map { it.id }
+
+        if (visibleModelIds.none { it.equals(selectedModelId, ignoreCase = true) }) {
+            AppLogger.w(
+                "ContextSummarySettings",
+                "OpenAI 模型列表未返回当前模型 $selectedModelId，保留当前上下文配置"
+            )
+            return@LaunchedEffect
+        }
+
+        val detectedContextK =
+            resolveKnownModelContextLengthK(selectedModelId) ?: return@LaunchedEffect
+        if (config.contextLength != detectedContextK ||
+            config.maxContextLength != detectedContextK ||
+            !config.enableMaxContextMode
+        ) {
+            runCatching {
+                modelConfigManager.updateContextSettings(
+                    configId = config.id,
+                    contextLength = detectedContextK,
+                    maxContextLength = detectedContextK,
+                    enableMaxContextMode = true
+                )
+            }.onFailure {
+                AppLogger.w("ContextSummarySettings", "自动更新模型上下文容量失败", it)
+            }
+        }
+    }
+
     var enableSummary by remember(currentConfig?.id) {
         mutableStateOf(currentConfig?.enableSummary ?: false)
     }
@@ -164,22 +196,6 @@ fun ContextSummarySettingsScreen(onBackPressed: () -> Unit) {
     }
     var summaryMessageCountThresholdInput by remember(currentConfig?.id) {
         mutableStateOf(currentConfig?.summaryMessageCountThreshold?.toString().orEmpty())
-    }
-    var summaryCustomRulesInput by remember(currentConfig?.id) {
-        mutableStateOf(currentConfig?.summaryCustomRules.orEmpty())
-    }
-    var dialogueReviewEnabled by remember(currentConfig?.id) {
-        mutableStateOf(currentConfig?.enableSummaryDialogueReview ?: true)
-    }
-    var dialogueReviewTitleInput by remember(currentConfig?.id) {
-        mutableStateOf(currentConfig?.summaryDialogueReviewTitle.orEmpty())
-    }
-    val useEnglish = !LocaleUtils.usesChineseContent(context)
-    var summarySectionsInput by remember(currentConfig?.id) {
-        mutableStateOf(emptyList<SummarySectionConfig>())
-    }
-    var fullscreenTextEditor by remember(currentConfig?.id) {
-        mutableStateOf<FullscreenTextEditorRequest?>(null)
     }
     var summaryError by remember { mutableStateOf<String?>(null) }
 
@@ -201,21 +217,6 @@ fun ContextSummarySettingsScreen(onBackPressed: () -> Unit) {
     LaunchedEffect(currentConfig?.id, currentConfig?.summaryMessageCountThreshold) {
         summaryMessageCountThresholdInput =
             currentConfig?.summaryMessageCountThreshold?.toString().orEmpty()
-    }
-    LaunchedEffect(currentConfig?.id, currentConfig?.summaryCustomRules) {
-        summaryCustomRulesInput = currentConfig?.summaryCustomRules.orEmpty()
-    }
-    LaunchedEffect(currentConfig?.id, currentConfig?.enableSummaryDialogueReview) {
-        dialogueReviewEnabled = currentConfig?.enableSummaryDialogueReview ?: true
-    }
-    LaunchedEffect(currentConfig?.id, currentConfig?.summaryDialogueReviewTitle) {
-        dialogueReviewTitleInput = currentConfig?.summaryDialogueReviewTitle.orEmpty()
-    }
-    LaunchedEffect(currentConfig?.id, currentConfig?.summarySectionOverrides, useEnglish) {
-        summarySectionsInput = FunctionalPrompts.resolveSummarySections(
-            currentConfig?.summarySectionOverrides.orEmpty(),
-            useEnglish
-        )
     }
 
     val errorValidContextLength = stringResource(id = R.string.model_config_error_valid_context_length)
@@ -264,21 +265,6 @@ fun ContextSummarySettingsScreen(onBackPressed: () -> Unit) {
         errorSaveFailed = errorSaveFailed,
         onHistoryErrorChange = { historyError = it }
     )
-    ContextSummarySectionsAutoSaveEffect(
-        currentConfig = currentConfig,
-        summarySectionsInputProvider = { summarySectionsInput },
-        useEnglish = useEnglish,
-        modelConfigManager = modelConfigManager,
-        errorSaveFailed = errorSaveFailed,
-        onSummaryErrorChange = { summaryError = it }
-    )
-    ContextSummaryDialogueReviewAutoSaveEffect(
-        currentConfig = currentConfig,
-        dialogueReviewInputProvider = { dialogueReviewEnabled to dialogueReviewTitleInput },
-        modelConfigManager = modelConfigManager,
-        errorSaveFailed = errorSaveFailed,
-        onSummaryErrorChange = { summaryError = it }
-    )
 
     CustomScaffold() { paddingValues ->
         Box(modifier = Modifier.fillMaxSize().padding(paddingValues)) {
@@ -304,17 +290,12 @@ fun ContextSummarySettingsScreen(onBackPressed: () -> Unit) {
                 )
                 Spacer(modifier = Modifier.size(12.dp))
 
-                // 自定义总结规则自动保存
-                ContextSummaryCustomRulesAutoSaveEffect(
-                    currentConfig = currentConfig,
-                    summaryCustomRulesInputProvider = { summaryCustomRulesInput },
-                    modelConfigManager = modelConfigManager,
-                    errorSaveFailed = errorSaveFailed,
-                    onSummaryErrorChange = { summaryError = it }
-                )
-
                 RenderContextSummaryConfigSections(
                     componentBackgroundColor = componentBackgroundColor,
+                    modelName = getModelByIndex(
+                        currentConfig?.modelName.orEmpty(),
+                        currentChatConfigMapping.modelIndex
+                    ),
                     contextLengthInput = contextLengthInput,
                     onContextLengthInputChange = {
                         contextLengthInput = it
@@ -340,29 +321,13 @@ fun ContextSummarySettingsScreen(onBackPressed: () -> Unit) {
                         summaryMessageCountThresholdInput = it
                         summaryError = null
                     },
-                    summaryCustomRulesInput = summaryCustomRulesInput,
-                    onSummaryCustomRulesInputChange = {
-                        summaryCustomRulesInput = it
-                    },
-                    dialogueReviewEnabled = dialogueReviewEnabled,
-                    onDialogueReviewEnabledChange = { dialogueReviewEnabled = it },
-                    dialogueReviewTitleInput = dialogueReviewTitleInput,
-                    onDialogueReviewTitleChange = { dialogueReviewTitleInput = it },
-                    summarySectionsInput = summarySectionsInput,
-                    onSummarySectionsInputChange = { summarySectionsInput = it },
-                    onOpenFullscreenEditor = { title, value, onValueChange ->
-                        fullscreenTextEditor = FullscreenTextEditorRequest(
-                            title = title,
-                            value = value,
-                            onValueChange = onValueChange
-                        )
-                    },
                     summaryError = summaryError
                 )
 
                 Spacer(modifier = Modifier.size(12.dp))
                 RenderHistoryRetentionSection(
                     componentBackgroundColor = componentBackgroundColor,
+                    showImageTurnLimit = currentConfig?.apiProviderType?.let { it != ApiProviderType.OPENAI_CODEX } == true,
                     maxImageHistoryUserTurnsInput = maxImageHistoryUserTurnsInput,
                     onMaxImageHistoryUserTurnsInputChange = { maxImageHistoryUserTurnsInput = it },
                     maxMediaHistoryUserTurnsInput = maxMediaHistoryUserTurnsInput,
@@ -388,12 +353,6 @@ fun ContextSummarySettingsScreen(onBackPressed: () -> Unit) {
                 showSaveSuccessMessage = showSaveSuccessMessage,
                 onDismissSaveSuccess = { showSaveSuccessMessage = false }
             )
-            fullscreenTextEditor?.let { request ->
-                FullscreenSettingsTextEditor(
-                    request = request,
-                    onDismiss = { fullscreenTextEditor = null }
-                )
-            }
         }
     }
 }
@@ -565,125 +524,9 @@ private fun HistoryRetentionAutoSaveEffects(
 }
 
 @Composable
-private fun ContextSummaryCustomRulesAutoSaveEffect(
-    currentConfig: ModelConfigData?,
-    summaryCustomRulesInputProvider: () -> String,
-    modelConfigManager: ModelConfigManager,
-    errorSaveFailed: String,
-    onSummaryErrorChange: (String?) -> Unit
-) {
-    val latestConfig by rememberUpdatedState(currentConfig)
-
-    LaunchedEffect(currentConfig?.id) {
-        val configId = currentConfig?.id ?: return@LaunchedEffect
-        snapshotFlow { summaryCustomRulesInputProvider() }
-            .drop(1)
-            .debounce(700)
-            .distinctUntilChanged()
-            .collectLatest { rulesText ->
-                val current = latestConfig ?: return@collectLatest
-                if (current.id != configId) return@collectLatest
-                if (current.summaryCustomRules == rulesText) return@collectLatest
-                try {
-                    modelConfigManager.updateSummarySettings(
-                        configId = current.id,
-                        enableSummary = current.enableSummary,
-                        summaryTokenThreshold = current.summaryTokenThreshold,
-                        enableSummaryByMessageCount = current.enableSummaryByMessageCount,
-                        summaryMessageCountThreshold = current.summaryMessageCountThreshold,
-                        summaryCustomRules = rulesText
-                    )
-                    onSummaryErrorChange(null)
-                } catch (e: Exception) {
-                    onSummaryErrorChange(e.message ?: errorSaveFailed)
-                }
-            }
-    }
-}
-
-@Composable
-private fun ContextSummarySectionsAutoSaveEffect(
-    currentConfig: ModelConfigData?,
-    summarySectionsInputProvider: () -> List<SummarySectionConfig>,
-    useEnglish: Boolean,
-    modelConfigManager: ModelConfigManager,
-    errorSaveFailed: String,
-    onSummaryErrorChange: (String?) -> Unit
-) {
-    val latestConfig by rememberUpdatedState(currentConfig)
-
-    LaunchedEffect(currentConfig?.id) {
-        val configId = currentConfig?.id ?: return@LaunchedEffect
-        snapshotFlow { summarySectionsInputProvider() }
-            .drop(1)
-            .debounce(700)
-            .distinctUntilChanged()
-            .collectLatest { sections ->
-                val current = latestConfig ?: return@collectLatest
-                if (current.id != configId) return@collectLatest
-                val overrides =
-                    FunctionalPrompts.buildSummarySectionOverrides(sections, useEnglish)
-                if (current.summarySectionOverrides == overrides) return@collectLatest
-                try {
-                    modelConfigManager.updateSummarySettings(
-                        configId = current.id,
-                        enableSummary = current.enableSummary,
-                        summaryTokenThreshold = current.summaryTokenThreshold,
-                        enableSummaryByMessageCount = current.enableSummaryByMessageCount,
-                        summaryMessageCountThreshold = current.summaryMessageCountThreshold,
-                        summarySectionOverrides = overrides
-                    )
-                    onSummaryErrorChange(null)
-                } catch (e: Exception) {
-                    onSummaryErrorChange(e.message ?: errorSaveFailed)
-                }
-            }
-    }
-}
-
-@Composable
-private fun ContextSummaryDialogueReviewAutoSaveEffect(
-    currentConfig: ModelConfigData?,
-    dialogueReviewInputProvider: () -> Pair<Boolean, String>,
-    modelConfigManager: ModelConfigManager,
-    errorSaveFailed: String,
-    onSummaryErrorChange: (String?) -> Unit
-) {
-    val latestConfig by rememberUpdatedState(currentConfig)
-
-    LaunchedEffect(currentConfig?.id) {
-        val configId = currentConfig?.id ?: return@LaunchedEffect
-        snapshotFlow { dialogueReviewInputProvider() }
-            .drop(1)
-            .debounce(700)
-            .distinctUntilChanged()
-            .collectLatest { (enabled, title) ->
-                val current = latestConfig ?: return@collectLatest
-                if (current.id != configId) return@collectLatest
-                val normalizedTitle = title.trim()
-                if (current.enableSummaryDialogueReview == enabled &&
-                    current.summaryDialogueReviewTitle == normalizedTitle
-                ) {
-                    return@collectLatest
-                }
-                try {
-                    modelConfigManager.updateSummaryDialogueReviewSettings(
-                        configId = current.id,
-                        enabled = enabled,
-                        title = normalizedTitle
-                    )
-                    onSummaryErrorChange(null)
-                } catch (e: Exception) {
-                    AppLogger.w("ContextSummarySettings", "保存对话回顾设置失败", e)
-                    onSummaryErrorChange(e.message ?: errorSaveFailed)
-                }
-            }
-    }
-}
-
-@Composable
 private fun RenderContextSummaryConfigSections(
     componentBackgroundColor: Color,
+    modelName: String,
     contextLengthInput: String,
     onContextLengthInputChange: (String) -> Unit,
     maxContextLengthInput: String,
@@ -697,15 +540,6 @@ private fun RenderContextSummaryConfigSections(
     onEnableSummaryByMessageCountChange: (Boolean) -> Unit,
     summaryMessageCountThresholdInput: String,
     onSummaryMessageCountThresholdInputChange: (String) -> Unit,
-    summaryCustomRulesInput: String,
-    onSummaryCustomRulesInputChange: (String) -> Unit,
-    dialogueReviewEnabled: Boolean,
-    onDialogueReviewEnabledChange: (Boolean) -> Unit,
-    dialogueReviewTitleInput: String,
-    onDialogueReviewTitleChange: (String) -> Unit,
-    summarySectionsInput: List<SummarySectionConfig>,
-    onSummarySectionsInputChange: (List<SummarySectionConfig>) -> Unit,
-    onOpenFullscreenEditor: (String, String, (String) -> Unit) -> Unit,
     summaryError: String?
 ) {
     SectionTitle(
@@ -716,42 +550,19 @@ private fun RenderContextSummaryConfigSections(
         text = stringResource(id = R.string.settings_context_card_content),
         backgroundColor = componentBackgroundColor
     )
-    SettingsInputField(
-        title = stringResource(id = R.string.settings_context_length),
-        subtitle = stringResource(id = R.string.settings_context_length_subtitle),
-        value = contextLengthInput,
-        onValueChange = onContextLengthInputChange,
-        unitText = "K",
-        backgroundColor = componentBackgroundColor,
-        allowDecimal = true,
-        keyboardOptions =
-            KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next)
+    val detectedContextK = resolveKnownModelContextLengthK(modelName)
+    Text(
+        text = if (detectedContextK != null) {
+            "当前模型上下文容量：约 ${detectedContextK.toInt()}K tokens（按模型名称识别）"
+        } else {
+            "当前模型上下文容量：暂未识别，保留当前配置"
+        },
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)
     )
-    SettingsInputField(
-        title = stringResource(id = R.string.settings_max_context_length),
-        subtitle = stringResource(id = R.string.settings_max_context_length_subtitle),
-        value = maxContextLengthInput,
-        onValueChange = onMaxContextLengthInputChange,
-        unitText = "K",
-        backgroundColor = componentBackgroundColor,
-        allowDecimal = true,
-        keyboardOptions =
-            KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done)
-    )
-    contextError?.let {
-        Text(
-            text = it,
-            color = MaterialTheme.colorScheme.error,
-            style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.padding(horizontal = 4.dp)
-        )
-    }
 
     Spacer(modifier = Modifier.size(8.dp))
-    SectionTitle(
-        text = stringResource(id = R.string.settings_summary_title),
-        icon = Icons.Default.Summarize
-    )
     SettingsSwitchRow(
         title = stringResource(id = R.string.settings_enable_summary),
         subtitle = stringResource(id = R.string.settings_enable_summary_desc),
@@ -770,23 +581,7 @@ private fun RenderContextSummaryConfigSections(
         keyboardOptions =
             KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next)
     )
-    SettingsSwitchRow(
-        title = stringResource(id = R.string.settings_enable_summary_by_message_count),
-        subtitle = stringResource(id = R.string.settings_enable_summary_by_message_count_desc),
-        checked = enableSummaryByMessageCount,
-        onCheckedChange = onEnableSummaryByMessageCountChange,
-        backgroundColor = componentBackgroundColor,
-        enabled = enableSummary
-    )
-    SettingsInputField(
-        title = stringResource(id = R.string.settings_summary_message_count_threshold),
-        subtitle = stringResource(id = R.string.settings_summary_message_count_threshold_subtitle),
-        value = summaryMessageCountThresholdInput,
-        onValueChange = onSummaryMessageCountThresholdInputChange,
-        unitText = stringResource(id = R.string.model_config_unit_items),
-        backgroundColor = componentBackgroundColor,
-        enabled = enableSummary && enableSummaryByMessageCount
-    )
+    // 消息条数不再触发自动总结，避免任务执行期间因计数达到阈值而插入总结。
     summaryError?.let {
         Text(
             text = it,
@@ -795,253 +590,12 @@ private fun RenderContextSummaryConfigSections(
             modifier = Modifier.padding(horizontal = 4.dp)
         )
     }
-
-    Spacer(modifier = Modifier.size(8.dp))
-    val globalRulesTitle = stringResource(id = R.string.settings_summary_custom_rules)
-    GlobalSummaryRulesEditor(
-        title = globalRulesTitle,
-        subtitle = stringResource(id = R.string.settings_summary_custom_rules_desc),
-        backgroundColor = componentBackgroundColor,
-        enabled = enableSummary,
-        value = summaryCustomRulesInput,
-        onValueChange = onSummaryCustomRulesInputChange,
-        onOpenFullscreenEditor = onOpenFullscreenEditor
-    )
-    Spacer(modifier = Modifier.size(12.dp))
-    SectionTitle(
-        text = stringResource(id = R.string.settings_summary_structure),
-        icon = Icons.Default.Summarize
-    )
-    summarySectionsInput.forEachIndexed { index, section ->
-        SummarySectionEditor(
-            section = section,
-            onSectionChange = { updatedSection ->
-                onSummarySectionsInputChange(
-                    summarySectionsInput.mapIndexed { currentIndex, currentSection ->
-                        if (currentIndex == index) updatedSection else currentSection
-                    }
-                )
-            },
-            backgroundColor = componentBackgroundColor,
-            enabled = enableSummary,
-            onOpenFullscreenEditor = onOpenFullscreenEditor
-        )
-    }
-    DialogueReviewEditor(
-        enabled = dialogueReviewEnabled,
-        onEnabledChange = onDialogueReviewEnabledChange,
-        title = dialogueReviewTitleInput,
-        onTitleChange = onDialogueReviewTitleChange,
-        backgroundColor = componentBackgroundColor,
-        summaryEnabled = enableSummary
-    )
-}
-
-@Composable
-private fun GlobalSummaryRulesEditor(
-    title: String,
-    subtitle: String,
-    backgroundColor: Color,
-    enabled: Boolean,
-    value: String,
-    onValueChange: (String) -> Unit,
-    onOpenFullscreenEditor: (String, String, (String) -> Unit) -> Unit
-) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    SummaryEditorHeader(
-        title = title,
-        subtitle = subtitle,
-        expanded = expanded,
-        onExpandedChange = { expanded = it },
-        backgroundColor = backgroundColor,
-        enabled = enabled
-    )
-    AnimatedVisibility(visible = expanded) {
-        SettingsMultilineTextField(
-            title = title,
-            subtitle = subtitle,
-            value = value,
-            onValueChange = onValueChange,
-            backgroundColor = backgroundColor,
-            enabled = enabled,
-            onOpenFullscreen = {
-                onOpenFullscreenEditor(title, value, onValueChange)
-            }
-        )
-    }
-    Spacer(modifier = Modifier.size(8.dp))
-}
-
-@Composable
-private fun SummarySectionEditor(
-    section: SummarySectionConfig,
-    onSectionChange: (SummarySectionConfig) -> Unit,
-    backgroundColor: Color,
-    enabled: Boolean,
-    onOpenFullscreenEditor: (String, String, (String) -> Unit) -> Unit
-) {
-    var expanded by rememberSaveable(section.id) { mutableStateOf(false) }
-    SummaryConfigEditorHeader(
-        title = section.title,
-        subtitle = stringResource(id = R.string.settings_summary_section_enabled_desc),
-        checked = section.enabled,
-        onCheckedChange = { onSectionChange(section.copy(enabled = it)) },
-        expanded = expanded,
-        onExpandedChange = { expanded = it },
-        backgroundColor = backgroundColor,
-        enabled = enabled
-    )
-    AnimatedVisibility(visible = expanded) {
-        Column {
-            SettingsMultilineTextField(
-                title = stringResource(id = R.string.settings_summary_section_title),
-                subtitle = stringResource(id = R.string.settings_summary_section_title_desc),
-                value = section.title,
-                onValueChange = { onSectionChange(section.copy(title = it)) },
-                backgroundColor = backgroundColor,
-                enabled = enabled && section.enabled,
-                singleLine = true,
-                minHeight = 40.dp
-            )
-            SettingsMultilineTextField(
-                title = stringResource(id = R.string.settings_summary_section_instruction),
-                subtitle = stringResource(id = R.string.settings_summary_section_instruction_desc),
-                value = section.instruction,
-                onValueChange = { onSectionChange(section.copy(instruction = it)) },
-                backgroundColor = backgroundColor,
-                enabled = enabled && section.enabled,
-                onOpenFullscreen = {
-                    onOpenFullscreenEditor(section.title, section.instruction) { value ->
-                        onSectionChange(section.copy(instruction = value))
-                    }
-                }
-            )
-        }
-    }
-    Spacer(modifier = Modifier.size(8.dp))
-}
-
-@Composable
-private fun DialogueReviewEditor(
-    enabled: Boolean,
-    onEnabledChange: (Boolean) -> Unit,
-    title: String,
-    onTitleChange: (String) -> Unit,
-    backgroundColor: Color,
-    summaryEnabled: Boolean
-) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    SummaryConfigEditorHeader(
-        title = stringResource(id = R.string.settings_summary_dialogue_review),
-        subtitle = stringResource(id = R.string.settings_summary_dialogue_review_desc),
-        checked = enabled,
-        onCheckedChange = onEnabledChange,
-        expanded = expanded,
-        onExpandedChange = { expanded = it },
-        backgroundColor = backgroundColor,
-        enabled = summaryEnabled
-    )
-    AnimatedVisibility(visible = expanded) {
-        SettingsMultilineTextField(
-            title = stringResource(id = R.string.settings_summary_dialogue_review_title),
-            subtitle = stringResource(id = R.string.settings_summary_dialogue_review_title_desc),
-            value = title,
-            onValueChange = onTitleChange,
-            backgroundColor = backgroundColor,
-            enabled = summaryEnabled && enabled,
-            singleLine = true,
-            minHeight = 40.dp
-        )
-    }
-    Spacer(modifier = Modifier.size(8.dp))
-}
-
-@Composable
-private fun SummaryConfigEditorHeader(
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    expanded: Boolean,
-    onExpandedChange: (Boolean) -> Unit,
-    backgroundColor: Color,
-    enabled: Boolean
-) {
-    val contentAlpha = if (enabled) 1f else 0.38f
-    Row(
-        modifier =
-            Modifier.fillMaxWidth()
-                .padding(bottom = 4.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .background(backgroundColor)
-                .alpha(contentAlpha)
-                .clickable(enabled = enabled) { onExpandedChange(!expanded) }
-                .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-            Text(text = title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
-        IconButton(onClick = { onExpandedChange(!expanded) }, enabled = enabled) {
-            Icon(
-                imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                contentDescription = stringResource(
-                    if (expanded) R.string.model_config_collapse else R.string.model_config_expand
-                )
-            )
-        }
-    }
-}
-
-@Composable
-private fun SummaryEditorHeader(
-    title: String,
-    subtitle: String,
-    expanded: Boolean,
-    onExpandedChange: (Boolean) -> Unit,
-    backgroundColor: Color,
-    enabled: Boolean
-) {
-    val contentAlpha = if (enabled) 1f else 0.38f
-    Row(
-        modifier =
-            Modifier.fillMaxWidth()
-                .padding(bottom = 4.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .background(backgroundColor)
-                .alpha(contentAlpha)
-                .clickable(enabled = enabled) { onExpandedChange(!expanded) }
-                .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-            Text(text = title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        IconButton(onClick = { onExpandedChange(!expanded) }, enabled = enabled) {
-            Icon(
-                imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                contentDescription = stringResource(
-                    if (expanded) R.string.model_config_collapse else R.string.model_config_expand
-                )
-            )
-        }
-    }
 }
 
 @Composable
 private fun RenderHistoryRetentionSection(
     componentBackgroundColor: Color,
+    showImageTurnLimit: Boolean,
     maxImageHistoryUserTurnsInput: String,
     onMaxImageHistoryUserTurnsInputChange: (String) -> Unit,
     maxMediaHistoryUserTurnsInput: String,
@@ -1053,14 +607,16 @@ private fun RenderHistoryRetentionSection(
         text = stringResource(id = R.string.settings_history_retention_title),
         icon = Icons.Default.History
     )
-    SettingsInputField(
-        title = stringResource(id = R.string.settings_max_image_history_user_turns),
-        subtitle = stringResource(id = R.string.settings_max_image_history_user_turns_subtitle),
-        value = maxImageHistoryUserTurnsInput,
-        onValueChange = onMaxImageHistoryUserTurnsInputChange,
-        unitText = stringResource(id = R.string.context_unit_times),
-        backgroundColor = componentBackgroundColor
-    )
+    if (showImageTurnLimit) {
+        SettingsInputField(
+            title = stringResource(id = R.string.settings_max_image_history_user_turns),
+            subtitle = stringResource(id = R.string.settings_max_image_history_user_turns_subtitle),
+            value = maxImageHistoryUserTurnsInput,
+            onValueChange = onMaxImageHistoryUserTurnsInputChange,
+            unitText = stringResource(id = R.string.context_unit_times),
+            backgroundColor = componentBackgroundColor
+        )
+    }
 
     SettingsInputField(
         title = stringResource(id = R.string.settings_max_media_history_user_turns),
@@ -1138,7 +694,7 @@ private fun BoundModelConfigCard(configDisplayName: String, backgroundColor: Col
         modifier =
             Modifier.fillMaxWidth()
                 .padding(bottom = 4.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .clip(MaterialTheme.shapes.medium)
                 .background(backgroundColor)
                 .padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
@@ -1166,7 +722,7 @@ private fun SettingsInfoBanner(text: String, backgroundColor: Color) {
         modifier =
             Modifier.fillMaxWidth()
                 .padding(bottom = 4.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .clip(MaterialTheme.shapes.medium)
                 .background(backgroundColor)
                 .padding(horizontal = 12.dp, vertical = 8.dp)
     )
@@ -1208,7 +764,7 @@ private fun SettingsSwitchRow(
         modifier =
             Modifier.fillMaxWidth()
                 .padding(bottom = 4.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .clip(MaterialTheme.shapes.medium)
                 .background(backgroundColor)
                 .padding(horizontal = 12.dp, vertical = 8.dp)
                 .alpha(contentAlpha),
@@ -1249,7 +805,7 @@ private fun SettingsInputField(
         modifier =
             Modifier.fillMaxWidth()
                 .padding(bottom = 4.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .clip(MaterialTheme.shapes.medium)
                 .background(backgroundColor)
                 .padding(horizontal = 12.dp, vertical = 8.dp)
                 .alpha(contentAlpha),
@@ -1320,170 +876,4 @@ private fun filterDecimalInput(input: String): String {
         }
     }
     return result.toString()
-}
-
-@Composable
-private fun SettingsMultilineTextField(
-    title: String,
-    subtitle: String,
-    value: String,
-    onValueChange: (String) -> Unit,
-    backgroundColor: Color,
-    enabled: Boolean = true,
-    singleLine: Boolean = false,
-    minHeight: Dp = 80.dp,
-    onOpenFullscreen: (() -> Unit)? = null
-) {
-    val contentAlpha = if (enabled) 1f else 0.38f
-    Column(
-        modifier =
-            Modifier.fillMaxWidth()
-                .padding(bottom = 4.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .background(backgroundColor)
-                .padding(horizontal = 12.dp, vertical = 8.dp)
-                .alpha(contentAlpha)
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Medium
-        )
-        Text(
-            text = subtitle,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(bottom = 6.dp)
-        )
-        BasicTextField(
-            value = value,
-            onValueChange = { newText ->
-                if (enabled) {
-                    onValueChange(newText)
-                }
-            },
-            enabled = enabled,
-            modifier =
-                Modifier.fillMaxWidth()
-                    .let { if (singleLine) it.heightIn(min = minHeight) else it.heightIn(min = 120.dp) }
-                    .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(6.dp))
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-            textStyle =
-                TextStyle(
-                    color = MaterialTheme.colorScheme.primary,
-                    fontSize = 13.sp
-                ),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
-            singleLine = singleLine,
-            minLines = if (singleLine) 1 else 5,
-            maxLines = if (singleLine) 1 else 5,
-            decorationBox = { innerTextField ->
-                Row(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalAlignment = if (singleLine) Alignment.CenterVertically else Alignment.Top
-                ) {
-                    Box(
-                        modifier = Modifier.weight(1f).fillMaxSize(),
-                        contentAlignment =
-                            if (singleLine) Alignment.CenterStart else Alignment.TopStart
-                    ) {
-                        if (value.isEmpty()) {
-                            Text(
-                                text = subtitle,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                            )
-                        }
-                        innerTextField()
-                    }
-                    if (!singleLine && onOpenFullscreen != null) {
-                        IconButton(
-                            onClick = onOpenFullscreen,
-                            enabled = enabled,
-                            modifier = Modifier.size(28.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Fullscreen,
-                                contentDescription = stringResource(id = R.string.chat_fullscreen_input),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        )
-    }
-}
-
-private data class FullscreenTextEditorRequest(
-    val title: String,
-    val value: String,
-    val onValueChange: (String) -> Unit
-)
-
-@Composable
-private fun FullscreenSettingsTextEditor(
-    request: FullscreenTextEditorRequest,
-    onDismiss: () -> Unit
-) {
-    var editorValue by remember(request.title, request.value) { mutableStateOf(request.value) }
-    fun finishEditing() {
-        request.onValueChange(editorValue)
-        onDismiss()
-    }
-
-    Dialog(
-        onDismissRequest = { finishEditing() },
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
-    ) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.surface
-        ) {
-            Column(
-                modifier = Modifier.fillMaxSize().imePadding()
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = { finishEditing() }) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = stringResource(id = R.string.common_close)
-                        )
-                    }
-                    Text(
-                        text = request.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    IconButton(onClick = { finishEditing() }) {
-                        Icon(
-                            imageVector = Icons.Default.Check,
-                            contentDescription = stringResource(id = R.string.save)
-                        )
-                    }
-                }
-                HorizontalDivider()
-                TextField(
-                    value = editorValue,
-                    onValueChange = { editorValue = it },
-                    modifier = Modifier.fillMaxWidth().weight(1f),
-                    colors =
-                        TextFieldDefaults.colors(
-                            focusedContainerColor = Color.Transparent,
-                            unfocusedContainerColor = Color.Transparent,
-                            disabledContainerColor = Color.Transparent,
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent
-                        ),
-                    textStyle = MaterialTheme.typography.bodyLarge
-                )
-            }
-        }
-    }
 }

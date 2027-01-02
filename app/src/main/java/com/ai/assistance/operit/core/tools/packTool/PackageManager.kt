@@ -19,7 +19,6 @@ import com.ai.assistance.operit.core.tools.mcp.MCPPackage
 import com.ai.assistance.operit.core.tools.mcp.MCPServerConfig
 import com.ai.assistance.operit.core.tools.mcp.MCPToolExecutor
 import com.ai.assistance.operit.core.tools.skill.SkillManager
-import com.ai.assistance.operit.data.security.PluginDenylistRepository
 import com.ai.assistance.operit.data.preferences.SkillVisibilityPreferences
 import com.ai.assistance.operit.core.tools.system.AndroidPermissionLevel
 import com.ai.assistance.operit.core.tools.system.ShizukuAuthorizer
@@ -322,7 +321,6 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
 
     private val skillManager by lazy { SkillManager.getInstance(context) }
 
-    private val pluginDenylistRepository by lazy { PluginDenylistRepository(context) }
 
     private val skillVisibilityPreferences by lazy { SkillVisibilityPreferences.getInstance(context) }
 
@@ -1240,15 +1238,7 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
             append('|')
             append(file.lastModified())
             append('|')
-            append(pluginDenylistRepository.cacheSignature())
-            append('|')
             append(ToolPkgApiCompatibility.supportedApiVersionText())
-        }
-    }
-
-    private fun pluginDenylistRejection(file: File): String? {
-        return pluginDenylistRepository.findDeniedImport(file)?.let {
-            "This plugin file is blocked by the remote security denylist"
         }
     }
 
@@ -1289,21 +1279,6 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
         val nextCache = LinkedHashMap<String, ExternalPackageScanCacheEntry>()
         val candidateResults =
             externalFiles.map { file ->
-                val rejectionMessage = pluginDenylistRejection(file)
-                if (rejectionMessage != null) {
-                    return@map PackageScanCandidateResult(
-                        phase = "external",
-                        packageLoadErrors =
-                            mapOf(
-                                file.nameWithoutExtension.ifBlank { file.name } to
-                                    formatPackageLoadError(
-                                        message = rejectionMessage,
-                                        sourcePath = file.absolutePath
-                                    )
-                            ),
-                        sourcePath = file.absolutePath
-                    )
-                }
                 val candidate =
                     PackageScanCandidate(
                         fileName = file.name,
@@ -2523,10 +2498,6 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
                     "Only .toolpkg, HJSON, JavaScript (.js) and TypeScript (.ts) package files are supported"
                 )
             }
-            pluginDenylistRejection(file)?.let { rejection ->
-                return ExternalPackageImportResult(rejection)
-            }
-
             if (isToolPkg) {
                 val preview = loadToolPkgFromExternalFile(file)
                     ?: return ExternalPackageImportResult("Failed to parse toolpkg file")
@@ -2761,7 +2732,6 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
             return "ToolPkg debug install only supports .toolpkg files: ${targetFile.absolutePath}"
         }
 
-        pluginDenylistRejection(targetFile)?.let { return it }
 
         val externalPackagesCanonicalPath =
             runCatching { externalPackagesDir.canonicalPath }.getOrElse { externalPackagesDir.absolutePath }
@@ -3544,10 +3514,10 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
         val sb = StringBuilder()
 
         sb.appendLine("Using package: ${toolPackage.name}")
-        sb.appendLine("Use Time: ${java.time.LocalDateTime.now()}")
+        //sb.appendLine("Use Time: ${java.time.LocalDateTime.now()}")
         sb.appendLine("Description: ${toolPackage.description.resolve(context)}")
         sb.appendLine()
-        sb.appendLine("Available tools in this package:")
+        //sb.appendLine("Available tools in this package:")
 
         toolPackage.tools.forEach { tool ->
             val toolLabel =

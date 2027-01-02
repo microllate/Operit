@@ -118,7 +118,6 @@
 - 先调用 list_sandbox_packages 获取“内置+外部”包列表与当前 enabled 状态。
 - 再调用 set_sandbox_package_enabled(package_name, enabled) 执行启停。
 5) 制作包文档：
-- https://cdn.jsdelivr.net/gh/AAswordman/Operit@main/docs/SCRIPT_DEV_SKILL.md
 - 该地址可直接通过 HTTP GET 请求访问，用于拉取原始 Markdown 文档内容。
 6) 软件内调试烧录：
 - 普通 `.js` 沙盒包优先用 `debug_install_js_package`。
@@ -131,7 +130,6 @@
 - `ping_mcp` 工具是 `use_package` 的直通封装，用于快速探测指定包是否可被加载。
 
 【市场 Agent API（HTTP，只读）】
-- 基础前缀：`https://api.operit.app/market-stats`
 - 搜索：`/agent/search?q=<关键词>&type=mcp|skill|package|script&limit=10`
 - 详情：`/agent/items/<type>/<id>`
 - 安装计划：`/agent/items/<type>/<id>/install-plan`
@@ -160,7 +158,6 @@
 - 若该配置被某些功能使用，系统会刷新对应功能服务；绑定变更也会刷新目标功能服务。
 5) 用户抱怨“输出总被截断”时：
 - 可先用 `get_function_model_config` 查看对应功能绑定配置里的 `max_tokens` 参数。
-- 对 DeepSeek 来说，默认常见是 4096；可将 `max_tokens_enabled` 打开并把 `max_tokens` 设到 8192 再测试。
 - 对其他模型，先联网确认该模型可支持的输出上限后再设置。
 
 【角色卡管理】
@@ -378,7 +375,6 @@
 - Call list_sandbox_packages first to get built-in + external package list and current enabled state.
 - Then call set_sandbox_package_enabled(package_name, enabled) to apply changes.
 5) Package authoring guide:
-- https://cdn.jsdelivr.net/gh/AAswordman/Operit@main/docs/SCRIPT_DEV_SKILL.md
 - This URL can be accessed directly with an HTTP GET request to fetch the raw Markdown document.
 6) In-app debug install:
 - For plain `.js` sandbox packages, prefer `debug_install_js_package`.
@@ -391,7 +387,6 @@
 - `ping_mcp` is a thin wrapper over `use_package` for quick package availability probing.
 
 [Market agent API (HTTP, read-only)]
-- Base prefix: `https://api.operit.app/market-stats`
 - Search: `/agent/search?q=<query>&type=mcp|skill|package|script&limit=10`
 - Detail: `/agent/items/<type>/<id>`
 - Install plan: `/agent/items/<type>/<id>/install-plan`
@@ -420,7 +415,6 @@
 - If a config is used by functions, corresponding function services are refreshed; binding updates also refresh target function service.
 5) When users complain about truncated outputs:
 - Use `get_function_model_config` to inspect `max_tokens` in the bound config for that function.
-- For DeepSeek, a common default is 4096; enable `max_tokens_enabled` and try setting `max_tokens` to 8192.
 - For other models, verify the supported output-token limit online before changing values.
 
 [Context summary module]
@@ -1058,8 +1052,8 @@
         {
           name: "api_provider_type"
           description: {
-            zh: "可选，提供商枚举名（如 OPENAI_GENERIC/OPENAI_LOCAL/OPENAI_RESPONSES_GENERIC/DEEPSEEK/GEMINI_GENERIC/LMSTUDIO/OLLAMA/MNN/LLAMA_CPP；其中 LMSTUDIO/OLLAMA/OPENAI_LOCAL/MNN/LLAMA_CPP 为本地模型链路）"
-            en: "Optional provider enum name (e.g. OPENAI_GENERIC/OPENAI_LOCAL/OPENAI_RESPONSES_GENERIC/DEEPSEEK/GEMINI_GENERIC/LMSTUDIO/OLLAMA/MNN/LLAMA_CPP; LMSTUDIO/OLLAMA/OPENAI_LOCAL/MNN/LLAMA_CPP are local-model providers)"
+            zh: "可选，提供商枚举名（如 OPENAI_CODEX/GOOGLE）"
+            en: "Optional provider enum name (e.g. OPENAI_CODEX/GOOGLE)"
           }
           type: string
           required: false
@@ -1335,66 +1329,12 @@
           required: false
         },
         {
-          name: "enable_claude_1h_prompt_cache"
-          description: {
-            zh: "可选，是否启用 Claude 1h Prompt Cache"
-            en: "Optional Claude 1h prompt cache switch"
-          }
-          type: boolean
-          required: false
-        },
-        {
           name: "enable_tool_call"
           description: {
             zh: "可选，是否开启Tool Call"
             en: "Optional tool-call switch"
           }
           type: boolean
-          required: false
-        },
-        {
-          name: "mnn_forward_type"
-          description: {
-            zh: "可选，MNN 前向类型"
-            en: "Optional MNN forward type"
-          }
-          type: integer
-          required: false
-        },
-        {
-          name: "mnn_thread_count"
-          description: {
-            zh: "可选，MNN 线程数"
-            en: "Optional MNN thread count"
-          }
-          type: integer
-          required: false
-        },
-        {
-          name: "llama_thread_count"
-          description: {
-            zh: "可选，llama.cpp 线程数"
-            en: "Optional llama.cpp thread count"
-          }
-          type: integer
-          required: false
-        },
-        {
-          name: "llama_context_size"
-          description: {
-            zh: "可选，llama.cpp 上下文长度"
-            en: "Optional llama.cpp context size"
-          }
-          type: integer
-          required: false
-        },
-        {
-          name: "llama_gpu_layers"
-          description: {
-            zh: "可选，llama.cpp GPU 层数"
-            en: "Optional llama.cpp GPU layer count"
-          }
-          type: integer
           required: false
         },
         {
@@ -1445,8 +1385,8 @@
         {
           name: "api_provider_type"
           description: {
-            zh: "可选，提供商枚举名（如 OPENAI_GENERIC/OPENAI_LOCAL/OPENAI_RESPONSES_GENERIC/DEEPSEEK/GEMINI_GENERIC/LMSTUDIO/OLLAMA/MNN/LLAMA_CPP；其中 LMSTUDIO/OLLAMA/OPENAI_LOCAL/MNN/LLAMA_CPP 为本地模型链路）"
-            en: "Optional provider enum name (e.g. OPENAI_GENERIC/OPENAI_LOCAL/OPENAI_RESPONSES_GENERIC/DEEPSEEK/GEMINI_GENERIC/LMSTUDIO/OLLAMA/MNN/LLAMA_CPP; LMSTUDIO/OLLAMA/OPENAI_LOCAL/MNN/LLAMA_CPP are local-model providers)"
+            zh: "可选，提供商枚举名（如 OPENAI_CODEX/GOOGLE）"
+            en: "Optional provider enum name (e.g. OPENAI_CODEX/GOOGLE)"
           }
           type: string
           required: false
@@ -1722,66 +1662,12 @@
           required: false
         },
         {
-          name: "enable_claude_1h_prompt_cache"
-          description: {
-            zh: "可选，是否启用 Claude 1h Prompt Cache"
-            en: "Optional Claude 1h prompt cache switch"
-          }
-          type: boolean
-          required: false
-        },
-        {
           name: "enable_tool_call"
           description: {
             zh: "可选，是否开启Tool Call"
             en: "Optional tool-call switch"
           }
           type: boolean
-          required: false
-        },
-        {
-          name: "mnn_forward_type"
-          description: {
-            zh: "可选，MNN 前向类型"
-            en: "Optional MNN forward type"
-          }
-          type: integer
-          required: false
-        },
-        {
-          name: "mnn_thread_count"
-          description: {
-            zh: "可选，MNN 线程数"
-            en: "Optional MNN thread count"
-          }
-          type: integer
-          required: false
-        },
-        {
-          name: "llama_thread_count"
-          description: {
-            zh: "可选，llama.cpp 线程数"
-            en: "Optional llama.cpp thread count"
-          }
-          type: integer
-          required: false
-        },
-        {
-          name: "llama_context_size"
-          description: {
-            zh: "可选，llama.cpp 上下文长度"
-            en: "Optional llama.cpp context size"
-          }
-          type: integer
-          required: false
-        },
-        {
-          name: "llama_gpu_layers"
-          description: {
-            zh: "可选，llama.cpp GPU 层数"
-            en: "Optional llama.cpp GPU layer count"
-          }
-          type: integer
           required: false
         },
         {

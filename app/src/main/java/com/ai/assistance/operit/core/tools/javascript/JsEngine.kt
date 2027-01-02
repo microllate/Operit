@@ -272,16 +272,17 @@ class JsEngine(private val context: Context) {
     private fun launchQuickJsEvaluation(
         script: String,
         fileName: String = "<eval>",
+        expectedEngine: OperitQuickJsEngine? = quickJs,
         onError: ((Exception) -> Unit)? = null
     ) {
         if (!canScheduleQuickJsWork()) {
             return
         }
-        val engine = quickJs ?: return
+        val engine = expectedEngine ?: return
         try {
             engineScope.launch {
                 try {
-                    if (!canScheduleQuickJsWork()) {
+                    if (!canScheduleQuickJsWork() || quickJs !== engine) {
                         return@launch
                     }
                     engine.evaluate<Any?>(script, fileName)
@@ -2044,19 +2045,25 @@ class JsEngine(private val context: Context) {
             if (normalizedCallback.isEmpty()) {
                 return
             }
+            // Capture the caller before the worker can race with disposal or reinitialization.
+            if (!canScheduleQuickJsWork()) return
+            val origin = quickJs ?: return
             Thread {
-                block(
-                    normalizedCallback,
-                    createSuspendJavaBridgeResultCallback(normalizedCallback)
-                )
+                if (!canScheduleQuickJsWork() || quickJs !== origin) return@Thread
+                block(normalizedCallback, createSuspendJavaBridgeResultCallback(normalizedCallback, origin))
             }.start()
         }
 
-        private fun createSuspendJavaBridgeResultCallback(callbackId: String): (String) -> Unit {
-            return { resultJson ->
-                ensureQuickJs()
+        private fun createSuspendJavaBridgeResultCallback(
+            callbackId: String,
+            origin: OperitQuickJsEngine
+        ): (String) -> Unit {
+            return deliver@{ resultJson ->
+                // A late completion must never initialize a runtime or target a replacement.
+                if (!canScheduleQuickJsWork() || quickJs !== origin) return@deliver
                 try {
                     launchQuickJsEvaluation(
+                        expectedEngine = origin,
                         script = buildSuspendJavaBridgeCallbackScript(
                             callbackId = callbackId,
                             resultJson = resultJson

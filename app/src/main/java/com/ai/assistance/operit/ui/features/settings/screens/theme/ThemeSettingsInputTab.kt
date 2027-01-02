@@ -31,7 +31,6 @@ internal fun ThemeSettingsInputTab(
     val values by editorSession.values.collectAsState()
     val inputStyle = values.requiredString("input_style")
     val chatInputTransparent = values.requiredBoolean("chat_input_transparent")
-    val chatInputFloating = values.requiredBoolean("chat_input_floating")
     val chatInputLiquidGlass = values.requiredBoolean("chat_input_liquid_glass")
     val chatInputWaterGlass = values.requiredBoolean("chat_input_water_glass")
 
@@ -90,13 +89,6 @@ internal fun ThemeSettingsInputTab(
                 description = stringResource(id = R.string.theme_chat_input_transparent_desc),
                 checked = chatInputTransparent,
                 onCheckedChange = { editorSession.setBoolean("chat_input_transparent", it) },
-            )
-            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-            ThemeSettingsInputSwitch(
-                title = stringResource(id = R.string.theme_chat_input_floating),
-                description = stringResource(id = R.string.theme_chat_input_floating_desc),
-                checked = chatInputFloating,
-                onCheckedChange = { editorSession.setBoolean("chat_input_floating", it) },
             )
 
             if (chatInputTransparent) {

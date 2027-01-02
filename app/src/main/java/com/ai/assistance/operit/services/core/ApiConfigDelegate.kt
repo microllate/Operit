@@ -4,7 +4,8 @@ import android.content.Context
 import com.ai.assistance.operit.util.AppLogger
 import com.ai.assistance.operit.api.chat.EnhancedAIService
 import com.ai.assistance.operit.data.model.ActivePrompt
-import com.ai.assistance.operit.data.model.ApiKeyFormatValidator
+import com.ai.assistance.operit.api.chat.llmprovider.CodexCatalog
+import com.ai.assistance.operit.api.chat.llmprovider.CodexEffort
 import com.ai.assistance.operit.data.model.ApiProviderType
 import com.ai.assistance.operit.data.model.CharacterCardChatModelBindingMode
 import com.ai.assistance.operit.data.model.FunctionType
@@ -150,7 +151,7 @@ class ApiConfigDelegate(
     private val _modelName = MutableStateFlow("")
     val modelName: StateFlow<String> = _modelName.asStateFlow()
 
-    private val _apiProviderType = MutableStateFlow(ApiProviderType.DEEPSEEK)
+    private val _apiProviderType = MutableStateFlow(ApiProviderType.OPENAI_CODEX)
     val apiProviderType: StateFlow<ApiProviderType> = _apiProviderType.asStateFlow()
 
     private val _isInitialized = MutableStateFlow(false)
@@ -224,9 +225,22 @@ class ApiConfigDelegate(
                     )
                 )
 
+    private val chatSelection = MutableStateFlow<StateFlow<String?>>(MutableStateFlow(null))
+
+    internal fun bindThinkingChat(ids: StateFlow<String?>) {
+        chatSelection.value = ids
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val thinkingChat = chatSelection.flatMapLatest { it }
+
     val thinkingOptionId: StateFlow<String> =
-            effectiveChatConfig
-                .map { config -> config.thinkingOptionId }
+            combine(effectiveChatConfig, CodexCatalog.models, thinkingChat, ChatThinking.changes) { config, models, chat, _ ->
+                val option = ChatThinking.read(context, chat, config) ?: config.thinkingOptionId
+                if (config.apiProviderType == ApiProviderType.OPENAI_CODEX) {
+                    CodexEffort.selected(config.modelName, option, models)
+                } else option
+            }
                 .stateIn(
                     configScope,
                     kotlinx.coroutines.flow.SharingStarted.Eagerly,
@@ -427,7 +441,17 @@ class ApiConfigDelegate(
 
         // Collect thinking mode setting
         configScope.launch {
-            apiPreferences.enableThinkingModeFlow.collect { enabled ->
+            effectiveChatConfig
+                .flatMapLatest { config ->
+                    if (config.apiProviderType == ApiProviderType.OPENAI_CODEX) {
+                        kotlinx.coroutines.flow.flowOf(true)
+                    } else {
+                        combine(apiPreferences.thinkingModeFlowForConfig(config.id), thinkingChat, ChatThinking.changes) { default, chat, _ ->
+                            ChatThinking.enabled(context, chat, config) ?: default
+                        }
+                    }
+                }
+                .collect { enabled ->
                 _enableThinkingMode.value = enabled
             }
         }
@@ -545,43 +569,6 @@ class ApiConfigDelegate(
         }
     }
 
-    suspend fun saveDeepSeekConfiguration(expectedConfigId: String, apiKey: String) {
-        try {
-            val normalizedApiKey = ApiKeyFormatValidator.normalize(apiKey)
-            require(ApiKeyFormatValidator.isValid(normalizedApiKey)) {
-                "DeepSeek API Key format is invalid"
-            }
-            check(_activeConfigId.value == expectedConfigId) {
-                "Active chat configuration changed while saving"
-            }
-            val targetConfig = checkNotNull(modelConfigManager.getModelConfig(expectedConfigId)) {
-                "Active chat configuration no longer exists"
-            }
-            check(
-                ApiProviderType.fromProviderTypeId(targetConfig.apiProviderTypeId) ==
-                    ApiProviderType.DEEPSEEK
-            ) {
-                "Active chat configuration is not a DeepSeek configuration"
-            }
-            modelConfigManager.updateSingleApiKey(expectedConfigId, normalizedApiKey)
-            check(_activeConfigId.value == expectedConfigId) {
-                "Active chat configuration changed while saving"
-            }
-            val enhancedAiService =
-                withContext(Dispatchers.IO) {
-                    EnhancedAIService.refreshServiceForFunction(context, FunctionType.CHAT)
-                    EnhancedAIService.getInstance(context)
-                }
-            withContext(Dispatchers.Main) { onConfigChanged(enhancedAiService) }
-            _isConfigured.value = true
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            AppLogger.e(TAG, "保存 DeepSeek 配置失败: ${e.message}", e)
-            throw e
-        }
-    }
-
     private suspend fun persistApiSettings(
         apiKey: String,
         apiEndpoint: String,
@@ -620,22 +607,15 @@ class ApiConfigDelegate(
 
     /** 切换思考模式 */
     fun toggleThinkingMode() {
-        configScope.launch {
-            val newValue = !_enableThinkingMode.value
-            apiPreferences.updateThinkingSettings(enableThinkingMode = newValue)
-        }
+        val config = effectiveChatConfig.value
+        if (config.apiProviderType == ApiProviderType.OPENAI_CODEX) return
+        val chat = chatSelection.value.value ?: return
+        ChatThinking.toggle(context, chat, config, _enableThinkingMode.value)
     }
 
     fun updateThinkingOptionId(optionId: String) {
-        configScope.launch {
-            modelConfigManager.updateThinkingOptionId(effectiveChatConfigId.value, optionId)
-            val enhancedAiService =
-                withContext(Dispatchers.IO) {
-                    EnhancedAIService.refreshServiceForFunction(context, FunctionType.CHAT)
-                    EnhancedAIService.getInstance(context)
-                }
-            withContext(Dispatchers.Main) { onConfigChanged(enhancedAiService) }
-        }
+        val chat = chatSelection.value.value ?: return
+        ChatThinking.save(context, chat, effectiveChatConfig.value, optionId)
     }
 
     /** 切换记忆自动更新 */

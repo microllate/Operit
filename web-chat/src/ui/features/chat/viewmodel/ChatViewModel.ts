@@ -15,7 +15,6 @@ import {
   renameGroup as renameGroupOnServer,
   reorderChats as reorderChatsOnServer,
   runManualConversationSummary as runManualConversationSummaryOnServer,
-  runManualMemoryUpdate as runManualMemoryUpdateOnServer,
   selectModel as selectModelOnServer,
   selectMemoryProfile as selectMemoryProfileOnServer,
   selectChat as selectChatOnServer,
@@ -568,7 +567,6 @@ export interface ChatViewModelActions {
     }>
   ) => Promise<void>;
   selectMemoryProfile: (profileId: string) => Promise<void>;
-  runManualMemoryUpdate: () => Promise<void>;
   runManualConversationSummary: () => Promise<void>;
   loadMessageLocatorEntries: (
     chatId: string,
@@ -1556,19 +1554,6 @@ export function useChatViewModel(): ChatViewModel {
     }
   }
 
-  async function runManualMemoryUpdate() {
-    if (!token) {
-      return;
-    }
-
-    try {
-      await runManualMemoryUpdateOnServer(token);
-      setError(null);
-    } catch (actionError: unknown) {
-      handleApiFailure(actionError);
-    }
-  }
-
   async function runManualConversationSummary() {
     if (!token) {
       return;
@@ -1757,7 +1742,6 @@ export function useChatViewModel(): ChatViewModel {
     deleteGroup,
     updateInputSettings,
     selectMemoryProfile,
-    runManualMemoryUpdate,
     runManualConversationSummary,
     loadMessageLocatorEntries,
     revealMessageForCurrentChat,

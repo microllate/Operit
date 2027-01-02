@@ -42,48 +42,6 @@ class MemorySearchSettingsPreferences(context: Context, profileId: String) {
         save(MemorySearchConfig())
     }
 
-    fun loadAutoSaveIntervalMinutes(): Int {
-        return searchPrefs.getInt(KEY_AUTO_SAVE_INTERVAL_MINUTES, DEFAULT_AUTO_SAVE_INTERVAL_MINUTES)
-            .coerceIn(MIN_AUTO_SAVE_INTERVAL_MINUTES, MAX_AUTO_SAVE_INTERVAL_MINUTES)
-    }
-
-    fun saveAutoSaveIntervalMinutes(minutes: Int) {
-        val normalized =
-            minutes.coerceIn(MIN_AUTO_SAVE_INTERVAL_MINUTES, MAX_AUTO_SAVE_INTERVAL_MINUTES)
-        searchPrefs.edit()
-            .putInt(KEY_AUTO_SAVE_INTERVAL_MINUTES, normalized)
-            .putLong(
-                KEY_NEXT_AUTO_SAVE_RUN_AT_MS,
-                System.currentTimeMillis() + normalized * 60_000L
-            )
-            .apply()
-    }
-
-    fun loadMemoryExtractionCustomRules(): String {
-        return requireNotNull(
-            searchPrefs.getString(
-                KEY_MEMORY_EXTRACTION_CUSTOM_RULES,
-                DEFAULT_MEMORY_EXTRACTION_CUSTOM_RULES
-            )
-        ) { "Memory extraction custom rules must not be null" }
-    }
-
-    fun saveMemoryExtractionCustomRules(rules: String) {
-        searchPrefs.edit()
-            .putString(KEY_MEMORY_EXTRACTION_CUSTOM_RULES, rules)
-            .apply()
-    }
-
-    fun loadNextAutoSaveRunAtMs(): Long {
-        return searchPrefs.getLong(KEY_NEXT_AUTO_SAVE_RUN_AT_MS, 0L)
-    }
-
-    fun saveNextAutoSaveRunAtMs(timestampMs: Long) {
-        searchPrefs.edit()
-            .putLong(KEY_NEXT_AUTO_SAVE_RUN_AT_MS, timestampMs.coerceAtLeast(0L))
-            .apply()
-    }
-
     fun loadCloudEmbedding(): CloudEmbeddingConfig {
         return CloudEmbeddingConfig(
             enabled = cloudPrefs.getBoolean(KEY_CLOUD_ENABLED, false),
@@ -113,18 +71,11 @@ class MemorySearchSettingsPreferences(context: Context, profileId: String) {
         private const val KEY_TAG_WEIGHT = "tag_weight"
         private const val KEY_VECTOR_WEIGHT = "vector_weight"
         private const val KEY_EDGE_WEIGHT = "edge_weight"
-        private const val KEY_AUTO_SAVE_INTERVAL_MINUTES = "auto_save_interval_minutes"
-        private const val KEY_NEXT_AUTO_SAVE_RUN_AT_MS = "next_auto_save_run_at_ms"
-        private const val KEY_MEMORY_EXTRACTION_CUSTOM_RULES = "memory_extraction_custom_rules"
 
         private const val KEY_CLOUD_ENABLED = "enabled"
         private const val KEY_CLOUD_ENDPOINT = "endpoint"
         private const val KEY_CLOUD_API_KEY = "api_key"
         private const val KEY_CLOUD_MODEL = "model"
 
-        const val DEFAULT_AUTO_SAVE_INTERVAL_MINUTES = 5
-        const val MIN_AUTO_SAVE_INTERVAL_MINUTES = 1
-        const val MAX_AUTO_SAVE_INTERVAL_MINUTES = 30
-        const val DEFAULT_MEMORY_EXTRACTION_CUSTOM_RULES = ""
     }
 }

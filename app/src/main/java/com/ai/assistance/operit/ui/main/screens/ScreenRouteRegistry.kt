@@ -301,16 +301,6 @@ object ScreenRouteRegistry {
                 order = 130
             ),
             hostEntryDefinition(
-                entryId = "toolbox.token_config",
-                screen = Screen.TokenConfig,
-                surface = NavigationSurface.TOOLBOX,
-                launchNavItem = NavItem.TokenConfig,
-                titleResId = R.string.token_config,
-                descriptionResId = R.string.tool_token_config_desc,
-                icon = Icons.Default.Token,
-                order = 140
-            ),
-            hostEntryDefinition(
                 entryId = "toolbox.process_limit_remover",
                 screen = Screen.ProcessLimitRemover,
                 surface = NavigationSurface.TOOLBOX,
@@ -327,15 +317,6 @@ object ScreenRouteRegistry {
                 descriptionResId = R.string.tool_html_packager_desc,
                 icon = Icons.Default.Html,
                 order = 160
-            ),
-            hostEntryDefinition(
-                entryId = "toolbox.auto_glm_one_click",
-                screen = Screen.AutoGlmOneClick,
-                surface = NavigationSurface.TOOLBOX,
-                titleResId = R.string.tool_autoglm_one_click,
-                descriptionResId = R.string.tool_autoglm_one_click_desc,
-                icon = Icons.Default.AutoMode,
-                order = 170
             ),
             hostEntryDefinition(
                 entryId = "toolbox.auto_glm_tool",

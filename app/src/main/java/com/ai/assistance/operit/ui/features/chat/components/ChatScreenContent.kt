@@ -14,7 +14,6 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -57,7 +56,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.filled.Cancel
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Pause
@@ -120,8 +118,10 @@ fun ChatScreenContent(
         verticalDrag: Float,
         onVerticalDragChange: (Float) -> Unit,
         dragThreshold: Float,
-        scrollState: ScrollState,
+        scrollState: LazyListState,
         autoScrollToBottom: Boolean,
+        bottomRequest: Int,
+        onRequestBottom: () -> Unit,
         onAutoScrollToBottomChange: (Boolean) -> Unit,
         coroutineScope: CoroutineScope,
         chatHistories: List<ChatHistory>,
@@ -135,8 +135,6 @@ fun ChatScreenContent(
         cursorUserBubbleWaterGlass: Boolean = false,
         bubbleUserBubbleLiquidGlass: Boolean = false,
         bubbleUserBubbleWaterGlass: Boolean = false,
-        bubbleAiBubbleLiquidGlass: Boolean = false,
-        bubbleAiBubbleWaterGlass: Boolean = false,
         historyListState: LazyListState,
         showCharacterSelector: Boolean,
         onShowCharacterSelectorChange: (Boolean) -> Unit,
@@ -144,13 +142,9 @@ fun ChatScreenContent(
         onOpenCharacterSettings: () -> Unit,
         chatAreaHorizontalPadding: Float = 16f,
         bubbleUserImageStyle: BubbleImageStyleConfig? = null,
-        bubbleAiImageStyle: BubbleImageStyleConfig? = null,
         bubbleUserRoundedCornersEnabled: Boolean = true,
-        bubbleAiRoundedCornersEnabled: Boolean = true,
         bubbleUserContentPaddingLeft: Float = 12f,
         bubbleUserContentPaddingRight: Float = 12f,
-        bubbleAiContentPaddingLeft: Float = 12f,
-        bubbleAiContentPaddingRight: Float = 12f,
         showChatFloatingDotsAnimation: Boolean = true,
 ) {
     val density = LocalDensity.current
@@ -162,7 +156,7 @@ fun ChatScreenContent(
     var showMultiSelectActionsMenu by remember { mutableStateOf(false) }
     var isCopyingSelectedMessages by remember { mutableStateOf(false) }
     var selectedMessagesCopyJob by remember { mutableStateOf<Job?>(null) }
-    val messageOrder = chatHistory.map(ChatMessage::timestamp)
+    val messageOrder = remember(chatHistory) { chatHistory.map(ChatMessage::timestamp) }
     val selectableMessageIndices = remember(chatHistory) {
         chatHistory.mapIndexedNotNull { index, message ->
             if (message.sender == "user" || message.sender == "ai") index else null
@@ -290,15 +284,17 @@ fun ChatScreenContent(
                         onInsertSummary = { message -> actualViewModel.insertSummary(message) },
                         onMentionRoleFromAvatar = { roleName -> actualViewModel.insertRoleMention(roleName) },
                         autoScrollToBottom = autoScrollToBottom,
+                        bottomRequest = bottomRequest,
+                        onRequestBottom = onRequestBottom,
                         onAutoScrollToBottomChange = onAutoScrollToBottomChange,
                         hasOlderDisplayHistory = hasOlderDisplayHistory,
                         hasNewerDisplayHistory = hasNewerDisplayHistory,
                         isLoadingDisplayWindow = isLoadingDisplayWindow,
                         onLoadOlderDisplayWindow = {
-                            actualViewModel.loadOlderMessagesForCurrentChat()
+                            actualViewModel.loadOlderMessagesForCurrentChat(it)
                         },
                         onLoadNewerDisplayWindow = {
-                            actualViewModel.loadNewerMessagesForCurrentChat()
+                            actualViewModel.loadNewerMessagesForCurrentChat(it)
                         },
                         onShowLatestDisplayWindow = {
                             actualViewModel.showLatestMessagesForCurrentChat()
@@ -316,8 +312,6 @@ fun ChatScreenContent(
                         cursorUserBubbleWaterGlass = cursorUserBubbleWaterGlass,
                         bubbleUserBubbleLiquidGlass = bubbleUserBubbleLiquidGlass,
                         bubbleUserBubbleWaterGlass = bubbleUserBubbleWaterGlass,
-                        bubbleAiBubbleLiquidGlass = bubbleAiBubbleLiquidGlass,
-                        bubbleAiBubbleWaterGlass = bubbleAiBubbleWaterGlass,
                         isMultiSelectMode = isMultiSelectMode,
                         selectedMessageIndices = selectedMessageIndices,
                         onToggleMultiSelectMode = { initialIndex ->
@@ -342,13 +336,9 @@ fun ChatScreenContent(
                         },
                         horizontalPadding = chatAreaHorizontalPadding.dp,
                         bubbleUserImageStyle = bubbleUserImageStyle,
-                        bubbleAiImageStyle = bubbleAiImageStyle,
                         bubbleUserRoundedCornersEnabled = bubbleUserRoundedCornersEnabled,
-                        bubbleAiRoundedCornersEnabled = bubbleAiRoundedCornersEnabled,
                         bubbleUserContentPaddingLeft = bubbleUserContentPaddingLeft,
                         bubbleUserContentPaddingRight = bubbleUserContentPaddingRight,
-                        bubbleAiContentPaddingLeft = bubbleAiContentPaddingLeft,
-                        bubbleAiContentPaddingRight = bubbleAiContentPaddingRight,
                         showChatFloatingDotsAnimation = showChatFloatingDotsAnimation,
                 )
                 ChatScreenHeader(
@@ -411,15 +401,17 @@ fun ChatScreenContent(
                         onAutoReadMessage = { content -> actualViewModel.enableAutoReadAndSpeak(content) },
                         onMentionRoleFromAvatar = { roleName -> actualViewModel.insertRoleMention(roleName) },
                         autoScrollToBottom = autoScrollToBottom,
+                        bottomRequest = bottomRequest,
+                        onRequestBottom = onRequestBottom,
                         onAutoScrollToBottomChange = onAutoScrollToBottomChange,
                         hasOlderDisplayHistory = hasOlderDisplayHistory,
                         hasNewerDisplayHistory = hasNewerDisplayHistory,
                         isLoadingDisplayWindow = isLoadingDisplayWindow,
                         onLoadOlderDisplayWindow = {
-                            actualViewModel.loadOlderMessagesForCurrentChat()
+                            actualViewModel.loadOlderMessagesForCurrentChat(it)
                         },
                         onLoadNewerDisplayWindow = {
-                            actualViewModel.loadNewerMessagesForCurrentChat()
+                            actualViewModel.loadNewerMessagesForCurrentChat(it)
                         },
                         onShowLatestDisplayWindow = {
                             actualViewModel.showLatestMessagesForCurrentChat()
@@ -436,8 +428,6 @@ fun ChatScreenContent(
                         cursorUserBubbleWaterGlass = cursorUserBubbleWaterGlass,
                         bubbleUserBubbleLiquidGlass = bubbleUserBubbleLiquidGlass,
                         bubbleUserBubbleWaterGlass = bubbleUserBubbleWaterGlass,
-                        bubbleAiBubbleLiquidGlass = bubbleAiBubbleLiquidGlass,
-                        bubbleAiBubbleWaterGlass = bubbleAiBubbleWaterGlass,
                         isMultiSelectMode = isMultiSelectMode,
                         selectedMessageIndices = selectedMessageIndices,
                         horizontalPadding = chatAreaHorizontalPadding.dp,
@@ -463,13 +453,9 @@ fun ChatScreenContent(
                         },
                         showChatFloatingDotsAnimation = showChatFloatingDotsAnimation,
                         bubbleUserImageStyle = bubbleUserImageStyle,
-                        bubbleAiImageStyle = bubbleAiImageStyle,
                         bubbleUserRoundedCornersEnabled = bubbleUserRoundedCornersEnabled,
-                        bubbleAiRoundedCornersEnabled = bubbleAiRoundedCornersEnabled,
                         bubbleUserContentPaddingLeft = bubbleUserContentPaddingLeft,
                         bubbleUserContentPaddingRight = bubbleUserContentPaddingRight,
-                        bubbleAiContentPaddingLeft = bubbleAiContentPaddingLeft,
-                        bubbleAiContentPaddingRight = bubbleAiContentPaddingRight,
                 )
             }
         }
@@ -651,32 +637,6 @@ fun ChatScreenContent(
                                                 }
                                             }
                                         }
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            stringResource(R.string.add_selected_to_memory),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontSize = 13.sp
-                                        )
-                                    },
-                                    leadingIcon = {
-                                        Icon(
-                                            Icons.Default.CheckCircle,
-                                            contentDescription = stringResource(R.string.add_selected_to_memory),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    },
-                                    enabled = selectedMessageIndices.isNotEmpty(),
-                                    modifier = Modifier.height(36.dp),
-                                    onClick = {
-                                        showMultiSelectActionsMenu = false
-                                        val selectedMessages = selectedMessageIndices
-                                            .mapNotNull { index -> chatHistory.getOrNull(index) }
-                                            .sortedBy { it.timestamp }
-                                        actualViewModel.enqueueSelectedMessagesForMemoryAutoSave(selectedMessages)
                                     }
                                 )
                                 DropdownMenuItem(
@@ -914,8 +874,6 @@ fun ChatScreenContent(
                         cursorUserBubbleWaterGlass = cursorUserBubbleWaterGlass,
                         bubbleUserBubbleLiquidGlass = bubbleUserBubbleLiquidGlass,
                         bubbleUserBubbleWaterGlass = bubbleUserBubbleWaterGlass,
-                        bubbleAiBubbleLiquidGlass = bubbleAiBubbleLiquidGlass,
-                        bubbleAiBubbleWaterGlass = bubbleAiBubbleWaterGlass,
                         initialThinkingExpanded = sharePreviewThinkingExpanded,
                         expandThinkToolsGroups = sharePreviewExpandThinkToolsGroups,
                         includeBackground = sharePreviewIncludeBackground,

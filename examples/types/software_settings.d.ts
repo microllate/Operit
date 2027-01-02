@@ -80,49 +80,13 @@ export namespace SoftwareSettings {
 
     /**
      * Known model-config provider enum names.
-     * `LMSTUDIO`, `OLLAMA`, `OPENAI_LOCAL`, `MNN`, and `LLAMA_CPP` are local-model providers.
-     * Custom provider ids are also allowed.
      */
-    type ModelConfigProviderType =
-        | 'OPENAI'
-        | 'OPENAI_RESPONSES'
-        | 'OPENAI_RESPONSES_GENERIC'
-        | 'OPENAI_GENERIC'
-        | 'ANTHROPIC'
-        | 'ANTHROPIC_GENERIC'
-        | 'GOOGLE'
-        | 'GEMINI_GENERIC'
-        | 'BAIDU'
-        | 'ALIYUN'
-        | 'XUNFEI'
-        | 'ZHIPU'
-        | 'BAICHUAN'
-        | 'MOONSHOT'
-        | 'DEEPSEEK'
-        | 'MISTRAL'
-        | 'SILICONFLOW'
-        | 'IFLOW'
-        | 'OPENROUTER'
-        | 'FOUR_ROUTER'
-        | 'NOUS_PORTAL'
-        | 'INFINIAI'
-        | 'ALIPAY_BAILING'
-        | 'DOUBAO'
-        | 'NVIDIA'
-        | 'LMSTUDIO'
-        | 'OLLAMA'
-        | 'OPENAI_LOCAL'
-        | 'MNN'
-        | 'LLAMA_CPP'
-        | 'PPINFRA'
-        | 'NOVITA'
-        | 'OTHER'
-        | (string & {});
+    type ModelConfigProviderType = "OPENAI_CODEX" | "GOOGLE";
 
     interface ModelConfigUpdateOptions {
         name?: string;
         /**
-         * Provider enum name, for example `OPENAI_GENERIC`, `OPENAI_LOCAL`, `LMSTUDIO`, `OLLAMA`, `MNN`, or `LLAMA_CPP`.
+         * Provider enum name, OPENAI_CODEX or GOOGLE.
          */
         api_provider_type?: ModelConfigProviderType;
         api_endpoint?: string;
@@ -155,13 +119,7 @@ export namespace SoftwareSettings {
         enable_direct_audio_processing?: boolean;
         enable_direct_video_processing?: boolean;
         enable_google_search?: boolean;
-        enable_claude_1h_prompt_cache?: boolean;
         enable_tool_call?: boolean;
-        mnn_forward_type?: number;
-        mnn_thread_count?: number;
-        llama_thread_count?: number;
-        llama_context_size?: number;
-        llama_gpu_layers?: number;
         request_limit_per_minute?: number;
         max_concurrent_requests?: number;
     }

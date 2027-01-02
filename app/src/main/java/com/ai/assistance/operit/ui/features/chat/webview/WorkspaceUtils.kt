@@ -10,21 +10,21 @@ fun createAndGetDefaultWorkspace(context: Context, chatId: String): File {
     return createAndGetDefaultWorkspace(context, chatId, null)
 }
 
-fun createAndResetWorkspaceDirectory(context: Context, chatId: String): File {
-    val workspaceDir = File(getWorkspacePath(context, chatId))
-    if (workspaceDir.exists()) {
-        workspaceDir.deleteRecursively()
+// Claim a fresh directory atomically. Never reset a user-owned folder on shared storage.
+internal fun createWorkspaceDirectory(context: Context, chatId: String): File {
+    val root = OperitPaths.workspaceDir().canonicalFile
+    val error = context.getString(R.string.workspace_directory_invalid) + ": " + root.absolutePath
+    require(chatId.isNotBlank() && chatId !in setOf(".", "..") && '/' !in chatId && '\\' !in chatId) { error }
+    for (suffix in 0..999) {
+        val dir = File(root, if (suffix == 0) chatId else "$chatId-$suffix")
+        if (dir.mkdir()) return dir
+        if (!dir.exists()) throw IOException(error)
     }
-    workspaceDir.mkdirs()
-    return workspaceDir
+    throw IOException(error)
 }
 
 fun createAndGetDefaultWorkspace(context: Context, chatId: String, projectType: String?): File {
-    // 创建内部存储工作区
-    val workspacePath = getWorkspacePath(context, chatId)
-    ensureWorkspaceDirExists(workspacePath)
-
-    val webContentDir = File(workspacePath)
+    val webContentDir = createWorkspaceDirectory(context, chatId)
 
     // 根据项目类型复制模板文件并创建配置
     when (projectType) {
@@ -70,30 +70,6 @@ fun createAndGetDefaultWorkspace(context: Context, chatId: String, projectType: 
     }
 
     return webContentDir
-}
-
-/**
- * 获取工作区路径（新位置：内部存储）
- * 路径: /data/data/com.ai.assistance.operit/files/workspace/{chatId}
- */
-fun getWorkspacePath(context: Context, chatId: String): String {
-    return File(context.filesDir, "workspace/$chatId").absolutePath
-}
-
-/**
- * 获取旧的工作区路径（外部存储）
- * 路径: /sdcard/Download/Operit/workspace/{chatId}
- */
-fun getLegacyWorkspacePath(chatId: String): String {
-    return OperitPaths.workspacePathSdcard(chatId)
-}
-
-fun ensureWorkspaceDirExists(path: String): File {
-    val workspaceDir = File(path)
-    if (!workspaceDir.exists()) {
-        workspaceDir.mkdirs()
-    }
-    return workspaceDir
 }
 
 private enum class ProjectType {
@@ -685,6 +661,15 @@ private fun copyTemplateFiles(context: Context, workspaceDir: File, templateName
 
     try {
         val files = assetManager.list(templatePath) ?: return
+        // Both Android templates share one packaged AAPT2 binary.
+        if (templateName == "flutter") {
+            val relative = "android/tools/aapt2/aapt2-arm64-v8a"
+            val target = File(workspaceDir, relative)
+            target.parentFile?.mkdirs()
+            assetManager.open("templates/$relative").use { input ->
+                target.outputStream().use { output -> input.copyTo(output) }
+            }
+        }
 
         for (filename in files) {
             val sourcePath = "$templatePath/$filename"
@@ -714,7 +699,7 @@ private fun copyTemplateFiles(context: Context, workspaceDir: File, templateName
             }
         }
     } catch (e: IOException) {
-        e.printStackTrace()
+        throw IOException("${workspaceDir.absolutePath}: ${e.message}", e)
     }
 }
 
@@ -747,7 +732,7 @@ private fun copyTemplateFilesRecursive(assetManager: android.content.res.AssetMa
             }
         }
     } catch (e: IOException) {
-        e.printStackTrace()
+        throw IOException("${destDir.absolutePath}: ${e.message}", e)
     }
 }
 
@@ -776,9 +761,5 @@ private fun createProjectConfigIfNeeded(context: Context, workspaceDir: File, pr
         ProjectType.BLANK -> generateBlankProjectConfig(context)
     }
 
-    try {
-        configFile.writeText(configContent.trimIndent())
-    } catch (_: IOException) {
-        // Ignore write errors for now
-    }
+    configFile.writeText(configContent.trimIndent())
 }

@@ -44,11 +44,8 @@ fun MessageDisplay(
 ) {
     val themeSnapshot = LocalThemePreferenceSnapshot.current
     val bubbleUserRoundedCornersEnabled = themeSnapshot.bubbleUserRoundedCornersEnabled
-    val bubbleAiRoundedCornersEnabled = themeSnapshot.bubbleAiRoundedCornersEnabled
     val bubbleUserContentPaddingLeft = themeSnapshot.bubbleUserContentPaddingLeft
     val bubbleUserContentPaddingRight = themeSnapshot.bubbleUserContentPaddingRight
-    val bubbleAiContentPaddingLeft = themeSnapshot.bubbleAiContentPaddingLeft
-    val bubbleAiContentPaddingRight = themeSnapshot.bubbleAiContentPaddingRight
     val listState = rememberLazyListState()
     val displayMessages =
         messages
@@ -120,11 +117,8 @@ fun MessageDisplay(
                     systemMessageColor = systemMessageColor,
                     systemTextColor = systemTextColor,
                     bubbleUserRoundedCornersEnabled = bubbleUserRoundedCornersEnabled,
-                    bubbleAiRoundedCornersEnabled = bubbleAiRoundedCornersEnabled,
                     bubbleUserContentPaddingLeft = bubbleUserContentPaddingLeft,
                     bubbleUserContentPaddingRight = bubbleUserContentPaddingRight,
-                    bubbleAiContentPaddingLeft = bubbleAiContentPaddingLeft,
-                    bubbleAiContentPaddingRight = bubbleAiContentPaddingRight,
                     heightMemory = messageHeightMemory,
                     enableDialogs = false
                 )
@@ -153,11 +147,8 @@ fun MessageDisplay(
                         systemMessageColor = systemMessageColor,
                         systemTextColor = systemTextColor,
                         bubbleUserRoundedCornersEnabled = bubbleUserRoundedCornersEnabled,
-                        bubbleAiRoundedCornersEnabled = bubbleAiRoundedCornersEnabled,
                         bubbleUserContentPaddingLeft = bubbleUserContentPaddingLeft,
                         bubbleUserContentPaddingRight = bubbleUserContentPaddingRight,
-                        bubbleAiContentPaddingLeft = bubbleAiContentPaddingLeft,
-                        bubbleAiContentPaddingRight = bubbleAiContentPaddingRight,
                         enableDialogs = false
                     )
                 }

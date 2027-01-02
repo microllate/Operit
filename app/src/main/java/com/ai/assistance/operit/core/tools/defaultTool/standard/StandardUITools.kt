@@ -29,6 +29,7 @@ import com.ai.assistance.operit.util.AppLogger
 import com.ai.assistance.operit.util.LocaleUtils
 import com.ai.assistance.operit.util.OperitPaths
 import com.ai.assistance.operit.core.tools.agent.ActionHandler
+import com.ai.assistance.operit.data.model.ApiProviderType
 import com.ai.assistance.operit.core.tools.agent.AgentConfig
 import com.ai.assistance.operit.core.tools.agent.PhoneAgent
 import com.ai.assistance.operit.core.tools.agent.ShowerController
@@ -438,7 +439,11 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
             val screenWidth = metrics.widthPixels
             val screenHeight = metrics.heightPixels
 
-            val agentConfig = AgentConfig(maxSteps = maxSteps)
+            val agentConfig = AgentConfig(
+                maxSteps = maxSteps,
+                fastVirtualCodex = !requestedAgentId.isNullOrBlank() && requestedAgentId != "default" &&
+                    uiConfig.apiProviderType == ApiProviderType.OPENAI_CODEX
+            )
             val actionHandler = ActionHandler(
                 context = context,
                 screenWidth = screenWidth,
@@ -471,7 +476,8 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
                 null
             }
 
-            val success = !finalMessage.contains("Max steps reached") && !finalMessage.contains("Error")
+            val success = if (agentConfig.fastVirtualCodex) agent.completedVirtualTask
+                else !finalMessage.contains("Max steps reached") && !finalMessage.contains("Error")
             val executionMessage = buildString {
                 appendLine("UI automation subagent run summary:")
                 appendLine("Intent: $intent")
@@ -506,7 +512,13 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
                 executionSteps = agent.stepCount
             )
 
-            ToolResult(toolName = tool.name, success = true, result = resultData, error = "")
+            val virtualFailure = agentConfig.fastVirtualCodex && !success
+            ToolResult(
+                toolName = tool.name,
+                success = !virtualFailure,
+                result = resultData,
+                error = if (virtualFailure) finalMessage else ""
+            )
         } catch (e: CancellationException) {
             AppLogger.e(TAG, "UI subagent cancelled", e)
             ToolResult(

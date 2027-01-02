@@ -23,16 +23,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.navigation.compose.rememberNavController
 import com.ai.assistance.operit.core.tools.AIToolHandler
 import com.ai.assistance.operit.core.tools.packTool.PackageManager
-import com.ai.assistance.operit.data.announcement.RemoteAnnouncementDisplay
-import com.ai.assistance.operit.data.announcement.RemoteAnnouncementRepository
 import com.ai.assistance.operit.data.mcp.MCPRepository
-import com.ai.assistance.operit.data.security.PluginDenylistRepository
 import com.ai.assistance.operit.data.preferences.ApiPreferences
 import com.ai.assistance.operit.data.preferences.DisplayPreferencesManager
-import com.ai.assistance.operit.data.preferences.RemoteAnnouncementPreferences
 import com.ai.assistance.operit.data.preferences.UserPreferencesManager
 import com.ai.assistance.operit.ui.common.NavItem
-import com.ai.assistance.operit.ui.features.announcement.RemoteAnnouncementDialog
 import com.ai.assistance.operit.ui.main.layout.PhoneLayout
 import com.ai.assistance.operit.ui.main.layout.TabletLayout
 import com.ai.assistance.operit.ui.main.navigation.AppNavigationModel
@@ -103,9 +98,6 @@ fun OperitApp(
     val packageManager = remember {
         PackageManager.getInstance(context, AIToolHandler.getInstance(context))
     }
-    val remoteAnnouncementRepository = remember { RemoteAnnouncementRepository() }
-    val remoteAnnouncementPreferences = remember { RemoteAnnouncementPreferences(context) }
-    val pluginDenylistRepository = remember { PluginDenylistRepository(appContext) }
     var navigationRevision by remember { mutableStateOf(0) }
     val configuration = LocalConfiguration.current
     val navigationModel = remember(context, configuration, navigationRevision) { AppRouteCatalog.build(context) }
@@ -234,7 +226,7 @@ fun OperitApp(
     // 当currentScreen改变时，检查是否需要清空TopBarActions
     // 这是为了解决从有action的屏幕导航到无action的屏幕时，action残留的问题
     LaunchedEffect(currentScreen) {
-        if (currentScreen !is Screen.AiChat && currentScreen !is Screen.TokenConfig) {
+        if (currentScreen !is Screen.AiChat) {
             topBarActions = {}
         }
         topBarTitleContent = null
@@ -330,10 +322,6 @@ fun OperitApp(
         }
     }
 
-    // Function to navigate to TokenConfig, treated as sub-navigation.
-    fun navigateToTokenConfig() {
-        navigateTo(Screen.TokenConfig)
-    }
 
     BackHandler(enabled = currentScreen !is Screen.AiChat, onBack = { requestGoBack() })
 
@@ -354,15 +342,6 @@ fun OperitApp(
     // - Less than 600dp: phone
     // - 600dp and above: tablet
     val useTabletLayout = screenWidthDp >= 600
-
-    var remoteAnnouncement by remember { mutableStateOf<RemoteAnnouncementDisplay?>(null) }
-
-    fun dismissRemoteAnnouncement() {
-        remoteAnnouncement?.let { announcement ->
-            remoteAnnouncementPreferences.setAcknowledgedVersion(announcement.version)
-        }
-        remoteAnnouncement = null
-    }
 
     val navItems = listOf(
         NavItem.AiChat,
@@ -394,21 +373,6 @@ fun OperitApp(
             isNetworkAvailable = snapshot.isAvailable
             networkType = snapshot.type
             delay(10000) // Check every 10 seconds
-        }
-    }
-
-    LaunchedEffect(isNetworkAvailable) {
-        if (!isNetworkAvailable) return@LaunchedEffect
-
-        launch {
-            pluginDenylistRepository.refreshFromRemote()
-        }
-
-        if (remoteAnnouncement != null) return@LaunchedEffect
-
-        val announcement = remoteAnnouncementRepository.fetchDisplayableAnnouncement()
-        if (announcement != null && remoteAnnouncementPreferences.shouldShow(announcement.version)) {
-            remoteAnnouncement = announcement
         }
     }
 
@@ -534,7 +498,6 @@ fun OperitApp(
                     onToggleSidebar = {
                         isTabletSidebarExpanded = !isTabletSidebarExpanded
                     },
-                    navigateToTokenConfig = ::navigateToTokenConfig,
                     canGoBack = canGoBack,
                     onGoBack = ::requestGoBack,
                     isNavigatingBack = isNavigatingBack,
@@ -566,7 +529,6 @@ fun OperitApp(
                         navigateTo(screen, fromDrawer = true)
                     },
                     onNavigationEntrySelected = ::navigateToNavigationEntry,
-                    navigateToTokenConfig = ::navigateToTokenConfig,
                     canGoBack = canGoBack,
                     onGoBack = ::requestGoBack,
                     isNavigatingBack = isNavigatingBack,
@@ -577,14 +539,5 @@ fun OperitApp(
             }
         }
 
-        remoteAnnouncement?.let { announcement ->
-            RemoteAnnouncementDialog(
-                title = announcement.title,
-                body = announcement.body,
-                acknowledgeText = announcement.acknowledgeText,
-                countdownSeconds = announcement.countdownSec,
-                onAcknowledge = { dismissRemoteAnnouncement() }
-            )
-        }
     }
 }

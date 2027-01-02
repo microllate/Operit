@@ -24,7 +24,7 @@ internal class WebChatInputSettingsBridge(
         return WebInputSettingsState(
             enableThinkingMode = apiConfigDelegate.enableThinkingMode.first(),
             thinkingOptionId = apiConfigDelegate.thinkingOptionId.first(),
-            enableMemoryAutoUpdate = apiConfigDelegate.enableMemoryAutoUpdate.first(),
+            enableMemoryAutoUpdate = false,
             enableAutoRead = apiConfigDelegate.enableAutoRead.first(),
             enableMaxContextMode = apiConfigDelegate.effectiveEnableMaxContextMode.first(),
             enableTools = apiConfigDelegate.enableTools.first(),
@@ -52,11 +52,6 @@ internal class WebChatInputSettingsBridge(
         request.thinkingOptionId?.let { target ->
             if (apiConfigDelegate.thinkingOptionId.value != target) {
                 apiConfigDelegate.updateThinkingOptionId(target)
-            }
-        }
-        request.enableMemoryAutoUpdate?.let { target ->
-            if (apiConfigDelegate.enableMemoryAutoUpdate.value != target) {
-                apiConfigDelegate.toggleMemoryAutoUpdate()
             }
         }
         request.enableAutoRead?.let { target ->
@@ -103,7 +98,6 @@ internal class WebChatInputSettingsBridge(
             val matches =
                 (request.enableThinkingMode == null || snapshot.enableThinkingMode == request.enableThinkingMode) &&
                     (request.thinkingOptionId == null || snapshot.thinkingOptionId == request.thinkingOptionId) &&
-                    (request.enableMemoryAutoUpdate == null || snapshot.enableMemoryAutoUpdate == request.enableMemoryAutoUpdate) &&
                     (request.enableAutoRead == null || snapshot.enableAutoRead == request.enableAutoRead) &&
                     (request.enableMaxContextMode == null || snapshot.enableMaxContextMode == request.enableMaxContextMode) &&
                     (request.enableTools == null || snapshot.enableTools == request.enableTools) &&

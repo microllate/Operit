@@ -19,7 +19,8 @@ import com.ai.assistance.operit.data.preferences.UserPreferencesManager
 data class AiMarkdownTextLayoutSettings(
     val lineHeightMultiplier: Float = 1f,
     val letterSpacingSp: Float = 0f,
-    val paragraphSpacingDp: Float = 12f
+    val paragraphSpacingDp: Float = 12f,
+    val replyLayout: Boolean = false
 )
 
 val LocalAiMarkdownTextLayoutSettings = compositionLocalOf {
@@ -38,7 +39,8 @@ fun ProvideAiMarkdownTextLayoutSettings(content: @Composable () -> Unit) {
         AiMarkdownTextLayoutSettings(
             lineHeightMultiplier = lineHeightMultiplier,
             letterSpacingSp = letterSpacing,
-            paragraphSpacingDp = paragraphSpacing
+            paragraphSpacingDp = paragraphSpacing,
+            replyLayout = true,
         )
     }
 

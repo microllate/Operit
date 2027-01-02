@@ -81,7 +81,7 @@ object ProviderUsageNormalizer {
     const val SOURCE_MNN = "mnn"
     const val SOURCE_TOOLPKG = "toolpkg_js"
 
-    /** OpenAI chat/completions 系（含 DeepSeek、Kimi、Qwen、Mistral 等兼容端点）。
+    /** OpenAI chat/completions 系。
      *  单次上报即该 attempt 的完整最终 usage → [completeSnapshot] = true。 */
     fun openAiChatCompletions(
         usage: JSONObject?,

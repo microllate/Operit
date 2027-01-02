@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.DisableSelection
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.LocalContentColor
@@ -26,12 +28,23 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.requireLayoutCoordinates
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.relocation.BringIntoViewModifierNode
+import androidx.compose.ui.relocation.bringIntoView
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -891,11 +904,12 @@ fun StreamMarkdownRenderer(
     // 使用传入的state或创建新的state。静态内容完成过解析时，创建组合阶段直接
     // 带入缓存节点；LazyColumn 首帧用空节点测量会形成 0 高度 item，节点离开活跃组合后
     // 后台解析结果无法驱动当前可见项重新布局。
-    val rendererState = state ?: remember(content) {
-        StreamMarkdownRendererState().also { newState ->
-            val cachedNodes = MarkdownNodeCache.get(content)
-            if (cachedNodes != null) {
-                newState.replaceStaticNodes(rendererId, cachedNodes)
+    // Chat rows supply their own state. Seed those too, before the first lazy-list
+    // measurement, without overwriting a live stream or its completed nodes.
+    val rendererState = remember(content, state) {
+        (state ?: StreamMarkdownRendererState()).also { initial ->
+            if (initial.nodes.isEmpty() && initial.renderNodes.isEmpty()) {
+                MarkdownNodeCache.get(content)?.let { initial.replaceStaticNodes(rendererId, it) }
             }
         }
     }
@@ -1009,6 +1023,7 @@ private fun AnimatedNode(
     xmlStream: Stream<String>?,
     enableDialogs: Boolean,
     fillMaxWidth: Boolean,
+    onImageClick: (() -> Unit)? = null,
     isLastNode: Boolean = false
 ) {
     // alpha 动画状态在这里，变化只影响这个 Composable 的作用域
@@ -1033,10 +1048,60 @@ private fun AnimatedNode(
             index = index,
             xmlRenderer = xmlRenderer,
             xmlStream = xmlStream,
+            onImageClick = onImageClick,
             enableDialogs = enableDialogs,
             fillMaxWidth = fillMaxWidth,
             isLastNode = isLastNode
         )
+    }
+}
+
+private data object KeepSelectionInPlace : ModifierNodeElement<SelectionPositionNode>() {
+    override fun create() = SelectionPositionNode()
+    override fun update(node: SelectionPositionNode) = Unit
+}
+
+private class SelectionPositionNode : Modifier.Node(), BringIntoViewModifierNode {
+    override suspend fun bringIntoView(
+        childCoordinates: LayoutCoordinates,
+        boundsProvider: () -> Rect?
+    ) {
+        // Long-press focuses the whole selection container, not the word under the finger.
+        if (!isAttached || !childCoordinates.isAttached) return
+        if (childCoordinates === requireLayoutCoordinates()) return
+
+        // Preserve relocation for independently focused descendants, e.g. links.
+        bringIntoView relocate@{
+            if (!isAttached || !childCoordinates.isAttached) return@relocate null
+            val bounds = boundsProvider() ?: return@relocate null
+            val origin = requireLayoutCoordinates().localPositionOf(childCoordinates, Offset.Zero)
+            bounds.translate(origin)
+        }
+    }
+}
+
+// A different identity on lazy slot reuse, but a stable composite hash for rememberSaveable
+// descendants when the same message returns to the viewport.
+private class SelectionLifetime {
+    override fun hashCode(): Int = 0
+}
+
+@Composable
+internal fun ChatBodySelection(content: @Composable () -> Unit) {
+    if (LocalChatTextSelection.current) {
+        val modifier = if (LocalInputModeManager.current.inputMode == InputMode.Touch) {
+            KeepSelectionInPlace
+        } else {
+            Modifier
+        }
+        // Foundation 1.10.4 can reuse a toolbar node whose derived menu still observes
+        // the previous SelectionManager. Keep them together across normal recompositions,
+        // but recreate the selection subtree when the slot gets a new remember scope.
+        key(remember { SelectionLifetime() }) {
+            SelectionContainer(modifier = modifier) { content() }
+        }
+    } else {
+        content()
     }
 }
 
@@ -1055,6 +1120,19 @@ private fun UnifiedMarkdownCanvas(
     modifier: Modifier = Modifier,
     fillMaxWidth: Boolean = true,
 ) {
+    var imagePreview by remember(rendererId) { mutableStateOf<Pair<List<MarkdownPreviewImage>, Int>?>(null) }
+
+    fun openImagePreview(nodeIndex: Int) {
+        val images = nodes.mapIndexedNotNull { index, node ->
+            if (node.type != MarkdownProcessorType.IMAGE) return@mapIndexedNotNull null
+            parseMarkdownPreviewImage(node.content)?.let { index to it }
+        }
+        val initialPage = images.indexOfFirst { it.first == nodeIndex }
+        if (initialPage >= 0) {
+            imagePreview = images.map { it.second } to initialPage
+        }
+    }
+
     val lastRenderableIndex = run {
         val idx = nodes.indexOfLast { it.content.isNotEmpty() || it.children.isNotEmpty() }
         if (idx >= 0) idx else nodes.lastIndex
@@ -1077,52 +1155,77 @@ private fun UnifiedMarkdownCanvas(
         remember(groupingKey, rendererId, nodeGrouper) {
             nodeGrouper.group(nodes, rendererId)
         }
-    Column(modifier = modifier) {
-        groupedItems.forEach { item ->
-            when (item) {
-                is MarkdownGroupedItem.Single -> {
-                    val index = item.index
-                    val node = nodes.getOrNull(index) ?: return@forEach
-                    val nodeKey = nodeKeyForIndex(index)
-                    key(nodeKey) {
-                        AnimatedNode(
-                            nodeKey = nodeKey,
-                            node = node,
-                            index = index,
-                            isVisible = nodeAnimationStates[nodeKey] ?: true,
-                            textColor = textColor,
-                            fontSize = fontSize,
-                            onLinkClick = onLinkClick,
-                            xmlRenderer = xmlRenderer,
-                            xmlStream = xmlStreamsByIndex[index],
-                            enableDialogs = enableDialogs,
-                            fillMaxWidth = fillMaxWidth,
-                            isLastNode = index == lastRenderableIndex,
-                        )
+    ChatBodySelection {
+        Column(modifier = modifier) {
+            groupedItems.forEach { item ->
+                when (item) {
+                    is MarkdownGroupedItem.Single -> {
+                        val index = item.index
+                        val node = nodes.getOrNull(index) ?: return@forEach
+                        val nodeKey = nodeKeyForIndex(index)
+                        key(nodeKey) {
+                            val renderNode: @Composable () -> Unit = {
+                                AnimatedNode(
+                                    nodeKey = nodeKey,
+                                    node = node,
+                                    index = index,
+                                    isVisible = nodeAnimationStates[nodeKey] ?: true,
+                                    textColor = textColor,
+                                    fontSize = fontSize,
+                                    onLinkClick = onLinkClick,
+                                    xmlRenderer = xmlRenderer,
+                                    xmlStream = xmlStreamsByIndex[index],
+                                    onImageClick = if (enableDialogs && node.type == MarkdownProcessorType.IMAGE) {
+                                        { openImagePreview(index) }
+                                    } else {
+                                        null
+                                    },
+                                    enableDialogs = enableDialogs,
+                                    fillMaxWidth = fillMaxWidth,
+                                    isLastNode = index == lastRenderableIndex,
+                                )
+                            }
+                            when (node.type) {
+                                MarkdownProcessorType.PLAIN_TEXT,
+                                MarkdownProcessorType.HEADER,
+                                MarkdownProcessorType.ORDERED_LIST,
+                                MarkdownProcessorType.UNORDERED_LIST,
+                                MarkdownProcessorType.BLOCK_QUOTE,
+                                MarkdownProcessorType.HTML_BREAK -> renderNode()
+                                else -> DisableSelection { renderNode() }
+                            }
+                        }
                     }
-                }
 
-                is MarkdownGroupedItem.Group -> {
-                    val groupKey = "group-$rendererId-${item.stableKey}"
-                    val firstNodeKey = nodeKeyForIndex(item.startIndex)
-                    key(groupKey) {
-                        nodeGrouper.RenderGroup(
-                            group = item,
-                            nodes = nodes,
-                            rendererId = rendererId,
-                            isVisible = nodeAnimationStates[firstNodeKey] ?: true,
-                            isLastNode = item.endIndexInclusive == lastRenderableIndex,
-                            modifier = if (fillMaxWidth) Modifier.fillMaxWidth() else Modifier,
-                            textColor = textColor,
-                            onLinkClick = onLinkClick,
-                            xmlRenderer = xmlRenderer,
-                            xmlStreamResolver = { idx -> xmlStreamsByIndex[idx] },
-                            fillMaxWidth = fillMaxWidth,
-                            fontSize = fontSize,
-                        )
+                    is MarkdownGroupedItem.Group -> {
+                        val groupKey = "group-$rendererId-${item.stableKey}"
+                        val firstNodeKey = nodeKeyForIndex(item.startIndex)
+                        key(groupKey) {
+                            DisableSelection {
+                                nodeGrouper.RenderGroup(
+                                    group = item,
+                                    nodes = nodes,
+                                    rendererId = rendererId,
+                                    isVisible = nodeAnimationStates[firstNodeKey] ?: true,
+                                    isLastNode = item.endIndexInclusive == lastRenderableIndex,
+                                    modifier = if (fillMaxWidth) Modifier.fillMaxWidth() else Modifier,
+                                    textColor = textColor,
+                                    onLinkClick = onLinkClick,
+                                    xmlRenderer = xmlRenderer,
+                                    xmlStreamResolver = { idx -> xmlStreamsByIndex[idx] },
+                                    fillMaxWidth = fillMaxWidth,
+                                    fontSize = fontSize,
+                                )
+                            }
+                        }
                     }
                 }
             }
+        }
+    }
+    if (enableDialogs) {
+        imagePreview?.let { (images, initialPage) ->
+            FullScreenImageDialog(images, initialPage) { imagePreview = null }
         }
     }
 }

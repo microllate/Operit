@@ -53,6 +53,10 @@ class ShowerVideoRenderer {
 
     fun attach(surface: Surface, videoWidth: Int, videoHeight: Int) {
         synchronized(lock) {
+            if (this.width != videoWidth || this.height != videoHeight) {
+                csd0 = null
+                csd1 = null
+            }
             this.surface = surface
             this.width = videoWidth
             this.height = videoHeight
@@ -110,6 +114,9 @@ class ShowerVideoRenderer {
                         csd1 = packet
                     }
                 } else {
+                    if (pendingFrames.size >= 60) {
+                        pendingFrames.removeAt(0)
+                    }
                     pendingFrames.add(packet)
                 }
 
@@ -216,26 +223,31 @@ class ShowerVideoRenderer {
 
         if (Build.VERSION.SDK_INT < 26) return null
 
-        return withContext(Dispatchers.Main) {
+        val copiedBitmap = withContext(Dispatchers.Main) {
             val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-            suspendCancellableCoroutine { cont ->
+            val ok = suspendCancellableCoroutine<Boolean> { cont ->
                 val handler = Handler(Looper.getMainLooper())
                 PixelCopy.request(s, bitmap, { result ->
-                    if (result == PixelCopy.SUCCESS) {
-                        try {
-                            val baos = ByteArrayOutputStream()
-                            bitmap.compress(Bitmap.CompressFormat.PNG, 100, baos)
-                            cont.resume(baos.toByteArray())
-                        } catch (e: Exception) {
-                            cont.resume(null)
-                        } finally {
-                            bitmap.recycle()
-                        }
-                    } else {
-                        bitmap.recycle()
-                        cont.resume(null)
-                    }
+                    cont.resume(result == PixelCopy.SUCCESS)
                 }, handler)
+            }
+            if (ok) {
+                bitmap
+            } else {
+                bitmap.recycle()
+                null
+            }
+        } ?: return null
+
+        return withContext(Dispatchers.Default) {
+            try {
+                val baos = ByteArrayOutputStream()
+                copiedBitmap.compress(Bitmap.CompressFormat.PNG, 100, baos)
+                baos.toByteArray()
+            } catch (_: Exception) {
+                null
+            } finally {
+                copiedBitmap.recycle()
             }
         }
     }
@@ -253,6 +265,10 @@ class ShowerVideoRenderer {
             val format = MediaFormat.createVideoFormat("video/avc", width, height)
             format.setByteBuffer("csd-0", ByteBuffer.wrap(csd0Annexb))
             format.setByteBuffer("csd-1", ByteBuffer.wrap(csd1Annexb))
+            runCatching { format.setInteger(MediaFormat.KEY_PRIORITY, 0) }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                runCatching { format.setInteger(MediaFormat.KEY_LOW_LATENCY, 1) }
+            }
 
             val dec = MediaCodec.createDecoderByType("video/avc")
             dec.configure(format, s, null, 0)

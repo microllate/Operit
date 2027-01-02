@@ -1,127 +1,114 @@
 package com.ai.assistance.operit.ui.features.chat.components
 
+import android.content.Intent
 import android.widget.Toast
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.StartOffset
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.keyframes
-import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListLayoutInfo
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.filled.AccountTree
+import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.filled.Reply
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Summarize
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import com.ai.assistance.operit.ui.main.components.LocalIsCurrentScreen
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.LocalPinnableContainer
 import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.PopupProperties
 import com.ai.assistance.operit.R
+import com.ai.assistance.operit.api.chat.llmprovider.MediaLinkParser
 import com.ai.assistance.operit.data.model.AiReference
 import com.ai.assistance.operit.data.model.ChatMessage
 import com.ai.assistance.operit.data.model.ChatMessageDisplayMode
 import com.ai.assistance.operit.data.model.ChatMessageLocatorPreview
-
-import androidx.compose.ui.window.PopupProperties
-
-import androidx.compose.material.icons.filled.AutoFixHigh
-
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.Reply
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.AccountTree
-import androidx.compose.material.icons.filled.Summarize
-import androidx.compose.ui.draw.alpha
-import com.ai.assistance.operit.api.chat.llmprovider.MediaLinkParser
 import com.ai.assistance.operit.plugins.chatmessage.ChatMessageMenuDialogRequest
 import com.ai.assistance.operit.plugins.chatmessage.ChatMessageMenuItemDefinition
 import com.ai.assistance.operit.plugins.chatmessage.ChatMessageMenuItemParams
 import com.ai.assistance.operit.plugins.chatmessage.ChatMessageMenuItemRegistry
 import com.ai.assistance.operit.ui.common.composedsl.ToolPkgComposeDslDialogHost
 import com.ai.assistance.operit.ui.common.icons.MaterialIconNameResolver
-import com.ai.assistance.operit.ui.common.markdown.markdownToPlainTextForCopy
-import com.ai.assistance.operit.ui.features.chat.components.style.cursor.CursorStyleChatMessage
+import com.ai.assistance.operit.ui.common.markdown.LocalChatTextSelection
 import com.ai.assistance.operit.ui.features.chat.components.style.bubble.BubbleImageStyleConfig
 import com.ai.assistance.operit.ui.features.chat.components.style.bubble.BubbleStyleChatMessage
+import com.ai.assistance.operit.ui.features.chat.components.style.cursor.CursorStyleChatMessage
 import com.ai.assistance.operit.ui.theme.LocalThemePreferenceSnapshot
 import com.ai.assistance.operit.util.AppLogger
 import com.ai.assistance.operit.util.ChatMarkupRegex
-import com.ai.assistance.operit.util.LatexMathMlConverter
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import kotlin.math.roundToInt
-import kotlinx.coroutines.Dispatchers
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
  * 清理复制文本中的内部标记，保留Markdown格式和纯文本内容
@@ -196,11 +183,52 @@ enum class ChatStyle {
     BUBBLE
 }
 
+private val chatEndSpacing = 16.dp
+private val followAnimation = tween<Float>(durationMillis = 110, easing = LinearOutSlowInEasing)
+
+// While streaming, the only item after the reply is the fixed-height footer.
+// Index alone cannot tell how far a multi-screen reply extends below the viewport.
+private fun LazyListLayoutInfo.nearbyEndDistancePx(footerPx: Int): Int? {
+    val last = visibleItemsInfo.lastOrNull() ?: return null
+    val trailingPx = when (last.index) {
+        totalItemsCount - 1 -> 0
+        totalItemsCount - 2 -> footerPx
+        else -> return null
+    }
+    val distance = last.offset + last.size + trailingPx - (viewportEndOffset - afterContentPadding)
+    return distance.takeIf { it in 1..(viewportSize.height / 3) }
+}
+
+private class HistoryScrollConnection(
+    private val scroll: LazyListState,
+    private val onMove: (HistoryScrollConnection, Boolean, Boolean) -> Unit,
+) : NestedScrollConnection {
+    var loading = false
+    var requestedWindow: Pair<Long, Long>? = null
+
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+        val dy = consumed.y + available.y
+        if (dy == 0f || (!scroll.isScrollInProgress && available.y == 0f)) return Offset.Zero
+        val info = scroll.layoutInfo
+        val older = dy > 0f
+        val margin = (info.viewportEndOffset - info.viewportStartOffset) / 2
+        val nearEdge = if (older) {
+            scroll.firstVisibleItemIndex == 0 && scroll.firstVisibleItemScrollOffset <= margin
+        } else {
+            val last = info.visibleItemsInfo.lastOrNull() ?: return Offset.Zero
+            last.index >= info.totalItemsCount - 2 &&
+                last.offset + last.size <= info.viewportEndOffset + margin
+        }
+        onMove(this, older, nearEdge)
+        return Offset.Zero
+    }
+}
+
 @Composable
 fun ChatArea(
     chatHistory: List<ChatMessage>,
     currentChatId: String,
-    scrollState: ScrollState,
+    scrollState: LazyListState,
     aiReferences: List<AiReference> = emptyList(),
     isLoading: Boolean,
     enableDialogs: Boolean = true,
@@ -230,12 +258,14 @@ fun ChatArea(
     onInsertSummary: ((ChatMessage) -> Unit)? = null, // 添加插入总结回调参数
     onMentionRoleFromAvatar: ((String) -> Unit)? = null, // 长按角色头像提及
     autoScrollToBottom: Boolean = true,
+    bottomRequest: Int = 0,
+    onRequestBottom: () -> Unit,
     onAutoScrollToBottomChange: ((Boolean) -> Unit)? = null,
     hasOlderDisplayHistory: Boolean = false,
     hasNewerDisplayHistory: Boolean = false,
     isLoadingDisplayWindow: Boolean = false,
-    onLoadOlderDisplayWindow: (() -> Unit)? = null,
-    onLoadNewerDisplayWindow: (() -> Unit)? = null,
+    onLoadOlderDisplayWindow: (suspend (Long?) -> Boolean)? = null,
+    onLoadNewerDisplayWindow: (suspend (Long?) -> Boolean)? = null,
     onShowLatestDisplayWindow: (() -> Unit)? = null,
     loadMessageLocatorEntries: (suspend (String, String) -> List<ChatMessageLocatorPreview>)? = null,
     onRevealMessageForLocator: (suspend (Long) -> Boolean)? = null,
@@ -246,37 +276,79 @@ fun ChatArea(
     cursorUserBubbleWaterGlass: Boolean = false,
     bubbleUserBubbleLiquidGlass: Boolean = false,
     bubbleUserBubbleWaterGlass: Boolean = false,
-    bubbleAiBubbleLiquidGlass: Boolean = false,
-    bubbleAiBubbleWaterGlass: Boolean = false,
     isMultiSelectMode: Boolean = false, // 是否处于多选模式
     selectedMessageIndices: Set<Int> = emptySet(), // 已选中的消息索引集合
     onToggleMultiSelectMode: ((Int?) -> Unit)? = null, // 切换多选模式的回调，可传入要初始选中的消息索引
     onToggleMessageSelection: ((Int) -> Unit)? = null, // 切换消息选中状态的回调
     horizontalPadding: Dp = 16.dp, // 水平内边距，可自定义
     bubbleUserImageStyle: BubbleImageStyleConfig? = null,
-    bubbleAiImageStyle: BubbleImageStyleConfig? = null,
     bubbleUserRoundedCornersEnabled: Boolean = true,
-    bubbleAiRoundedCornersEnabled: Boolean = true,
     bubbleUserContentPaddingLeft: Float = 12f,
     bubbleUserContentPaddingRight: Float = 12f,
-    bubbleAiContentPaddingLeft: Float = 12f,
-    bubbleAiContentPaddingRight: Float = 12f,
     showChatFloatingDotsAnimation: Boolean = true,
 ) {
     val context = LocalContext.current
-    val density = LocalDensity.current
     val coroutineScope = rememberCoroutineScope()
     val themeSnapshot = LocalThemePreferenceSnapshot.current
     val showMessageTokenStats = themeSnapshot.showMessageTokenStats
     val showMessageTimingStats = themeSnapshot.showMessageTimingStats
     val showMessageTokenSpeed = themeSnapshot.showMessageTokenSpeed
     val showMessageTimestamp = themeSnapshot.showMessageTimestamp
-    var viewportHeightPx by remember { mutableStateOf(0) }
-    val messageAnchors = remember(currentChatId) { mutableStateMapOf<Long, ChatScrollMessageAnchor>() }
-    var pendingJumpToMessageTimestamp by remember(currentChatId) { mutableStateOf<Long?>(null) }
+    val timeZoneId = rememberChatTimeZoneId()
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
+    val isCurrentScreen = LocalIsCurrentScreen.current && lifecycleState.isAtLeast(Lifecycle.State.STARTED)
+    var pendingJumpToMessageTimestamp by remember(currentChatId, isCurrentScreen, bottomRequest) { mutableStateOf<Long?>(null) }
     val lastMessage = chatHistory.lastOrNull()
-    val pendingTargetAnchor =
-        pendingJumpToMessageTimestamp?.let { targetTimestamp -> messageAnchors[targetTimestamp] }
+    val pagingScope = key(currentChatId, scrollState) { rememberCoroutineScope() }
+    val messageKeys = remember(currentChatId, chatHistory) {
+        val occurrences = mutableMapOf<Long, Int>()
+        chatHistory.map { message ->
+            val occurrence = occurrences[message.timestamp] ?: 0
+            occurrences[message.timestamp] = occurrence + 1
+            "$currentChatId:${message.timestamp}:$occurrence"
+        }
+    }
+    val window = chatHistory.firstOrNull()?.let { it.timestamp to chatHistory.last().timestamp }
+    val requestPage = rememberUpdatedState<(HistoryScrollConnection, Boolean, Boolean) -> Unit> { connection, older, nearEdge ->
+        // Only gestures change follow mode. Prepending/removing a page also changes
+        // list indices, but that must never be interpreted as a scroll to the end.
+        if (older) pendingJumpToMessageTimestamp = null
+        val follow = !older && !scrollState.canScrollForward && !hasNewerDisplayHistory
+        if (follow != autoScrollToBottom) onAutoScrollToBottomChange?.invoke(follow)
+        val load = if (older) onLoadOlderDisplayWindow else onLoadNewerDisplayWindow
+        val canPage = if (older) hasOlderDisplayHistory else hasNewerDisplayHistory
+        if (nearEdge && !connection.loading && load != null && canPage && !isLoadingDisplayWindow &&
+            !isMultiSelectMode && window != null
+        ) {
+            if (connection.requestedWindow != window) {
+                connection.requestedWindow = window
+                connection.loading = true
+                pendingJumpToMessageTimestamp = null
+                // Preserve the opposite edge too: a summary page can be shorter than the viewport.
+                val visible = scrollState.layoutInfo.visibleItemsInfo
+                val edge = if (older) visible.lastOrNull { it.index in chatHistory.indices }
+                           else visible.firstOrNull { it.index in chatHistory.indices }
+                val visibleEdge = edge?.let { chatHistory[it.index].timestamp }
+                pagingScope.launch {
+                    var loaded = false
+                    try {
+                        loaded = load(visibleEdge)
+                    } finally {
+                        connection.loading = false
+                        if (!loaded) connection.requestedWindow = null
+                    }
+                }
+            }
+        }
+    }
+    val paging = remember(currentChatId, scrollState) {
+        HistoryScrollConnection(scrollState) { connection, older, nearEdge ->
+            requestPage.value(connection, older, nearEdge)
+        }
+    }
+    androidx.compose.runtime.SideEffect {
+        if (paging.requestedWindow != window) paging.requestedWindow = null
+    }
     var hasLastAiMessageStartedStreaming by remember(lastMessage?.timestamp) {
         mutableStateOf(lastMessage?.run { sender == "ai" && content.isNotBlank() } == true)
     }
@@ -288,23 +360,67 @@ fun ChatArea(
         }
     }
 
-    val lastMessageContentLength = lastMessage?.content?.length
+    // One owner for following the list: the editor, message insertion and the measured
+    // footer can change independently of model events (including before the first token).
+    val followLatest = isCurrentScreen && autoScrollToBottom && !isLoadingDisplayWindow &&
+        pendingJumpToMessageTimestamp == null
+    val isLatestMessageVisible = messagesCount > 0 && !hasNewerDisplayHistory
+    // Resizing may evict a renderer, causing the whole reply to replay on re-entry.
+    val previousReplyIndex = remember(chatHistory) {
+        (chatHistory.lastIndex - 1 downTo 0).firstOrNull { chatHistory[it].sender == "ai" } ?: -1
+    }
+    val showLoadingIndicator =
+        isLatestMessageVisible &&
+            isLoading &&
+            (
+                lastMessage?.sender == "user" ||
+                    lastMessage?.let {
+                        it.sender == "ai" &&
+                            it.content.isBlank() &&
+                            !hasLastAiMessageStartedStreaming
+                    } == true
+            )
+    val streamingReply by rememberUpdatedState(isLoading && !showLoadingIndicator && lastMessage?.sender == "ai")
+    val footerPx = with(LocalDensity.current) { chatEndSpacing.roundToPx() }
     LaunchedEffect(
-        autoScrollToBottom,
-        messagesCount,
-        hasNewerDisplayHistory,
-        isLoadingDisplayWindow,
-        lastMessageContentLength,
+        scrollState, currentChatId, followLatest, hasNewerDisplayHistory,
+        messagesCount, lastMessage?.timestamp, bottomRequest, footerPx,
     ) {
-        if (
-            autoScrollToBottom &&
-                hasNewerDisplayHistory &&
-                !isLoadingDisplayWindow &&
-                onShowLatestDisplayWindow != null
+        if (!followLatest) return@LaunchedEffect
+        if (hasNewerDisplayHistory) {
+            onShowLatestDisplayWindow?.invoke()
+            return@LaunchedEffect
+        }
+        if (messagesCount == 0) return@LaunchedEffect
+
+        // The footer follows all messages. Target it even when the previous row is taller
+        // than the viewport or the editor is still changing height after submit.
+        // A fling or a cancelled animation must not cancel the layout observer.
+        if (scrollState.canScrollForward || scrollState.isScrollInProgress ||
+            scrollState.layoutInfo.totalItemsCount != messagesCount + 1
         ) {
-            onShowLatestDisplayWindow.invoke()
-        } else if (autoScrollToBottom && messagesCount > 0) {
-            pendingJumpToMessageTimestamp = lastMessage?.timestamp
+            launch { scrollState.scrollToItem(messagesCount) }.join()
+        }
+        var previousHeight = scrollState.layoutInfo.viewportSize.height
+        snapshotFlow {
+            scrollState.layoutInfo.takeIf { info ->
+                info.viewportSize.height > 0 && info.totalItemsCount == messagesCount + 1 &&
+                    !scrollState.isScrollInProgress &&
+                    pendingJumpToMessageTimestamp == null
+            }
+        }.collect { layout ->
+            if (layout == null || scrollState.isScrollInProgress) return@collect
+            val resized = previousHeight != layout.viewportSize.height
+            previousHeight = layout.viewportSize.height
+            if (!scrollState.canScrollForward) return@collect
+            // Animate output growth, not viewport resizing during keyboard transitions.
+            val delta = if (streamingReply && !resized) layout.nearbyEndDistancePx(footerPx) else null
+            if (delta != null) {
+                // Finish one measured increment before observing further growth.
+                launch { scrollState.animateScrollBy(delta.toFloat(), followAnimation) }.join()
+            } else {
+                scrollState.requestScrollToItem(messagesCount)
+            }
         }
     }
 
@@ -313,27 +429,18 @@ fun ChatArea(
         messagesCount,
         chatHistory.firstOrNull()?.timestamp,
         chatHistory.lastOrNull()?.timestamp,
-        pendingTargetAnchor,
-        scrollState.maxValue,
     ) {
-        val targetTimestamp = pendingJumpToMessageTimestamp ?: return@LaunchedEffect
-        val targetIndex = chatHistory.indexOfFirst { it.timestamp == targetTimestamp }
-        if (targetIndex < 0) {
-            return@LaunchedEffect
+        val target = pendingJumpToMessageTimestamp ?: return@LaunchedEffect
+        val index = chatHistory.indexOfFirst { it.timestamp == target }
+        if (index < 0) return@LaunchedEffect
+        val latest = index == messagesCount - 1 && !hasNewerDisplayHistory
+        onAutoScrollToBottomChange?.invoke(latest)
+        try {
+            // The follow effect owns the footer once this locator request clears.
+            if (!latest) scrollState.animateScrollToItem(index)
+        } finally {
+            if (pendingJumpToMessageTimestamp == target) pendingJumpToMessageTimestamp = null
         }
-
-        val targetAnchor = pendingTargetAnchor ?: return@LaunchedEffect
-        val isActualLatestMessage = targetIndex == messagesCount - 1 && !hasNewerDisplayHistory
-        onAutoScrollToBottomChange?.invoke(isActualLatestMessage)
-
-        if (targetIndex == messagesCount - 1) {
-            scrollState.animateScrollTo(scrollState.maxValue)
-        } else {
-            val targetOffset =
-                targetAnchor.absoluteTopPx.roundToInt().coerceIn(0, scrollState.maxValue)
-            scrollState.animateScrollTo(targetOffset)
-        }
-        pendingJumpToMessageTimestamp = null
     }
 
     LaunchedEffect(lastMessage?.timestamp, lastMessage?.contentStream) {
@@ -356,217 +463,135 @@ fun ChatArea(
         }
     }
 
-    LaunchedEffect(
-        messagesCount,
-        chatHistory.firstOrNull()?.timestamp,
-        chatHistory.lastOrNull()?.timestamp,
-    ) {
-        val visibleTimestamps = chatHistory.mapTo(mutableSetOf()) { it.timestamp }
-        messageAnchors.keys
-            .toList()
-            .filterNot { it in visibleTimestamps }
-            .forEach(messageAnchors::remove)
-    }
-
-    val isLatestMessageVisible = messagesCount > 0 && !hasNewerDisplayHistory
-    val showLoadingIndicator =
-        isLatestMessageVisible &&
-            isLoading &&
-            (
-                lastMessage?.sender == "user" ||
-                    lastMessage?.let {
-                        it.sender == "ai" &&
-                            it.content.isBlank() &&
-                            !hasLastAiMessageStartedStreaming
-                    } == true
-            )
     val shouldHideLastAiMessage =
         isLatestMessageVisible &&
             showLoadingIndicator &&
             chatStyle == ChatStyle.BUBBLE &&
             lastMessage?.sender == "ai"
-    Box(
-        modifier =
-            modifier
-                .background(Color.Transparent)
-                .onGloballyPositioned { coordinates ->
-                    viewportHeightPx = coordinates.size.height
-                },
-    ) {
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = horizontalPadding)
-                    .verticalScroll(scrollState)
-                    .background(Color.Transparent)
-                    .padding(top = topPadding, bottom = bottomPadding),
+    Box(modifier = modifier.background(Color.Transparent)) {
+        LazyColumn(
+            state = scrollState,
+            // Keep the transparent input/status area outside the viewport even before scrolling.
+            modifier = Modifier
+                .matchParentSize()
+                .padding(start = horizontalPadding, end = horizontalPadding, bottom = bottomPadding)
+                .clipToBounds()
+                .nestedScroll(paging),
+            contentPadding = PaddingValues(top = topPadding),
         ) {
-            if (hasOlderDisplayHistory) {
-                Text(
-                    text = stringResource(id = R.string.load_more_history),
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                onAutoScrollToBottomChange?.invoke(false)
-                                if (!isLoadingDisplayWindow) {
-                                    onLoadOlderDisplayWindow?.invoke()
-                                }
-                            }
-                            .padding(vertical = 16.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color.Gray,
-                    textAlign = TextAlign.Center,
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-            }
-
-            val timestampKeyOccurrences = mutableMapOf<Long, Int>()
-            chatHistory.forEachIndexed { actualIndex, message ->
-                val isLastAiMessage = actualIndex == messagesCount - 1 && message.sender == "ai"
-                val shouldHide = shouldHideLastAiMessage && isLastAiMessage
-                val timestampKeyOccurrence = timestampKeyOccurrences[message.timestamp] ?: 0
-                timestampKeyOccurrences[message.timestamp] = timestampKeyOccurrence + 1
-
-                key(message.timestamp, timestampKeyOccurrence) {
-                    Box(
-                        modifier =
-                            Modifier.onGloballyPositioned { coordinates ->
-                                messageAnchors[message.timestamp] =
-                                    ChatScrollMessageAnchor(
-                                        absoluteTopPx = coordinates.positionInParent().y,
-                                        heightPx = coordinates.size.height,
-                                    )
-                            },
-                    ) {
-                        MessageItem(
-                            index = actualIndex,
-                            currentChatId = currentChatId,
-                            message = message,
-                            enableDialogs = enableDialogs,
-                            userMessageColor = userMessageColor,
-                            aiMessageColor = aiMessageColor,
-                            userTextColor = userTextColor,
-                            aiTextColor = aiTextColor,
-                            systemMessageColor = systemMessageColor,
-                            systemTextColor = systemTextColor,
-                            thinkingBackgroundColor = thinkingBackgroundColor,
-                            thinkingTextColor = thinkingTextColor,
-                            onSelectMessageToEdit = onSelectMessageToEdit,
-                            onCopyMessage = onCopyMessage,
-                            onDeleteMessage = onDeleteMessage,
-                            onDeleteCurrentMessageVariant = onDeleteCurrentMessageVariant,
-                            onDeleteMessagesFrom = onDeleteMessagesFrom,
-                            onRollbackToMessage = onRollbackToMessage,
-                            onRegenerateMessage = onRegenerateMessage,
-                            onSwitchMessageVariant = onSwitchMessageVariant,
-                            onSpeakMessage = onSpeakMessage,
-                            onReplyToMessage = onReplyToMessage,
-                            onToggleFavoriteMessage = onToggleFavoriteMessage,
-                            onCreateBranch = onCreateBranch,
-                            onInsertSummary = onInsertSummary,
-                            onMentionRoleFromAvatar = onMentionRoleFromAvatar,
-                            chatStyle = chatStyle,
-                            showMessageTokenStats = showMessageTokenStats,
-                            showMessageTimingStats = showMessageTimingStats,
-                            showMessageTokenSpeed = showMessageTokenSpeed,
-                            showMessageTimestamp = showMessageTimestamp,
-                            cursorUserBubbleLiquidGlass = cursorUserBubbleLiquidGlass,
-                            cursorUserBubbleWaterGlass = cursorUserBubbleWaterGlass,
-                            bubbleUserBubbleLiquidGlass = bubbleUserBubbleLiquidGlass,
-                            bubbleUserBubbleWaterGlass = bubbleUserBubbleWaterGlass,
-                            bubbleAiBubbleLiquidGlass = bubbleAiBubbleLiquidGlass,
-                            bubbleAiBubbleWaterGlass = bubbleAiBubbleWaterGlass,
-                            isHidden = shouldHide,
-                            isMultiSelectMode = isMultiSelectMode,
-                            isSelected = selectedMessageIndices.contains(actualIndex),
-                            onToggleSelection = { onToggleMessageSelection?.invoke(actualIndex) },
-                            onToggleMultiSelectMode = onToggleMultiSelectMode,
-                            messageIndex = actualIndex,
-                            bubbleUserImageStyle = bubbleUserImageStyle,
-                            bubbleAiImageStyle = bubbleAiImageStyle,
-                            bubbleUserRoundedCornersEnabled = bubbleUserRoundedCornersEnabled,
-                            bubbleAiRoundedCornersEnabled = bubbleAiRoundedCornersEnabled,
-                            bubbleUserContentPaddingLeft = bubbleUserContentPaddingLeft,
-                            bubbleUserContentPaddingRight = bubbleUserContentPaddingRight,
-                            bubbleAiContentPaddingLeft = bubbleAiContentPaddingLeft,
-                            bubbleAiContentPaddingRight = bubbleAiContentPaddingRight,
-                        )
+            items(count = messagesCount, key = { messageKeys[it] }) { actualIndex ->
+                val message = chatHistory[actualIndex]
+                // Keep at most two already composed AI rows alive while following the end.
+                if (followLatest && isLatestMessageVisible && message.sender == "ai" &&
+                    (actualIndex == messagesCount - 1 || actualIndex == previousReplyIndex)
+                ) {
+                    val container = LocalPinnableContainer.current
+                    DisposableEffect(container) {
+                        val handle = container?.pin()
+                        onDispose { handle?.release() }
                     }
                 }
-
-                Spacer(modifier = Modifier.height(8.dp))
+                val shouldHide = shouldHideLastAiMessage && actualIndex == messagesCount - 1
+                Column {
+                    MessageItem(
+                        index = actualIndex,
+                        currentChatId = currentChatId,
+                        message = message,
+                        enableDialogs = enableDialogs,
+                        userMessageColor = userMessageColor,
+                        aiMessageColor = aiMessageColor,
+                        userTextColor = userTextColor,
+                        aiTextColor = aiTextColor,
+                        systemMessageColor = systemMessageColor,
+                        systemTextColor = systemTextColor,
+                        thinkingBackgroundColor = thinkingBackgroundColor,
+                        thinkingTextColor = thinkingTextColor,
+                        onSelectMessageToEdit = onSelectMessageToEdit,
+                        onCopyMessage = onCopyMessage,
+                        onDeleteMessage = onDeleteMessage,
+                        onDeleteCurrentMessageVariant = onDeleteCurrentMessageVariant,
+                        onDeleteMessagesFrom = onDeleteMessagesFrom,
+                        onRollbackToMessage = onRollbackToMessage,
+                        onRegenerateMessage = onRegenerateMessage,
+                        onSwitchMessageVariant = onSwitchMessageVariant,
+                        onSpeakMessage = onSpeakMessage,
+                        onReplyToMessage = onReplyToMessage,
+                        onToggleFavoriteMessage = onToggleFavoriteMessage,
+                        onCreateBranch = onCreateBranch,
+                        onInsertSummary = onInsertSummary,
+                        onMentionRoleFromAvatar = onMentionRoleFromAvatar,
+                        chatStyle = chatStyle,
+                        showMessageTokenStats = showMessageTokenStats,
+                        showMessageTimingStats = showMessageTimingStats,
+                        showMessageTokenSpeed = showMessageTokenSpeed,
+                        showMessageTimestamp = showMessageTimestamp,
+                        timeZoneId = timeZoneId,
+                        cursorUserBubbleLiquidGlass = cursorUserBubbleLiquidGlass,
+                        cursorUserBubbleWaterGlass = cursorUserBubbleWaterGlass,
+                        bubbleUserBubbleLiquidGlass = bubbleUserBubbleLiquidGlass,
+                        bubbleUserBubbleWaterGlass = bubbleUserBubbleWaterGlass,
+                        isHidden = shouldHide,
+                        isMultiSelectMode = isMultiSelectMode,
+                        isSelected = selectedMessageIndices.contains(actualIndex),
+                        onToggleSelection = { onToggleMessageSelection?.invoke(actualIndex) },
+                        onToggleMultiSelectMode = onToggleMultiSelectMode,
+                        messageIndex = actualIndex,
+                        bubbleUserImageStyle = bubbleUserImageStyle,
+                        bubbleUserRoundedCornersEnabled = bubbleUserRoundedCornersEnabled,
+                        bubbleUserContentPaddingLeft = bubbleUserContentPaddingLeft,
+                        bubbleUserContentPaddingRight = bubbleUserContentPaddingRight,
+                    )
+                    if (actualIndex < messagesCount - 1 || showLoadingIndicator) {
+                        Spacer(modifier = Modifier.height(24.dp))
+                    }
+                }
             }
-
-            if (hasNewerDisplayHistory) {
-                Text(
-                    text = stringResource(id = R.string.load_newer_history),
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                if (!isLoadingDisplayWindow) {
-                                    onLoadNewerDisplayWindow?.invoke()
-                                }
-                            }
-                            .padding(vertical = 16.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color.Gray,
-                    textAlign = TextAlign.Center,
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-            }
-
-            if (showLoadingIndicator) {
-                when (chatStyle) {
-                    ChatStyle.BUBBLE -> {
-                        Column(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 0.dp)
-                                    .offset(y = (-24).dp),
-                        ) {
-                            Box(modifier = Modifier.padding(start = 16.dp)) {
-                                if (showChatFloatingDotsAnimation) {
-                                    LoadingDotsIndicator(aiTextColor)
+            item(key = "chat-end:$currentChatId") {
+                if (showLoadingIndicator) {
+                    when (chatStyle) {
+                        ChatStyle.BUBBLE -> {
+                            Column(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 0.dp)
+                                        .offset(y = (-24).dp),
+                            ) {
+                                Box(modifier = Modifier.padding(start = 16.dp)) {
+                                    if (showChatFloatingDotsAnimation) {
+                                        LoadingDotsIndicator(aiTextColor)
+                                    }
                                 }
                             }
                         }
-                    }
 
-                    ChatStyle.CURSOR -> {
-                        Column(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 0.dp),
-                        ) {
-                            Box(modifier = Modifier.padding(start = 16.dp)) {
-                                if (showChatFloatingDotsAnimation) {
-                                    LoadingDotsIndicator(aiTextColor)
+                        ChatStyle.CURSOR -> {
+                            Column(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 0.dp),
+                            ) {
+                                Box(modifier = Modifier.padding(start = 16.dp)) {
+                                    if (showChatFloatingDotsAnimation) {
+                                        LoadingDotsIndicator(aiTextColor)
+                                    }
                                 }
                             }
                         }
                     }
                 }
-            }
 
-            Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(chatEndSpacing))
+            }
         }
 
         ChatScrollNavigator(
             chatHistory = chatHistory,
             currentChatId = currentChatId,
             scrollState = scrollState,
-            messageAnchors = messageAnchors,
-            viewportHeightPx = viewportHeightPx,
-            autoScrollToBottom = autoScrollToBottom,
-            hasNewerDisplayHistory = hasNewerDisplayHistory,
             loadLocatorEntries = loadMessageLocatorEntries,
-            onRequestLatestMessages = onShowLatestDisplayWindow,
-            onAutoScrollToBottomChange = onAutoScrollToBottomChange,
+            onRequestBottom = onRequestBottom,
             onToggleFavoriteMessage = onToggleFavoriteMessage,
             onJumpToMessageTimestamp = { targetTimestamp ->
                 pendingJumpToMessageTimestamp = targetTimestamp
@@ -643,12 +668,11 @@ private fun MessageItem(
     showMessageTimingStats: Boolean = false,
     showMessageTokenSpeed: Boolean = false,
     showMessageTimestamp: Boolean = false,
+    timeZoneId: String,
     cursorUserBubbleLiquidGlass: Boolean = false,
     cursorUserBubbleWaterGlass: Boolean = false,
     bubbleUserBubbleLiquidGlass: Boolean = false,
     bubbleUserBubbleWaterGlass: Boolean = false,
-    bubbleAiBubbleLiquidGlass: Boolean = false,
-    bubbleAiBubbleWaterGlass: Boolean = false,
     isHidden: Boolean = false, // 新增参数控制隐藏
     isMultiSelectMode: Boolean = false, // 是否处于多选模式
     isSelected: Boolean = false, // 是否被选中
@@ -656,15 +680,14 @@ private fun MessageItem(
     onToggleMultiSelectMode: ((Int?) -> Unit)? = null, // 切换多选模式的回调，可传入要初始选中的消息索引
     messageIndex: Int, // 消息索引，用于进入多选时自动选中
     bubbleUserImageStyle: BubbleImageStyleConfig? = null,
-    bubbleAiImageStyle: BubbleImageStyleConfig? = null,
     bubbleUserRoundedCornersEnabled: Boolean = true,
-    bubbleAiRoundedCornersEnabled: Boolean = true,
     bubbleUserContentPaddingLeft: Float = 12f,
     bubbleUserContentPaddingRight: Float = 12f,
-    bubbleAiContentPaddingLeft: Float = 12f,
-    bubbleAiContentPaddingRight: Float = 12f,
 ) {
     var showContextMenu by remember { mutableStateOf(false) }
+    val imeInsets = WindowInsets.ime
+    val menuDensity = LocalDensity.current
+    var menuFocusable by remember { mutableStateOf(true) }
     var showMessageInfoDialog by remember { mutableStateOf(false) }
     var showHiddenUserMessageDialog by remember { mutableStateOf(false) }
     var showDeleteMessageConfirmDialog by remember { mutableStateOf(false) }
@@ -691,6 +714,27 @@ private fun MessageItem(
             message = message
         )
 
+    fun showCopyPreview() {
+        copyPreviewContent = MessageCopyContent(
+            markdownSource = cleanMessageContentForCopy(message.content),
+            xmlSource = cleanMessageContentForXmlCopy(message.content),
+        )
+        onCopyMessage?.invoke(message)
+    }
+
+    fun openMessageMenu() {
+        // Sample only on open: changing popup focus during IME animation can dismiss the menu.
+        menuFocusable = imeInsets.getBottom(menuDensity) == 0
+        pluginMenuItems = if (isHiddenUserMessage) {
+            emptyList()
+        } else {
+            ChatMessageMenuItemRegistry.createMenuItems(buildPluginMenuItemParams())
+        }
+        showContextMenu = true
+    }
+
+    val canSelectText = enableDialogs && isActionable && !isHidden && !isHiddenUserMessage && !isMultiSelectMode
+
     Box(
         modifier =
         Modifier
@@ -713,77 +757,102 @@ private fun MessageItem(
                         showHiddenUserMessageDialog = true
                     }
                 },
-                onLongClick = { 
-                    if (!isMultiSelectMode && isActionable) {
-                        pluginMenuItems =
-                            if (!isHiddenUserMessage) {
-                                ChatMessageMenuItemRegistry.createMenuItems(
-                                    buildPluginMenuItemParams()
-                                )
-                            } else {
-                                emptyList()
-                            }
-                        showContextMenu = true
-                    }
+                onDoubleClick = if (canSelectText) ::openMessageMenu else null,
+                onLongClick = if (!canSelectText && !isMultiSelectMode && isActionable) {
+                    ::openMessageMenu
+                } else {
+                    null
                 },
             ),
     ) {
         Column {
-            when (chatStyle) {
-                ChatStyle.CURSOR -> {
-                    CursorStyleChatMessage(
-                        message = message,
-                        userMessageColor = userMessageColor,
-                        userMessageLiquidGlassEnabled = cursorUserBubbleLiquidGlass,
-                        userMessageWaterGlassEnabled = cursorUserBubbleWaterGlass,
-                        aiMessageColor = aiMessageColor,
-                        userTextColor = userTextColor,
-                        aiTextColor = aiTextColor,
-                        systemMessageColor = systemMessageColor,
-                        systemTextColor = systemTextColor,
-                        thinkingBackgroundColor = thinkingBackgroundColor,
-                        thinkingTextColor = thinkingTextColor,
-                        supportToolMarkup = true,
-                        initialThinkingExpanded = false,
-                        onDeleteMessage = onDeleteMessage,
-                        index = index,
-                        enableDialogs = enableDialogs,
-                        onEditSummary = { summaryMessage ->
-                            onSelectMessageToEdit?.invoke(index, summaryMessage, "summary")
-                        }
-                    )
-                }
+            CompositionLocalProvider(LocalChatTextSelection provides canSelectText) {
+                when (chatStyle) {
+                    ChatStyle.CURSOR -> {
+                        CursorStyleChatMessage(
+                            message = message,
+                            userMessageColor = userMessageColor,
+                            userMessageLiquidGlassEnabled = cursorUserBubbleLiquidGlass,
+                            userMessageWaterGlassEnabled = cursorUserBubbleWaterGlass,
+                            aiMessageColor = aiMessageColor,
+                            userTextColor = userTextColor,
+                            aiTextColor = aiTextColor,
+                            systemMessageColor = systemMessageColor,
+                            systemTextColor = systemTextColor,
+                            thinkingBackgroundColor = thinkingBackgroundColor,
+                            thinkingTextColor = thinkingTextColor,
+                            supportToolMarkup = true,
+                            initialThinkingExpanded = false,
+                            onDeleteMessage = onDeleteMessage,
+                            index = index,
+                            enableDialogs = enableDialogs,
+                            onEditSummary = { summaryMessage ->
+                                onSelectMessageToEdit?.invoke(index, summaryMessage, "summary")
+                            }
+                        )
+                    }
 
-                ChatStyle.BUBBLE -> {
-                    BubbleStyleChatMessage(
-                        message = message,
-                        userMessageColor = userMessageColor,
-                        aiMessageColor = aiMessageColor,
-                        userTextColor = userTextColor,
-                        aiTextColor = aiTextColor,
-                        systemMessageColor = systemMessageColor,
-                        systemTextColor = systemTextColor,
-                        userMessageLiquidGlassEnabled = bubbleUserBubbleLiquidGlass,
-                        userMessageWaterGlassEnabled = bubbleUserBubbleWaterGlass,
-                        aiMessageLiquidGlassEnabled = bubbleAiBubbleLiquidGlass,
-                        aiMessageWaterGlassEnabled = bubbleAiBubbleWaterGlass,
-                        userBubbleImageStyle = bubbleUserImageStyle,
-                        aiBubbleImageStyle = bubbleAiImageStyle,
-                        bubbleUserRoundedCornersEnabled = bubbleUserRoundedCornersEnabled,
-                        bubbleAiRoundedCornersEnabled = bubbleAiRoundedCornersEnabled,
-                        bubbleUserContentPaddingLeft = bubbleUserContentPaddingLeft,
-                        bubbleUserContentPaddingRight = bubbleUserContentPaddingRight,
-                        bubbleAiContentPaddingLeft = bubbleAiContentPaddingLeft,
-                        bubbleAiContentPaddingRight = bubbleAiContentPaddingRight,
-                        isHidden = isHidden,
-                        onDeleteMessage = onDeleteMessage,
-                        index = index,
-                        enableDialogs = enableDialogs,
-                        onRoleAvatarLongPress = onMentionRoleFromAvatar,
-                        onEditSummary = { summaryMessage ->
-                            onSelectMessageToEdit?.invoke(index, summaryMessage, "summary")
+                    ChatStyle.BUBBLE -> {
+                        BubbleStyleChatMessage(
+                            message = message,
+                            userMessageColor = userMessageColor,
+                            aiMessageColor = aiMessageColor,
+                            userTextColor = userTextColor,
+                            aiTextColor = aiTextColor,
+                            systemMessageColor = systemMessageColor,
+                            systemTextColor = systemTextColor,
+                            userMessageLiquidGlassEnabled = bubbleUserBubbleLiquidGlass,
+                            userMessageWaterGlassEnabled = bubbleUserBubbleWaterGlass,
+                            userBubbleImageStyle = bubbleUserImageStyle,
+                            bubbleUserRoundedCornersEnabled = bubbleUserRoundedCornersEnabled,
+                            bubbleUserContentPaddingLeft = bubbleUserContentPaddingLeft,
+                            bubbleUserContentPaddingRight = bubbleUserContentPaddingRight,
+                            isHidden = isHidden,
+                            onDeleteMessage = onDeleteMessage,
+                            index = index,
+                            enableDialogs = enableDialogs,
+                            onRoleAvatarLongPress = onMentionRoleFromAvatar,
+                            onEditSummary = { summaryMessage ->
+                                onSelectMessageToEdit?.invoke(index, summaryMessage, "summary")
+                            }
+                        )
+                    }
+                }
+            }
+
+            if (canSelectText && message.sender == "ai" && message.contentStream == null && message.content.isNotBlank()) {
+                val tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val clipboardManager = LocalClipboardManager.current
+                    IconButton(onClick = {
+                        coroutineScope.launch {
+                            val text = renderCopyText(context, message.content, clean = true)
+                            clipboardManager.setText(AnnotatedString(text))
+                            onCopyMessage?.invoke(message)
                         }
-                    )
+                    }) {
+                        Icon(Icons.Default.ContentCopy, stringResource(R.string.copy_message), Modifier.size(19.dp), tint)
+                    }
+                    if (onSpeakMessage != null) {
+                        IconButton(onClick = { onSpeakMessage(message.content) }) {
+                            Icon(Icons.AutoMirrored.Rounded.VolumeUp, stringResource(R.string.read_message), Modifier.size(21.dp), tint)
+                        }
+                    }
+                    IconButton(onClick = {
+                        val text = cleanMessageContentForCopy(message.content)
+                        if (text.isNotBlank()) {
+                            val send = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, text)
+                            }
+                            context.startActivity(Intent.createChooser(send, null))
+                        }
+                    }) {
+                        Icon(Icons.Default.Share, stringResource(R.string.share), Modifier.size(19.dp), tint)
+                    }
+                    IconButton(onClick = ::openMessageMenu) {
+                        Icon(Icons.Default.MoreHoriz, stringResource(R.string.more), Modifier.size(20.dp), tint)
+                    }
                 }
             }
 
@@ -802,6 +871,7 @@ private fun MessageItem(
                     showMessageTimingStats = showMessageTimingStats,
                     showMessageTokenSpeed = showMessageTokenSpeed,
                     showMessageTimestamp = showMessageTimestamp,
+                    timeZoneId = timeZoneId,
                     onSelectVariant = { targetVariantIndex ->
                         onSwitchMessageVariant?.invoke(index, targetVariantIndex)
                     },
@@ -809,6 +879,10 @@ private fun MessageItem(
             }
         }
 
+        // A non-focusable popup leaves Back handling to the host window.
+        if (showContextMenu && !menuFocusable) {
+            BackHandler { showContextMenu = false }
+        }
         DropdownMenu(
             expanded = showContextMenu,
             onDismissRequest = { showContextMenu = false },
@@ -816,7 +890,7 @@ private fun MessageItem(
                 .width(180.dp)
                 .background(MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(6.dp)),
             properties = PopupProperties(
-                focusable = true,
+                focusable = menuFocusable,
                 dismissOnBackPress = true,
                 dismissOnClickOutside = true
             )
@@ -831,11 +905,7 @@ private fun MessageItem(
                         )
                     },
                     onClick = {
-                        copyPreviewContent = MessageCopyContent(
-                            markdownSource = cleanMessageContentForCopy(message.content),
-                            xmlSource = cleanMessageContentForXmlCopy(message.content),
-                        )
-                        onCopyMessage?.invoke(message)
+                        showCopyPreview()
                         showContextMenu = false
                     },
                     leadingIcon = {
@@ -1257,371 +1327,6 @@ private fun MessageItem(
             ToolPkgComposeDslDialogHost(
                 request = dialogRequest,
                 onDismiss = { toolPkgDialogRequest = null }
-            )
-        }
-    }
-}
-
-private enum class MessageCopyMode {
-    PLAIN_TEXT,
-    MARKDOWN_SOURCE,
-    XML_SOURCE,
-}
-
-private const val COPY_PREVIEW_SHEET_HEIGHT_FRACTION = 0.7f
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
-@Composable
-private fun MessageCopyPreviewBottomSheet(
-    content: MessageCopyContent,
-    onDismiss: () -> Unit,
-) {
-    val context = LocalContext.current
-    val clipboardManager = LocalClipboardManager.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val screenHeightDp = LocalConfiguration.current.screenHeightDp.dp
-    val sheetMaxHeight =
-        remember(screenHeightDp) {
-            (screenHeightDp * COPY_PREVIEW_SHEET_HEIGHT_FRACTION).coerceIn(200.dp, 720.dp)
-        }
-    var copyMode by remember(content) { mutableStateOf(MessageCopyMode.PLAIN_TEXT) }
-    var plainText by remember(content.markdownSource) { mutableStateOf<String?>(null) }
-    LaunchedEffect(content.markdownSource, context) {
-        plainText =
-            withContext(Dispatchers.Default) {
-                markdownToPlainTextForCopy(content.markdownSource) { formulas ->
-                    LatexMathMlConverter.convertAll(context, formulas)
-                }
-            }
-    }
-    val displayedText = when (copyMode) {
-        MessageCopyMode.PLAIN_TEXT -> plainText.orEmpty()
-        MessageCopyMode.MARKDOWN_SOURCE -> content.markdownSource
-        MessageCopyMode.XML_SOURCE -> content.xmlSource
-    }
-    val copyButtonText = when (copyMode) {
-        MessageCopyMode.PLAIN_TEXT -> stringResource(R.string.copy_plain_text)
-        MessageCopyMode.MARKDOWN_SOURCE -> stringResource(R.string.copy_markdown_source)
-        MessageCopyMode.XML_SOURCE -> stringResource(R.string.copy_xml_source)
-    }
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = sheetMaxHeight)
-                .padding(start = 20.dp, end = 20.dp, bottom = 24.dp)
-        ) {
-            Text(
-                text = stringResource(id = R.string.copy_message),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(bottom = 12.dp)
-            )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(bottom = 12.dp)
-            ) {
-                FilterChip(
-                    selected = copyMode == MessageCopyMode.PLAIN_TEXT,
-                    onClick = { copyMode = MessageCopyMode.PLAIN_TEXT },
-                    label = { Text(stringResource(R.string.plain_text)) }
-                )
-                FilterChip(
-                    selected = copyMode == MessageCopyMode.MARKDOWN_SOURCE,
-                    onClick = { copyMode = MessageCopyMode.MARKDOWN_SOURCE },
-                    label = { Text(stringResource(R.string.markdown_source)) }
-                )
-                FilterChip(
-                    selected = copyMode == MessageCopyMode.XML_SOURCE,
-                    onClick = { copyMode = MessageCopyMode.XML_SOURCE },
-                    label = { Text(stringResource(R.string.xml_source)) }
-                )
-            }
-            if (copyMode == MessageCopyMode.PLAIN_TEXT && plainText == null) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(120.dp)
-                        .padding(bottom = 12.dp)
-                ) {
-                    CircularProgressIndicator()
-                }
-            } else {
-                BasicTextField(
-                    value = displayedText,
-                    onValueChange = {},
-                    readOnly = true,
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(
-                        color = MaterialTheme.colorScheme.onSurface
-                    ),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    // BasicTextField owns selection dragging, so it scrolls itself while a
-                    // handle is dragged past an edge and keeps the selection in sync.
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .fillMaxWidth()
-                        .padding(bottom = 12.dp)
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-            ) {
-                TextButton(
-                    enabled = copyMode != MessageCopyMode.PLAIN_TEXT || plainText != null,
-                    onClick = {
-                        clipboardManager.setText(AnnotatedString(displayedText))
-                        Toast.makeText(
-                            context,
-                            context.getString(R.string.message_copied_to_clipboard),
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                ) {
-                    Text(text = copyButtonText)
-                }
-            }
-        }
-    }
-}
-
-private fun hasDisplayableTokenStats(message: ChatMessage): Boolean {
-    return message.inputTokens > 0 || message.cachedInputTokens > 0 || message.outputTokens > 0
-}
-
-internal fun calculateMessageTokenSpeed(outputTokens: Long, outputDurationMs: Long): Double? {
-    if (outputTokens <= 0L || outputDurationMs <= 0L) return null
-    return outputTokens.toDouble() * 1000.0 / outputDurationMs.toDouble()
-}
-
-private fun hasDisplayableTokenSpeedStats(message: ChatMessage): Boolean {
-    return calculateMessageTokenSpeed(message.outputTokens, message.outputDurationMs) != null
-}
-
-private fun hasDisplayableTimingStats(message: ChatMessage): Boolean {
-    return message.waitDurationMs > 0L || message.outputDurationMs > 0L
-}
-
-private fun hasDisplayableMessageTimestamp(message: ChatMessage): Boolean {
-    return message.completedAt > 0L
-}
-
-private fun formatCompactDuration(durationMs: Long): String {
-    if (durationMs <= 0L) return "0ms"
-    return if (durationMs >= 1000L) {
-        if (durationMs >= 10_000L) {
-            String.format(Locale.getDefault(), "%.0fs", durationMs / 1000f)
-        } else {
-            String.format(Locale.getDefault(), "%.1fs", durationMs / 1000f)
-        }
-    } else {
-        "${durationMs}ms"
-    }
-}
-
-private fun formatCompactTokenSpeed(tokenSpeed: Double): String {
-    return String.format(Locale.getDefault(), "%.1f", tokenSpeed)
-}
-
-private fun formatCompactTimestamp(completedAt: Long): String {
-    if (completedAt <= 0L) return ""
-    return SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date(completedAt))
-}
-
-@Composable
-private fun MessageFooterBar(
-    message: ChatMessage,
-    showMessageTokenStats: Boolean,
-    showMessageTimingStats: Boolean,
-    showMessageTokenSpeed: Boolean,
-    showMessageTimestamp: Boolean,
-    onSelectVariant: (Int) -> Unit,
-) {
-    val hasPrevious = message.selectedVariantIndex > 0
-    val hasNext = message.selectedVariantIndex < message.variantCount - 1
-    val context = LocalContext.current
-    val tokenSummary =
-        remember(message.inputTokens, message.cachedInputTokens, message.outputTokens) {
-            val totalTokens = message.inputTokens + message.outputTokens
-            context.getString(
-                R.string.chat_message_token_stats_compact,
-                totalTokens,
-                message.cachedInputTokens,
-                message.inputTokens,
-                message.outputTokens,
-                formatCacheHitRate(message.cachedInputTokens, message.inputTokens),
-            )
-        }
-    val timeSummary =
-        remember(message.waitDurationMs, message.outputDurationMs) {
-            val totalDuration = (message.waitDurationMs + message.outputDurationMs).coerceAtLeast(0L)
-            context.getString(
-                R.string.chat_message_timing_stats_compact,
-                formatCompactDuration(totalDuration),
-                formatCompactDuration(message.waitDurationMs),
-                formatCompactDuration(message.outputDurationMs),
-            )
-        }
-    val tokenSpeedSummary =
-        remember(message.outputTokens, message.outputDurationMs) {
-            calculateMessageTokenSpeed(
-                message.outputTokens,
-                message.outputDurationMs,
-            )?.let { tokenSpeed ->
-                context.getString(
-                    R.string.chat_message_token_speed_compact,
-                    formatCompactTokenSpeed(tokenSpeed),
-                )
-            }
-        }
-    val messageTimeSummary =
-        remember(message.completedAt) {
-            context.getString(
-                R.string.chat_message_timestamp_compact,
-                formatCompactTimestamp(message.completedAt),
-            )
-        }
-    val statsTextColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.68f)
-
-    Column(
-        modifier = Modifier.padding(start = 16.dp, top = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        if (message.variantCount > 1) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(R.string.chat_previous_variant),
-                    tint =
-                        if (hasPrevious) {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-                        },
-                    modifier =
-                        Modifier
-                            .size(16.dp)
-                            .clickable(enabled = hasPrevious) {
-                                onSelectVariant(message.selectedVariantIndex - 1)
-                            },
-                )
-                Text(
-                    text =
-                        stringResource(
-                            R.string.chat_message_variant_counter,
-                            message.selectedVariantIndex + 1,
-                            message.variantCount,
-                        ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                    contentDescription = stringResource(R.string.chat_next_variant),
-                    tint =
-                        if (hasNext) {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-                        },
-                    modifier =
-                        Modifier
-                            .size(16.dp)
-                            .clickable(enabled = hasNext) {
-                                onSelectVariant(message.selectedVariantIndex + 1)
-                            },
-                )
-            }
-        }
-
-        if (showMessageTokenStats && hasDisplayableTokenStats(message)) {
-            Text(
-                text = tokenSummary,
-                style = MaterialTheme.typography.labelSmall,
-                color = statsTextColor,
-            )
-        }
-
-        if (showMessageTimingStats && hasDisplayableTimingStats(message)) {
-            Text(
-                text = timeSummary,
-                style = MaterialTheme.typography.labelSmall,
-                color = statsTextColor,
-            )
-        }
-
-        if (showMessageTokenSpeed && tokenSpeedSummary != null) {
-            Text(
-                text = tokenSpeedSummary,
-                style = MaterialTheme.typography.labelSmall,
-                color = statsTextColor,
-            )
-        }
-
-        if (showMessageTimestamp && hasDisplayableMessageTimestamp(message)) {
-            Text(
-                text = messageTimeSummary,
-                style = MaterialTheme.typography.labelSmall,
-                color = statsTextColor,
-            )
-        }
-    }
-}
-
-@Composable
-private fun LoadingDotsIndicator(textColor: Color) {
-    val infiniteTransition = rememberInfiniteTransition()
-
-    Row(
-        modifier = Modifier.padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val jumpHeight = -5f
-        val animationDelay = 160
-
-        (0..2).forEach { index ->
-            val offsetY by
-            infiniteTransition.animateFloat(
-                initialValue = 0f,
-                targetValue = jumpHeight,
-                animationSpec =
-                infiniteRepeatable(
-                    animation =
-                    keyframes {
-                        durationMillis = 600
-                        0f at 0
-                        jumpHeight * 0.4f at 100
-                        jumpHeight * 0.8f at 200
-                        jumpHeight at 300
-                        jumpHeight * 0.8f at 400
-                        jumpHeight * 0.4f at 500
-                        0f at 600
-                    },
-                    repeatMode = RepeatMode.Restart,
-                    initialStartOffset = StartOffset(index * animationDelay),
-                ),
-                label = "",
-            )
-
-            Box(
-                modifier =
-                Modifier
-                    .size(6.dp)
-                    .offset(y = offsetY.dp)
-                    .background(
-                        color = textColor.copy(alpha = 0.6f),
-                        shape = CircleShape,
-                    ),
             )
         }
     }

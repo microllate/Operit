@@ -39,7 +39,6 @@ import com.ai.assistance.operit.data.preferences.UserPreferencesManager
 import com.ai.assistance.operit.data.preferences.androidPermissionPreferences
 import com.ai.assistance.operit.services.floating.StatusIndicatorStyle
 import com.ai.assistance.operit.ui.components.CustomScaffold
-import com.ai.assistance.operit.ui.theme.LocalThemePreferenceSnapshot
 import kotlinx.coroutines.launch
 import java.text.DecimalFormat
 import kotlin.math.roundToInt
@@ -80,7 +79,6 @@ fun GlobalDisplaySettingsScreen(
         initial = UserPreferencesManager.DEFAULT_LONG_PASTED_TEXT_FILE_THRESHOLD
     )
 
-    val hasBackgroundImage = LocalThemePreferenceSnapshot.current.useBackgroundImage
     val uiAccessibilityMode by userPreferences.uiAccessibilityMode.collectAsState(initial = false)
     val softwareIdentity by userPreferences.softwareIdentity.collectAsState(
         initial = UserPreferencesManager.SOFTWARE_IDENTITY_OPERIT
@@ -177,11 +175,7 @@ fun GlobalDisplaySettingsScreen(
         )
     }
 
-    val componentBackgroundColor = if (hasBackgroundImage) {
-        MaterialTheme.colorScheme.surface
-    } else {
-        MaterialTheme.colorScheme.surface.copy(alpha = 0.5f)
-    }
+    val componentBackgroundColor = MaterialTheme.colorScheme.surface
     val selectedCollapseMode =
         collapseModeOptions[collapseModeSliderValue.roundToInt().coerceIn(0, collapseModeOptions.lastIndex)]
 
@@ -206,7 +200,7 @@ fun GlobalDisplaySettingsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 4.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(MaterialTheme.shapes.medium)
                     .background(componentBackgroundColor)
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
@@ -420,7 +414,7 @@ fun GlobalDisplaySettingsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 4.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(MaterialTheme.shapes.medium)
                     .background(componentBackgroundColor)
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
@@ -459,7 +453,7 @@ fun GlobalDisplaySettingsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 4.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(MaterialTheme.shapes.medium)
                     .background(componentBackgroundColor)
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
@@ -501,7 +495,7 @@ fun GlobalDisplaySettingsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 4.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(MaterialTheme.shapes.medium)
                     .background(componentBackgroundColor)
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
@@ -613,7 +607,7 @@ fun GlobalDisplaySettingsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 4.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(MaterialTheme.shapes.medium)
                     .background(componentBackgroundColor)
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
@@ -679,7 +673,7 @@ fun GlobalDisplaySettingsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 4.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(MaterialTheme.shapes.medium)
                     .background(componentBackgroundColor)
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
@@ -726,7 +720,7 @@ fun GlobalDisplaySettingsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 4.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(MaterialTheme.shapes.medium)
                     .background(componentBackgroundColor)
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
@@ -825,7 +819,7 @@ fun GlobalDisplaySettingsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 4.dp)
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(MaterialTheme.shapes.medium)
                         .background(componentBackgroundColor)
                         .padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {
@@ -978,7 +972,7 @@ private fun DisplayToggleItem(
         modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = 4.dp)
-            .clip(RoundedCornerShape(6.dp))
+            .clip(MaterialTheme.shapes.medium)
             .background(backgroundColor)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1021,7 +1015,7 @@ private fun EditableNumberSetting(
         modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = 4.dp)
-            .clip(RoundedCornerShape(6.dp))
+            .clip(MaterialTheme.shapes.medium)
             .background(backgroundColor)
             .padding(8.dp)
     ) {

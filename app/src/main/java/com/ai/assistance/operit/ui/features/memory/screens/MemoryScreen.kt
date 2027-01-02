@@ -31,6 +31,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -169,6 +171,26 @@ fun MemoryScreen() {
             viewModel.loadMemoryGraph()
             viewModel.loadFolderPaths()
         }
+    }
+
+    val pendingCleanup = uiState.legacyWorkspace
+    if (isCurrentScreen && pendingCleanup.isNotEmpty() && pendingCleanup === viewModel.uiState.value.legacyWorkspace) {
+        AlertDialog(
+            onDismissRequest = viewModel::dismissWorkspaceCleanup,
+            title = { Text(stringResource(R.string.memory_workspace_cleanup_title)) },
+            text = {
+                Text(stringResource(R.string.memory_workspace_cleanup_body,
+                    profileNameMap[selectedProfileId] ?: selectedProfileId, pendingCleanup.size))
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.confirmWorkspaceCleanup(pendingCleanup) }) {
+                    Text(stringResource(R.string.delete))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::dismissWorkspaceCleanup) { Text(stringResource(R.string.cancel)) }
+            }
+        )
     }
 
     LaunchedEffect(uiState.message) {
@@ -406,20 +428,16 @@ fun MemoryScreen() {
             if (uiState.isSearchSettingsDialogVisible) {
                 MemorySearchSettingsDialog(
                     currentConfig = uiState.searchConfig,
-                    autoSaveIntervalMinutes = uiState.autoSaveIntervalMinutes,
-                    memoryExtractionCustomRules = uiState.memoryExtractionCustomRules,
                     cloudConfig = uiState.cloudEmbeddingConfig,
                     dimensionUsage = uiState.embeddingDimensionUsage,
                     rebuildProgress = uiState.embeddingRebuildProgress,
                     error = uiState.error,
                     isRebuilding = uiState.isEmbeddingRebuildRunning,
                     onDismiss = { viewModel.showSearchSettingsDialog(false) },
-                    onSave = { config, cloudConfig, autoSaveIntervalMinutes, memoryExtractionCustomRules ->
+                    onSave = { config, cloudConfig ->
                         viewModel.saveSearchSettings(
                             config,
                             cloudConfig,
-                            autoSaveIntervalMinutes,
-                            memoryExtractionCustomRules
                         )
                         viewModel.searchMemories()
                     },

@@ -121,6 +121,7 @@ private fun BottomInputBar(
                 items(floatContext.attachments) { attachmentInfo ->
                     AttachmentChip(
                         attachmentInfo = attachmentInfo,
+                        inlinePreview = true,
                         onInsert = {},
                         onRemove = { floatContext.onRemoveAttachment?.invoke(attachmentInfo.filePath) }
                     )

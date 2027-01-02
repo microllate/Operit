@@ -1,5 +1,6 @@
 package com.ai.assistance.operit.data.api
 
+import com.ai.assistance.operit.api.chat.llmprovider.CodexCatalog
 import android.content.Context
 import com.ai.assistance.operit.data.preferences.CodexAuthPreferences
 import com.ai.assistance.operit.data.preferences.CodexAuthState
@@ -8,13 +9,16 @@ import com.ai.assistance.operit.data.preferences.CodexUsagePreferences
 import com.ai.assistance.operit.util.AppLogger
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okhttp3.OkHttpClient
 
-class CodexAuthManager private constructor(context: Context) {
+class CodexAuthManager private constructor(private val context: Context) {
     private val preferences = CodexAuthPreferences.getInstance(context)
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
@@ -28,6 +32,8 @@ class CodexAuthManager private constructor(context: Context) {
 
     val authState: StateFlow<CodexAuthState?> = preferences.authState
     val usageSnapshotFlow: Flow<CodexStoredUsageSnapshot?> = usagePreferences.snapshotFlow
+
+    init { CodexCatalog.bind(context, currentAccountId()) }
 
     suspend fun saveLoginTokens(tokens: CodexOAuthTokenResponse): CodexAuthState {
         val completeTokens = tokens.requireComplete()
@@ -50,7 +56,9 @@ class CodexAuthManager private constructor(context: Context) {
             residency = accessClaims.residency ?: idClaims?.residency,
             email = idClaims?.email ?: accessClaims.email,
         )
+        if (currentAccountId() != state.accountId) CodexActivation.disable(context)
         preferences.save(state)
+        CodexCatalog.bind(context, state.accountId)
         return state
     }
 
@@ -91,11 +99,14 @@ class CodexAuthManager private constructor(context: Context) {
             residency = accessClaims.residency ?: idClaims?.residency ?: current.residency,
             email = idClaims?.email ?: accessClaims.email ?: current.email,
         )
+        if (current.accountId != updated.accountId) CodexActivation.disable(context)
         preferences.save(updated)
+        if (current.accountId != updated.accountId) CodexCatalog.bind(context, updated.accountId)
         return updated
     }
 
     suspend fun logout() {
+        CodexActivation.disable(context)
         val current = preferences.currentState()
         try {
             if (current != null) {
@@ -105,6 +116,7 @@ class CodexAuthManager private constructor(context: Context) {
             AppLogger.e(TAG, "Failed to revoke Codex OAuth token", error)
         } finally {
             preferences.clear()
+            CodexCatalog.bind(context, null)
         }
     }
 
@@ -112,7 +124,12 @@ class CodexAuthManager private constructor(context: Context) {
 
     fun currentResidency(): String? = preferences.currentState()?.residency
 
-    suspend fun fetchUsage(): Result<CodexUsageSnapshot> {
+    suspend fun fetchUsage(): Result<CodexUsageSnapshot> = fetchUsage(calibrate = true)
+
+    // The worker schedules its successor after deciding whether activation is needed.
+    internal suspend fun fetchUsageForActivation(): Result<CodexUsageSnapshot> = fetchUsage(calibrate = false)
+
+    private suspend fun fetchUsage(calibrate: Boolean): Result<CodexUsageSnapshot> {
         return try {
             val accessToken = getValidAccessToken()
             val accountId = currentAccountId()
@@ -123,9 +140,21 @@ class CodexAuthManager private constructor(context: Context) {
                 residency = currentResidency(),
             )
             if (result.isSuccess) {
-                usagePreferences.save(accountId, result.getOrThrow())
+                val usage = result.getOrThrow()
+                usagePreferences.save(accountId, usage)
+                if (calibrate) {
+                    try {
+                        withContext(Dispatchers.IO) { CodexActivation.calibrate(context, accountId, usage) }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        AppLogger.w(TAG, "Quota calibration failed: ${e.javaClass.simpleName}")
+                    }
+                }
             }
             result
+        } catch (e: CancellationException) {
+            throw e
         } catch (error: Exception) {
             AppLogger.e(TAG, "Failed to prepare Codex usage request", error)
             Result.failure(error)

@@ -12,7 +12,6 @@ import com.ai.assistance.operit.api.chat.enhance.MultiServiceManager
 import com.ai.assistance.operit.api.chat.llmprovider.AIService
 import com.ai.assistance.operit.data.model.ModelParameter
 import com.ai.assistance.operit.data.model.CharacterCard
-import com.ai.assistance.operit.data.model.ConversationSummaryConfig
 import com.ai.assistance.operit.data.model.FunctionType
 import com.ai.assistance.operit.data.model.PromptFunctionType
 import com.ai.assistance.operit.data.model.ChatMessage
@@ -36,7 +35,7 @@ import com.ai.assistance.operit.services.ChatServiceUiBridge
 import com.ai.assistance.operit.util.ChatMarkupRegex
 import com.ai.assistance.operit.util.ChatUtils
 import com.ai.assistance.operit.util.LocaleUtils
-import com.ai.assistance.operit.data.repository.MemoryAutoSaveCandidateRepository
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -79,7 +78,6 @@ class MessageCoordinationDelegate(
     private val _isSummarizing = MutableStateFlow(false)
     val isSummarizing: StateFlow<Boolean> = _isSummarizing.asStateFlow()
 
-    private val _isUpdatingMemory = MutableStateFlow(false)
 
     private val _summarizingChatId = MutableStateFlow<String?>(null)
     val summarizingChatId: StateFlow<String?> = _summarizingChatId.asStateFlow()
@@ -230,6 +228,23 @@ class MessageCoordinationDelegate(
         return resolveBoundRoleCardId(chatId)
             ?: activePromptManager.resolveActiveCardIdForSend()
     }
+
+    internal suspend fun keepCodexConnected(chatId: String) =
+        withContext(Dispatchers.IO) {
+            if (apiConfigDelegate.disableStreamOutput.value || isGroupChatSession(chatId) ||
+                activePromptManager.getActivePrompt() is ActivePrompt.CharacterGroup
+            ) return@withContext
+            if (chatHistoryDelegate.chatHistories.value.none { it.id == chatId }) return@withContext
+            try {
+                val roleCardId = resolveRoleCardId(chatId, null, preferActiveRoleCard = true)
+                val (configId, modelIndex) = resolveRoleCardChatModelOverrides(roleCardId)
+                EnhancedAIService.getChatInstance(context, chatId).keepCodexConnected(chatId, configId, modelIndex)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLogger.w(TAG, "Codex preconnection did not complete", e)
+            }
+        }
 
     private suspend fun resolveRegenerationRoleCardId(
         chatId: String,
@@ -450,7 +465,7 @@ class MessageCoordinationDelegate(
                 roleCardId = roleCardId,
                 currentRoleName = currentRoleName,
                 enableThinking = apiConfigDelegate.enableThinkingMode.value,
-                enableMemoryAutoUpdate = apiConfigDelegate.enableMemoryAutoUpdate.value,
+                enableMemoryAutoUpdate = false,
                 maxTokens =
                     (chatContextSettings.effectiveContextLength * 1024)
                         .toLong()
@@ -535,7 +550,8 @@ class MessageCoordinationDelegate(
         enableGroupOrchestration: Boolean = true,
         isGroupOrchestrationTurn: Boolean = false,
         groupParticipantNamesText: String? = null,
-        turnOptions: ChatTurnOptions = ChatTurnOptions()
+        turnOptions: ChatTurnOptions = ChatTurnOptions(),
+        hiddenSummaryResult: CompletableDeferred<String>? = null
     ) {
         // 如果不是自动续写，更新当前的 promptFunctionType
         if (!isAutoContinuation) {
@@ -544,11 +560,12 @@ class MessageCoordinationDelegate(
         val isBackgroundSend =
             !chatIdOverride.isNullOrBlank() && chatIdOverride != chatHistoryDelegate.currentChatId.value
         // 自动续聊由总结消息中的续接指令驱动，不能消费用户尚未提交的编辑器状态。
-        val shouldReadComposerState = !isBackgroundSend && !isAutoContinuation
+        val shouldReadComposerState = !isBackgroundSend && !isAutoContinuation && hiddenSummaryResult == null
         val effectiveMessageTextOverride = if (isAutoContinuation) "" else messageTextOverride
         // 获取当前聊天ID和工作区路径
         val chatId = chatIdOverride ?: chatHistoryDelegate.currentChatId.value
         if (chatId == null) {
+            hiddenSummaryResult?.completeExceptionally(IllegalStateException("No active conversation"))
             uiStateDelegate.showErrorMessage(context.getString(R.string.chat_no_active_conversation))
             return
         }
@@ -652,6 +669,7 @@ class MessageCoordinationDelegate(
             }
         } catch (e: Exception) {
             AppLogger.e(TAG, "解析角色卡对话模型绑定失败", e)
+            hiddenSummaryResult?.completeExceptionally(e)
             uiStateDelegate.showErrorMessage(
                 e.message ?: context.getString(R.string.role_card_chat_model_binding_parse_failed)
             )
@@ -665,66 +683,22 @@ class MessageCoordinationDelegate(
                 resolveChatContextSettingsForRequest(resolvedChatModelConfigIdOverride)
             }
 
-        if (!isAutoContinuation) {
+        if (!isAutoContinuation && hiddenSummaryResult == null) {
             currentChatModelConfigIdOverride = resolvedChatModelConfigIdOverride
             currentChatModelIndexOverride = resolvedChatModelIndexOverride
             currentMemorySpaceIdOverride = resolvedMemorySpaceIdOverride
         }
 
-        // 当前请求使用的Token使用率阈值，默认使用配置值
-        var tokenUsageThresholdForSend = chatContextSettings.summaryTokenThreshold.toDouble()
+        // 自动总结不再在发送前按 Token 阈值触发。总结由任务完成回调统一执行，
+        // 避免发送新请求或执行工具时被异步总结抢占上下文。
+        val tokenUsageThresholdForSend = Double.MAX_VALUE
         val maxTokensForSend =
             (chatContextSettings.effectiveContextLength * 1024)
                 .toLong()
                 .coerceIn(0L, Int.MAX_VALUE.toLong())
                 .toInt()
 
-        // 如果不是续写，检查是否需要总结
-        if (turnOptions.persistTurn && !isBackgroundSend && !isContinuation && !skipSummaryCheck) {
-            val currentMessages = runBlocking { chatHistoryDelegate.getCurrentRuntimeChatHistorySnapshot() }
-            val currentTokens = tokenStatsDelegate.currentWindowSizeFlow.value
-
-            val isShouldGenerateSummary = AIMessageManager.shouldGenerateSummary(
-                messages = currentMessages,
-                currentTokens = currentTokens,
-                maxTokens = maxTokensForSend,
-                tokenUsageThreshold = tokenUsageThresholdForSend,
-                enableSummary = chatContextSettings.enableSummary,
-                enableSummaryByMessageCount = chatContextSettings.enableSummaryByMessageCount,
-                summaryMessageCountThreshold = chatContextSettings.summaryMessageCountThreshold
-            )
-
-            if (isShouldGenerateSummary) {
-                val snapshotMessages = currentMessages.toList()
-                val insertPosition = chatHistoryDelegate.findProperSummaryPosition(snapshotMessages)
-                val beforeTimestamp = snapshotMessages.getOrNull(insertPosition - 1)?.timestamp
-                val afterTimestamp = snapshotMessages.getOrNull(insertPosition)?.timestamp
-
-                // 异步生成总结，不阻塞当前消息发送
-                launchAsyncSummaryForSend(
-                    snapshotMessages = snapshotMessages,
-                    beforeTimestamp = beforeTimestamp,
-                    afterTimestamp = afterTimestamp,
-                    originalChatId = chatId,
-                    roleCardId = roleCardId,
-                    chatModelConfigIdOverride = resolvedChatModelConfigIdOverride,
-                    chatModelIndexOverride = resolvedChatModelIndexOverride,
-                    memorySpaceIdOverride = resolvedMemorySpaceIdOverride
-                )
-
-                // 本次请求的Token阈值在原基础上增加 0.5
-                tokenUsageThresholdForSend += 0.5
-            }
-        }
-
         val proxySenderName = proxySenderNameOverride?.takeIf { it.isNotBlank() }
-
-        // 如果是proxy sender，视为关闭记忆自动更新
-        val shouldEnableMemoryAutoUpdate = if (proxySenderName.isNullOrBlank()) {
-            apiConfigDelegate.enableMemoryAutoUpdate.value
-        } else {
-            false
-        }
 
         // 调用messageProcessingDelegate发送消息，并传递附件信息和工作区路径
         messageProcessingDelegate.sendUserMessage(
@@ -738,7 +712,7 @@ class MessageCoordinationDelegate(
             promptFunctionType = promptFunctionType,
             roleCardId = roleCardId,
             enableThinking = apiConfigDelegate.enableThinkingMode.value,
-            enableMemoryAutoUpdate = shouldEnableMemoryAutoUpdate,
+            enableMemoryAutoUpdate = false,
             maxTokens = maxTokensForSend,
             tokenUsageThreshold = tokenUsageThresholdForSend,
             replyToMessage = if (shouldReadComposerState) uiBridge.getReplyToMessage() else null,
@@ -750,11 +724,12 @@ class MessageCoordinationDelegate(
             suppressUserMessageInHistory = suppressUserMessageInHistory,
             isGroupOrchestrationTurn = isGroupOrchestrationTurn,
             groupParticipantNamesText = groupParticipantNamesText,
-            turnOptions = turnOptions
+            turnOptions = turnOptions,
+            hiddenSummaryResult = hiddenSummaryResult
         )
 
         // 只有在非续写（即用户主动发送）时才清空附件和UI状态
-        if (!isBackgroundSend && !isContinuation) {
+        if (!isBackgroundSend && !isContinuation && hiddenSummaryResult == null) {
             if (currentAttachments.isNotEmpty()) {
                 attachmentDelegate.clearAttachments()
             }
@@ -1450,147 +1425,6 @@ class MessageCoordinationDelegate(
     }
 
     /**
-     * 手动更新记忆
-     */
-    fun manuallyUpdateMemory() {
-        if (_isUpdatingMemory.value) {
-            uiStateDelegate.showToast(context.getString(R.string.chat_summarizing_memory))
-            return
-        }
-        coroutineScope.launch {
-            val currentChatId = chatHistoryDelegate.currentChatId.value
-            val runtimeHistory =
-                currentChatId?.let { chatHistoryDelegate.getRuntimeChatHistory(it) }.orEmpty()
-            saveMessagesToMemory(
-                sourceMessages = runtimeHistory,
-                currentChatId = currentChatId,
-                emptyToastMessage = context.getString(R.string.chat_history_empty_no_update)
-            )
-        }
-    }
-
-    fun enqueueSelectedMessagesForMemoryAutoSave(selectedMessages: List<ChatMessage>) {
-        coroutineScope.launch {
-            val currentChatId = chatHistoryDelegate.currentChatId.value
-            val userMessages =
-                selectedMessages
-                    .sortedBy { it.timestamp }
-                    .filter { it.sender == "user" }
-                    .filter { it.content.isNotBlank() }
-
-            if (currentChatId.isNullOrBlank()) {
-                uiStateDelegate.showToast(context.getString(R.string.chat_history_empty_no_update))
-                return@launch
-            }
-            if (userMessages.isEmpty()) {
-                uiStateDelegate.showToast(
-                    context.getString(R.string.chat_selected_messages_no_user_for_memory)
-                )
-                return@launch
-            }
-
-            try {
-                val roleCardId =
-                    resolveRoleCardId(
-                        chatId = currentChatId,
-                        roleCardId = null
-                    )
-                val profileId =
-                    roleCardId?.let { resolveRoleCardMemoryProfileOverride(it) }
-                        ?: preferencesManager.activeMemorySpaceIdFlow.first()
-                MemoryAutoSaveCandidateRepository(context, profileId)
-                    .enqueueSelectedUserMessages(
-                        chatId = currentChatId,
-                        triggerMessageTimestamps = userMessages.map { it.timestamp }
-                    )
-                uiStateDelegate.showToast(
-                    context.getString(
-                        R.string.chat_selected_messages_added_to_memory_queue,
-                        userMessages.size
-                    )
-                )
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                AppLogger.e(TAG, "选中消息加入自动记忆队列失败", e)
-                uiStateDelegate.showToast(
-                    context.getString(
-                        R.string.chat_selected_messages_add_to_memory_queue_failed,
-                        e.message ?: ""
-                    )
-                )
-            }
-        }
-    }
-
-    private suspend fun saveMessagesToMemory(
-        sourceMessages: List<ChatMessage>,
-        currentChatId: String?,
-        emptyToastMessage: String,
-        lastContentOverride: String? = null
-    ) {
-        val enhancedAiService = getEnhancedAiService()
-        if (enhancedAiService == null) {
-            uiStateDelegate.showToast(context.getString(R.string.chat_ai_service_unavailable_memory))
-            return
-        }
-        if (sourceMessages.isEmpty()) {
-            uiStateDelegate.showToast(emptyToastMessage)
-            return
-        }
-
-        _isUpdatingMemory.value = true
-        uiStateDelegate.showToast(context.getString(R.string.chat_summarizing_memory))
-
-        try {
-            val history = sourceMessages.map { it.sender to it.content }
-            val lastMessageContent =
-                lastContentOverride?.takeIf { it.isNotBlank() }
-                    ?: sourceMessages.lastOrNull()?.content
-                    ?: ""
-            val roleCardId =
-                resolveRoleCardId(
-                    chatId = currentChatId,
-                    roleCardId = null
-                )
-            val memorySpaceIdOverride =
-                roleCardId?.let { resolveRoleCardMemoryProfileOverride(it) }
-
-            enhancedAiService.saveConversationToMemoryAsync(
-                conversationHistory = history,
-                lastContent = lastMessageContent,
-                memorySpaceIdOverride = memorySpaceIdOverride,
-                onSuccess = {
-                    uiStateDelegate.showToast(context.getString(R.string.chat_memory_manually_updated))
-                    _isUpdatingMemory.value = false
-                },
-                onError = { e ->
-                    AppLogger.e(TAG, "手动更新记忆失败", e)
-                    uiStateDelegate.showToast(
-                        context.getString(
-                            R.string.chat_manual_update_memory_failed,
-                            e.message ?: ""
-                        )
-                    )
-                    _isUpdatingMemory.value = false
-                }
-            )
-        } catch (e: CancellationException) {
-            _isUpdatingMemory.value = false
-            throw e
-        } catch (e: Exception) {
-            _isUpdatingMemory.value = false
-            AppLogger.e(TAG, "手动更新记忆失败", e)
-            uiStateDelegate.showToast(
-                context.getString(
-                    R.string.chat_manual_update_memory_failed,
-                    e.message ?: ""
-                )
-            )
-        }
-    }
-
-    /**
      * 手动触发对话总结
      */
     fun manuallySummarizeConversation() {
@@ -1608,6 +1442,49 @@ class MessageCoordinationDelegate(
                 )
             if (success) {
                 uiStateDelegate.showToast(context.getString(R.string.chat_conversation_summary_generated))
+            }
+        }
+    }
+
+    /**
+     * 在助手本轮响应及工具调用链全部结束后压缩历史，不自动续写当前任务。
+     */
+    fun summarizeAfterTaskCompletion(chatId: String?) {
+        if (chatId.isNullOrBlank()) return
+        coroutineScope.launch {
+            try {
+                val settings = resolveChatContextSettingsForRequest(currentChatModelConfigIdOverride)
+                if (!settings.enableSummary) return@launch
+
+                val messages = chatHistoryDelegate.getRuntimeChatHistory(chatId)
+                val maxTokens = (settings.effectiveContextLength * 1024)
+                    .toLong()
+                    .coerceIn(0L, Int.MAX_VALUE.toLong())
+                    .toInt()
+                val currentTokens = tokenStatsDelegate.getLastCurrentWindowSize(chatId)
+                val shouldSummarize = AIMessageManager.shouldGenerateSummary(
+                    messages = messages,
+                    currentTokens = currentTokens,
+                    maxTokens = maxTokens,
+                    tokenUsageThreshold = settings.summaryTokenThreshold.toDouble(),
+                    enableSummary = settings.enableSummary,
+                    enableSummaryByMessageCount = false,
+                    summaryMessageCountThreshold = settings.summaryMessageCountThreshold
+                )
+                if (!shouldSummarize) {
+                    AppLogger.d(TAG, "任务完成，但上下文未达到总结阈值，跳过自动总结: chatId=$chatId")
+                    return@launch
+                }
+                summarizeHistory(
+                    autoContinue = false,
+                    chatIdOverride = chatId,
+                    roleCardIdOverride = null,
+                    isGroupChat = isGroupChatSession(chatId)
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLogger.w(TAG, "任务完成后自动总结失败", e)
             }
         }
     }
@@ -1713,7 +1590,12 @@ class MessageCoordinationDelegate(
             currentChatId?.let { affectedChatIds.add(it) }
         }
 
-        // 先真正取消 SUMMARY 模型请求，再取消协程/清理 UI，避免进度继续推进。
+        // Hidden summaries run through the CHAT send pipeline, not the SUMMARY
+        // provider stream. Cancel that runtime too, otherwise isLoading stays true
+        // and the stop button cannot unlock the composer.
+        affectedChatIds.forEach { chatId ->
+            messageProcessingDelegate.cancelHiddenSummaryTurn(chatId)
+        }
         cancelSummaryStreamingInternal()
 
         jobsToCancel.forEach { job -> job.cancel() }
@@ -1765,6 +1647,7 @@ class MessageCoordinationDelegate(
             return
         }
 
+
         // 标记：有一次发送触发的异步总结正在进行
         _isSendTriggeredSummarizing.value = true
         _sendTriggeredSummarizingChatId.value = originalChatId
@@ -1780,17 +1663,39 @@ class MessageCoordinationDelegate(
             try {
                 val service = getEnhancedAiService() ?: return@launch
 
+                // The triggering chat turn must release its runtime before the hidden
+                // summary can enter the same send pipeline. Otherwise sendUserMessage
+                // rejects the summary as "Chat is busy".
+                val previousTurnFinished = withTimeoutOrNull(30_000L) {
+                    while (messageProcessingDelegate.isChatLoading(originalChatId)) {
+                        delay(100L)
+                    }
+                    true
+                } == true
+                if (!previousTurnFinished) {
+                    AppLogger.w(TAG, "Async summary aborted: chat turn did not become idle, chatId=$originalChatId")
+                    return@launch
+                }
+
                 // 检查是否是群聊
                 val currentChat = chatHistoryDelegate.chatHistories.value.firstOrNull { it.id == originalChatId }
                 val isGroupChat = currentChat?.characterGroupId != null
 
-                val summaryConfig = readSummaryConfig()
                 val summaryMessage = AIMessageManager.summarizeMemory(
                     enhancedAiService = service,
                     messages = snapshotMessages,
                     autoContinue = false,
                     isGroupChat = isGroupChat,
-                    summaryConfig = summaryConfig
+                    chatModelConfigIdOverride = chatModelConfigIdOverride,
+                    chatModelIndexOverride = chatModelIndexOverride,
+                    sendHiddenSummary = { instruction ->
+                        sendSummaryThroughChat(
+                            chatId = originalChatId,
+                            instruction = instruction,
+                            chatModelConfigIdOverride = chatModelConfigIdOverride,
+                            chatModelIndexOverride = chatModelIndexOverride
+                        )
+                    }
                 ) ?: return@launch
 
                 val currentChatId = chatHistoryDelegate.currentChatId.value
@@ -1834,7 +1739,9 @@ class MessageCoordinationDelegate(
                 // 当异步总结结束时，主动恢复到 Idle
                 val currentState =
                     messageProcessingDelegate.inputProcessingStateByChatId.value[originalChatId]
-                if (currentState is InputProcessingState.Summarizing) {
+                if (!messageProcessingDelegate.isChatLoading(originalChatId) &&
+                    currentState !is InputProcessingState.Idle
+                ) {
                     messageProcessingDelegate.setInputProcessingStateForChat(
                         originalChatId,
                         InputProcessingState.Idle
@@ -1852,6 +1759,43 @@ class MessageCoordinationDelegate(
     /**
      * 执行历史总结并自动继续对话的核心逻辑
      */
+    suspend fun sendManualSummaryThroughChat(chatId: String, instruction: String): String =
+        sendSummaryThroughChat(
+            chatId = chatId,
+            instruction = instruction,
+            chatModelConfigIdOverride = null,
+            chatModelIndexOverride = null
+        )
+
+    private suspend fun sendSummaryThroughChat(
+        chatId: String,
+        instruction: String,
+        chatModelConfigIdOverride: String?,
+        chatModelIndexOverride: Int?
+    ): String {
+        val summaryModel = FunctionalConfigManager(context).summaryModelOverride()
+        val result = CompletableDeferred<String>()
+        sendMessageInternal(
+            promptFunctionType = PromptFunctionType.CHAT,
+            chatIdOverride = chatId,
+            messageTextOverride = instruction,
+            chatModelConfigIdOverride = summaryModel?.configId ?: chatModelConfigIdOverride,
+            chatModelIndexOverride = summaryModel?.modelIndex ?: chatModelIndexOverride,
+            forceDisableSummary = true,
+            enableGroupOrchestration = false,
+            turnOptions = ChatTurnOptions(persistTurn = false, notifyReply = false),
+            hiddenSummaryResult = result
+        )
+        // Never let a hidden summary keep the composer locked indefinitely.
+        // The hidden turn runs asynchronously in the normal CHAT pipeline.
+        return try {
+            kotlinx.coroutines.withTimeout(120_000L) { result.await() }
+        } catch (e: Exception) {
+            messageProcessingDelegate.cancelHiddenSummaryTurn(chatId)
+            throw e
+        }
+    }
+
     private suspend fun summarizeHistory(
         autoContinue: Boolean = true,
         promptFunctionType: PromptFunctionType? = null,
@@ -1868,8 +1812,8 @@ class MessageCoordinationDelegate(
             AppLogger.d(TAG, "已在总结中，忽略本次请求")
             return false
         }
+        val currentChatId = chatIdOverride ?: chatHistoryDelegate.currentChatId.value ?: return false
         _isSummarizing.value = true
-        val currentChatId = chatIdOverride ?: chatHistoryDelegate.currentChatId.value
         _summarizingChatId.value = currentChatId
         if (currentChatId != null) {
             messageProcessingDelegate.setSuppressIdleCompletedStateForChat(currentChatId, true)
@@ -1910,14 +1854,22 @@ class MessageCoordinationDelegate(
                 summaryInsertReferenceMessages.getOrNull(insertPosition - 1)?.timestamp
             val afterTimestamp =
                 summaryInsertReferenceMessages.getOrNull(insertPosition)?.timestamp
-            val summaryConfig = readSummaryConfig()
             val summaryMessage =
                 AIMessageManager.summarizeMemory(
                     service,
                     currentMessages,
                     autoContinue,
                     effectiveIsGroupChat,
-                    summaryConfig
+                    chatModelConfigIdOverride = effectiveChatModelConfigIdOverride,
+                    chatModelIndexOverride = effectiveChatModelIndexOverride,
+                    sendHiddenSummary = { instruction ->
+                        sendSummaryThroughChat(
+                            chatId = requireNotNull(currentChatId),
+                            instruction = instruction,
+                            chatModelConfigIdOverride = effectiveChatModelConfigIdOverride,
+                            chatModelIndexOverride = effectiveChatModelIndexOverride
+                        )
+                    }
                 )
 
             if (summaryMessage != null) {
@@ -1963,7 +1915,12 @@ class MessageCoordinationDelegate(
                 currentChatId != null &&
                     messageProcessingDelegate.inputProcessingStateByChatId.value[currentChatId] is InputProcessingState.Summarizing
 
-            // 刷新聚合加载状态；这里只更新派生值，不会直接解除当前 chat 的加载锁
+            // A summary may already be persisted while its hidden CHAT turn is
+            // still holding the runtime lock. Release only that non-persistent
+            // turn before restoring the UI; never cancel a normal user turn.
+            if (currentChatId != null) {
+                messageProcessingDelegate.cancelHiddenSummaryTurn(currentChatId)
+            }
             messageProcessingDelegate.refreshGlobalLoadingState()
 
             if (summarySuccess) {
@@ -2019,35 +1976,19 @@ class MessageCoordinationDelegate(
             } else if (currentChatId != null) {
                 messageProcessingDelegate.setSuppressIdleCompletedStateForChat(currentChatId, false)
             }
+            if (currentChatId != null &&
+                !messageProcessingDelegate.isChatLoading(currentChatId)
+            ) {
+                messageProcessingDelegate.setSuppressIdleCompletedStateForChat(currentChatId, false)
+                messageProcessingDelegate.setInputProcessingStateForChat(
+                    currentChatId, InputProcessingState.Idle
+                )
+            }
         }
         return summarySuccess
     }
 
     fun setUiBridge(uiBridge: ChatServiceUiBridge) {
         this.uiBridge = uiBridge
-    }
-
-    /** 从当前聊天绑定的模型配置中读取总结配置。 */
-    suspend fun readSummaryConfig(): ConversationSummaryConfig {
-        return try {
-            val functionalConfigManager = FunctionalConfigManager(context)
-            val modelConfigManager = ModelConfigManager(context)
-            val functionMappings = functionalConfigManager.functionConfigMappingWithIndexFlow.first()
-            val chatMapping = functionMappings[FunctionType.CHAT] ?: FunctionConfigMapping()
-            if (chatMapping.configId.isNotBlank()) {
-                val config = modelConfigManager.getModelConfigFlow(chatMapping.configId).first()
-                ConversationSummaryConfig(
-                    globalRules = config.summaryCustomRules.takeIf { it.isNotBlank() },
-                    sectionOverrides = config.summarySectionOverrides,
-                    dialogueReviewEnabled = config.enableSummaryDialogueReview,
-                    dialogueReviewTitle = config.summaryDialogueReviewTitle
-                )
-            } else {
-                ConversationSummaryConfig()
-            }
-        } catch (e: Exception) {
-            AppLogger.w(TAG, "读取总结配置失败", e)
-            ConversationSummaryConfig()
-        }
     }
 }

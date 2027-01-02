@@ -1,11 +1,10 @@
 package com.ai.assistance.operit.core.tools.defaultTool.standard
 
+import com.ai.assistance.operit.api.chat.library.MemoryLibrary
 import android.content.Context
 import com.ai.assistance.operit.util.AppLogger
 import com.ai.assistance.operit.api.chat.enhance.ToolExecutionManager
 import com.ai.assistance.operit.core.tools.MemoryQueryResultData
-import com.ai.assistance.operit.core.tools.MemoryLinkResultData
-import com.ai.assistance.operit.core.tools.MemoryLinkQueryResultData
 import com.ai.assistance.operit.core.tools.StringResultData
 import com.ai.assistance.operit.core.tools.ToolExecutor
 import com.ai.assistance.operit.data.model.AITool
@@ -18,6 +17,8 @@ import com.ai.assistance.operit.data.preferences.MemorySearchSettingsPreferences
 import com.ai.assistance.operit.data.preferences.MemorySpaceProfileDocumentRepository
 import com.ai.assistance.operit.data.repository.MemoryRepository
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.text.ParsePosition
 import java.text.SimpleDateFormat
 import java.util.*
@@ -33,6 +34,7 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
 
     companion object {
         private const val TAG = "MemoryQueryToolExecutor"
+        private val commonMemoryWrites = Mutex()
         private const val MAX_QUERY_SNAPSHOTS_PER_PROFILE = 32
         private const val DEFAULT_RELEVANCE_THRESHOLD = 0.0
 
@@ -188,18 +190,12 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
     override fun invoke(tool: AITool): ToolResult {
         return kotlinx.coroutines.runBlocking {
             return@runBlocking when (tool.name) {
+                "search_chat_history" -> searchHistory(tool)
                 "query_memory" -> executeQueryMemory(tool)
                 "get_memory_by_title" -> executeGetMemoryByTitle(tool)
-                "create_memory" -> executeCreateMemory(tool)
-                "update_memory" -> executeUpdateMemory(tool)
-                "delete_memory" -> executeDeleteMemory(tool)
-                "move_memory" -> executeMoveMemory(tool)
+                "remember_common_fact" -> executeRememberCommonFact(tool)
                 "update_user_profile" -> executeUpdateUserProfile(tool)
                 "update_user_preferences" -> executeLegacyUserPreferencesUpdate(tool)
-                "link_memories" -> executeLinkMemories(tool)
-                "query_memory_links" -> executeQueryMemoryLinks(tool)
-                "update_memory_link" -> executeUpdateMemoryLink(tool)
-                "delete_memory_link" -> executeDeleteMemoryLink(tool)
                 else -> ToolResult(
                     toolName = tool.name,
                     success = false,
@@ -210,11 +206,51 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
         }
     }
 
+    private suspend fun searchHistory(tool: AITool): ToolResult {
+        fun parameter(key: String) = tool.parameters.firstOrNull { it.name == key }?.value?.trim().orEmpty()
+        fun fail(reason: String) = ToolResult(tool.name, false, StringResultData(""), error = reason)
+        // Never fall back to the foreground chat: background requests can outlive a UI switch.
+        val chatId = ToolExecutionManager.currentToolRuntimeContext()?.chatId?.takeIf { it.isNotBlank() }
+            ?: return fail("Missing caller chat ID")
+        val query = parameter("query")
+        val messageId = parameter("message_id")
+        val radius = parameter("context").ifEmpty { "0" }.toIntOrNull()?.takeIf { it in 0..3 }
+            ?: return fail("Expected context 0–3")
+        val offset = parameter("offset").ifEmpty { "0" }.toIntOrNull()?.takeIf { it >= 0 }
+            ?: return fail("Invalid offset")
+        val history = com.ai.assistance.operit.data.repository.ChatHistoryManager.getInstance(context)
+        if (messageId.isNotEmpty()) {
+            val id = messageId.toLongOrNull()?.takeIf { it > 0 } ?: return fail("Invalid message_id")
+            val result = history.expandVisibleHistory(chatId, id, radius, offset)
+                ?: return fail("Message unavailable or invalid offset")
+            return ToolResult(tool.name, true, StringResultData(result))
+        }
+        if (radius != 0 || offset != 0) return fail("context and offset require message_id")
+        if (query.length !in 1..128) return fail("Expected a query of 1–128 characters")
+        if (query != "*" && query.split('|').any { part -> part.none { !it.isWhitespace() && it != '*' } })
+            return fail("Expected a keyword in each alternative")
+        val limit = parameter("limit").ifEmpty { "3" }.toIntOrNull()?.takeIf { it in 1..20 }
+            ?: return fail("Expected limit 1–20")
+        val cursor = parameter("cursor").ifEmpty { "${Long.MAX_VALUE}:${Long.MAX_VALUE}" }.split(':')
+        if (cursor.size !in 2..3) return fail("Invalid cursor")
+        val time = cursor[0].toLongOrNull() ?: return fail("Invalid cursor")
+        val id = cursor[1].toLongOrNull() ?: return fail("Invalid cursor")
+        val score = if (cursor.size == 2) null else (cursor[2].toIntOrNull()?.takeIf { it in 0..100 }
+            ?: return fail("Invalid cursor"))
+        val result = history.searchVisibleHistory(chatId, query, time, id, limit, score)
+        return ToolResult(tool.name, true, StringResultData(result))
+    }
+
     private suspend fun executeQueryMemory(tool: AITool): ToolResult {
         val profileId = resolveActiveProfileId(tool)
         val memoryRepository = getMemoryRepository(profileId)
-        val query = tool.parameters.find { it.name == "query" }?.value ?: ""
-        val folderPath = tool.parameters.find { it.name == "folder_path" }?.value
+        fun param(key: String) = tool.parameters.find { it.name == key }?.value?.trim()?.takeIf { it.isNotEmpty() }
+        val query = param("query").orEmpty()
+        val within = param("within")
+        val index = param("chunk_index")?.takeUnless { it == "0" }
+        val range = param("chunk_range")
+        val documentRead = within != null || index != null || range != null
+        val folder = MemoryLibrary.COMMON_FACT_FOLDER
         val settings = getMemorySearchSettingsPreferences(profileId).load()
         val limitParam = tool.parameters.find { it.name == "limit" }?.value
         val limit = limitParam?.toIntOrNull()
@@ -286,32 +322,57 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
         }
 
         // limit 无上限，但至少为 1
-        val validLimit = if (finalLimit < 1) 1 else finalLimit
-        val (snapshotState, snapshotCreated) = getOrCreateQuerySnapshot(profileId, normalizedSnapshotId)
+        val validLimit = finalLimit.coerceAtLeast(1)
 
         AppLogger.d(
             TAG,
-            "Executing memory query: '$query' in folder: '${folderPath ?: "All"}', snapshot_id=${snapshotState.id}, snapshot_created=$snapshotCreated, start_time: ${startTimeMs ?: "null"}, end_time: ${endTimeMs ?: "null"}, limit: $validLimit, threshold=${threshold ?: DEFAULT_RELEVANCE_THRESHOLD}, mode=${settings.scoreMode}, keywordWeight=${settings.keywordWeight}, tagWeight=${settings.tagWeight}, vectorWeight=${settings.vectorWeight}, edgeWeight=${settings.edgeWeight}"
+            "Executing memory query: '$query' in folder: '$folder', start_time: ${startTimeMs ?: "null"}, end_time: ${endTimeMs ?: "null"}, limit: $validLimit, threshold=${threshold ?: DEFAULT_RELEVANCE_THRESHOLD}, mode=${settings.scoreMode}, keywordWeight=${settings.keywordWeight}, tagWeight=${settings.tagWeight}, vectorWeight=${settings.vectorWeight}, edgeWeight=${settings.edgeWeight}"
         )
 
         return try {
-            val results = memoryRepository.searchMemories(
-                query = query,
-                folderPath = folderPath,
-                scoreMode = settings.scoreMode,
-                keywordWeight = settings.keywordWeight,
-                tagWeight = settings.tagWeight,
-                semanticWeight = settings.vectorWeight,
-                edgeWeight = settings.edgeWeight,
-                relevanceThreshold = threshold ?: DEFAULT_RELEVANCE_THRESHOLD,
-                createdAtStartMs = startTimeMs,
-                createdAtEndMs = endTimeMs
-            )
-
+            fun inScope(memory: Memory): Boolean {
+                val path = MemoryRepository.normalizeFolderPath(memory.folderPath).orEmpty()
+                return (path == folder || path.startsWith("$folder/")) &&
+                    memory.source == MemoryLibrary.COMMON_FACT_SOURCE &&
+                    (startTimeMs == null || memory.createdAt.time >= startTimeMs) &&
+                    (endTimeMs == null || memory.createdAt.time <= endTimeMs)
+            }
+            // A literal title needs no embedding or tokenization. Explicit score filters still apply.
+            val exact = if (!isWildcardQuery && (threshold ?: 0.0) == 0.0) {
+                memoryRepository.findMemoriesByTitle(query).filter(::inScope)
+            } else emptyList()
+            val terms = if (exact.isEmpty() && !isWildcardQuery) memoryRepository.memoryExcerptTerms(query) else emptyList()
+            val combinedResults = if (exact.isNotEmpty()) exact else {
+                val hits = memoryRepository.searchMemories(
+                    query = query,
+                    folderPath = folder,
+                    scoreMode = settings.scoreMode,
+                    keywordWeight = settings.keywordWeight,
+                    tagWeight = settings.tagWeight,
+                    semanticWeight = settings.vectorWeight,
+                    edgeWeight = settings.edgeWeight,
+                    relevanceThreshold = threshold ?: DEFAULT_RELEVANCE_THRESHOLD,
+                    createdAtStartMs = startTimeMs,
+                    createdAtEndMs = endTimeMs
+                ).filter(::inScope)
+                // Preserve the repository's semantic ranking within each coverage group.
+                if (terms.size < 2 || '|' in query || '*' in query) hits else hits
+                    .map { hit -> hit to terms.count { term ->
+                        hit.title.contains(term, true) || hit.content.contains(term, true)
+                    } }
+                    .sortedByDescending { it.second }.map { it.first }
+            }
+            // Chunk reads address a document, not another page of the snapshot.
+            if (documentRead) {
+                val document = combinedResults.firstOrNull { it.isDocumentNode }
+                    ?: return ToolResult(tool.name, false, StringResultData(""), error = "No matching document")
+                return handleDocumentChunkRetrieval(tool.name, memoryRepository, document, index, range, within, limitParam)
+            }
+            val (snapshotState, snapshotCreated) = getOrCreateQuerySnapshot("$profileId:common", normalizedSnapshotId)
             // Keep de-duplication stable even when multiple calls share the same snapshot in parallel.
             val (excludedBySnapshotCount, returnedMemories) = synchronized(snapshotState.lock) {
-                val excludedCount = results.count { it.id in snapshotState.seenMemoryIds }
-                val unseenResults = results.filterNot { it.id in snapshotState.seenMemoryIds }
+                val excludedCount = combinedResults.count { it.id in snapshotState.seenMemoryIds }
+                val unseenResults = combinedResults.filterNot { it.id in snapshotState.seenMemoryIds }
                 val selectedResults = unseenResults.take(validLimit)
                 if (selectedResults.isNotEmpty()) {
                     snapshotState.seenMemoryIds.addAll(selectedResults.map { it.id })
@@ -325,6 +386,7 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
                 memories = returnedMemories,
                 query = query,
                 limit = validLimit,
+                terms = terms,
                 snapshotId = snapshotState.id,
                 snapshotCreated = snapshotCreated,
                 excludedBySnapshotCount = excludedBySnapshotCount
@@ -359,7 +421,11 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
         AppLogger.d(TAG, "Getting memory by title: $title, chunk_index: $chunkIndexParam, chunk_range: $chunkRangeParam, query: $queryParam, limit: $chunkLimitParam")
 
         return try {
-            val memory = memoryRepository.findMemoryByTitle(title)
+            val candidates = memoryRepository.findMemoriesByTitle(title)
+            val memory = candidates.firstOrNull { candidate ->
+                candidate.source == MemoryLibrary.COMMON_FACT_SOURCE &&
+                    candidate.folderPath == MemoryLibrary.COMMON_FACT_FOLDER
+            }
             if (memory == null) {
                 return ToolResult(
                     toolName = tool.name,
@@ -513,197 +579,38 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
         }
     }
 
-    private suspend fun executeCreateMemory(tool: AITool): ToolResult {
-        val memoryRepository = getMemoryRepository(resolveActiveProfileId(tool))
-        val title = tool.parameters.find { it.name == "title" }?.value ?: ""
-        val content = tool.parameters.find { it.name == "content" }?.value ?: ""
-        
+    private suspend fun executeRememberCommonFact(tool: AITool): ToolResult {
+        val title = tool.parameters.find { it.name == "title" }?.value.orEmpty().trim()
+        val content = tool.parameters.find { it.name == "content" }?.value.orEmpty().trim()
         if (title.isBlank() || content.isBlank()) {
-            return ToolResult(
-                toolName = tool.name,
-                success = false,
-                result = StringResultData(""),
-                error = "Both title and content parameters are required"
-            )
+            return ToolResult(tool.name, false, StringResultData(""), error = "Both title and content are required")
         }
 
-        AppLogger.d(TAG, "Creating memory: $title")
-
+        val folder = MemoryLibrary.COMMON_FACT_FOLDER
+        val repository = getMemoryRepository(resolveActiveProfileId(tool))
         return try {
-            val contentType = tool.parameters.find { it.name == "content_type" }?.value ?: "text/plain"
-            val source = tool.parameters.find { it.name == "source" }?.value ?: "ai_created"
-            val folderPath = tool.parameters.find { it.name == "folder_path" }?.value ?: ""
-            val tagsParam = tool.parameters.find { it.name == "tags" }?.value
-            val tags = tagsParam
-                ?.split(",")
-                ?.map { it.trim() }
-                ?.filter { it.isNotEmpty() }
-                ?.distinct()
-             
-            val memory = memoryRepository.createMemory(
-                title = title,
-                content = content,
-                contentType = contentType,
-                source = source,
-                folderPath = folderPath,
-                tags = tags
-            )
-            
-            if (memory != null) {
-                val message = "Successfully created memory: '$title' (UUID: ${memory.uuid})"
-                AppLogger.d(TAG, message)
-                ToolResult(
-                    toolName = tool.name,
-                    success = true,
-                    result = StringResultData(message)
-                )
-            } else {
-                ToolResult(
-                    toolName = tool.name,
-                    success = false,
-                    result = StringResultData(""),
-                    error = "Failed to create memory"
-                )
+            val memory = commonMemoryWrites.withLock {
+                val existing = repository.findMemoryByTitleInFolder(title, folder)
+                when {
+                    existing == null -> repository.createMemory(
+                        title, content, source = MemoryLibrary.COMMON_FACT_SOURCE, folderPath = folder
+                    )
+                    existing.content == content && existing.source == MemoryLibrary.COMMON_FACT_SOURCE -> existing
+                    else -> repository.updateMemory(
+                        existing, existing.title, content, newSource = MemoryLibrary.COMMON_FACT_SOURCE
+                    )
+                }
             }
-        } catch (e: Exception) {
-            AppLogger.e(TAG, "Failed to create memory", e)
-            ToolResult(
-                toolName = tool.name,
-                success = false,
-                result = StringResultData(""),
-                error = "Failed to create memory: ${e.message}"
-            )
-        }
-    }
-
-    private suspend fun executeUpdateMemory(tool: AITool): ToolResult {
-        val memoryRepository = getMemoryRepository(resolveActiveProfileId(tool))
-        val oldTitle = tool.parameters.find { it.name == "old_title" }?.value
-        
-        if (oldTitle.isNullOrBlank()) {
-            return ToolResult(
-                toolName = tool.name,
-                success = false,
-                result = StringResultData(""),
-                error = "old_title parameter is required to identify the memory"
-            )
-        }
-
-        AppLogger.d(TAG, "Updating memory with title: $oldTitle")
-
-        return try {
-            val memory = memoryRepository.findMemoryByTitle(oldTitle)
             if (memory == null) {
-                return ToolResult(
-                    toolName = tool.name,
-                    success = false,
-                    result = StringResultData(""),
-                    error = "Memory not found with title: $oldTitle"
-                )
-            }
-
-            // 获取要更新的字段，如果没有提供则使用原值
-            val newTitle = tool.parameters.find { it.name == "new_title" }?.value ?: memory.title
-            val newContent = tool.parameters.find { it.name == "content" }?.value ?: memory.content
-            val newContentType = tool.parameters.find { it.name == "content_type" }?.value ?: memory.contentType
-            val newSource = tool.parameters.find { it.name == "source" }?.value ?: memory.source
-            val newCredibility = tool.parameters.find { it.name == "credibility" }?.value?.toFloatOrNull() ?: memory.credibility
-            val newImportance = tool.parameters.find { it.name == "importance" }?.value?.toFloatOrNull() ?: memory.importance
-            val newFolderPath = tool.parameters.find { it.name == "folder_path" }?.value ?: memory.folderPath
-            val tagsParam = tool.parameters.find { it.name == "tags" }?.value
-            val newTags = tagsParam?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
-            
-            val updatedMemory = memoryRepository.updateMemory(
-                memory = memory,
-                newTitle = newTitle,
-                newContent = newContent,
-                newContentType = newContentType,
-                newSource = newSource,
-                newCredibility = newCredibility,
-                newImportance = newImportance,
-                newFolderPath = newFolderPath,
-                newTags = newTags
-            )
-            
-            if (updatedMemory != null) {
-                val message = "Successfully updated memory from '$oldTitle' to '$newTitle'"
-                AppLogger.d(TAG, message)
-                ToolResult(
-                    toolName = tool.name,
-                    success = true,
-                    result = StringResultData(message)
-                )
+                ToolResult(tool.name, false, StringResultData(""), error = "Failed to save common memory")
             } else {
-                ToolResult(
-                    toolName = tool.name,
-                    success = false,
-                    result = StringResultData(""),
-                    error = "Failed to update memory"
-                )
+                ToolResult(tool.name, true, StringResultData("Saved '${memory.title}' in $folder (UUID: ${memory.uuid})"))
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
-            AppLogger.e(TAG, "Failed to update memory", e)
-            ToolResult(
-                toolName = tool.name,
-                success = false,
-                result = StringResultData(""),
-                error = "Failed to update memory: ${e.message}"
-            )
-        }
-    }
-
-    private suspend fun executeDeleteMemory(tool: AITool): ToolResult {
-        val memoryRepository = getMemoryRepository(resolveActiveProfileId(tool))
-        val title = tool.parameters.find { it.name == "title" }?.value
-        
-        if (title.isNullOrBlank()) {
-            return ToolResult(
-                toolName = tool.name,
-                success = false,
-                result = StringResultData(""),
-                error = "title parameter is required to identify the memory"
-            )
-        }
-
-        AppLogger.d(TAG, "Deleting memory with title: $title")
-
-        return try {
-            val memory = memoryRepository.findMemoryByTitle(title)
-            if (memory == null) {
-                return ToolResult(
-                    toolName = tool.name,
-                    success = false,
-                    result = StringResultData(""),
-                    error = "Memory not found with title: $title"
-                )
-            }
-
-            val deleted = memoryRepository.deleteMemory(memory.id)
-            
-            if (deleted) {
-                val message = "Successfully deleted memory: '$title'"
-                AppLogger.d(TAG, message)
-                ToolResult(
-                    toolName = tool.name,
-                    success = true,
-                    result = StringResultData(message)
-                )
-            } else {
-                ToolResult(
-                    toolName = tool.name,
-                    success = false,
-                    result = StringResultData(""),
-                    error = "Failed to delete memory"
-                )
-            }
-        } catch (e: Exception) {
-            AppLogger.e(TAG, "Failed to delete memory", e)
-            ToolResult(
-                toolName = tool.name,
-                success = false,
-                result = StringResultData(""),
-                error = "Failed to delete memory: ${e.message}"
-            )
+            AppLogger.e(TAG, "Failed to save common memory", e)
+            ToolResult(tool.name, false, StringResultData(""), error = "Failed to save common memory: ${e.message}")
         }
     }
 
@@ -804,485 +711,14 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
         }
     }
 
-    private suspend fun executeLinkMemories(tool: AITool): ToolResult {
-        val memoryRepository = getMemoryRepository(resolveActiveProfileId(tool))
-        val sourceTitle = tool.parameters.find { it.name == "source_title" }?.value
-        val targetTitle = tool.parameters.find { it.name == "target_title" }?.value
-        
-        if (sourceTitle.isNullOrBlank() || targetTitle.isNullOrBlank()) {
-            return ToolResult(
-                toolName = tool.name,
-                success = false,
-                result = StringResultData(""),
-                error = "Both source_title and target_title parameters are required"
-            )
-        }
-
-        AppLogger.d(TAG, "Linking memories: '$sourceTitle' -> '$targetTitle'")
-
-        return try {
-            // 提取可选参数
-            val linkType = tool.parameters.find { it.name == "link_type" }?.value ?: "related"
-            val weight = tool.parameters.find { it.name == "weight" }?.value?.toFloatOrNull() ?: 0.7f
-            val description = tool.parameters.find { it.name == "description" }?.value ?: ""
-            
-            // 限制 weight 在有效范围内
-            val validWeight = weight.coerceIn(0.0f, 1.0f)
-            
-            // 查找源记忆和目标记忆
-            val sourceMemory = memoryRepository.findMemoryByTitle(sourceTitle)
-            if (sourceMemory == null) {
-                return ToolResult(
-                    toolName = tool.name,
-                    success = false,
-                    result = StringResultData(""),
-                    error = "Source memory not found with title: $sourceTitle"
-                )
-            }
-            
-            val targetMemory = memoryRepository.findMemoryByTitle(targetTitle)
-            if (targetMemory == null) {
-                return ToolResult(
-                    toolName = tool.name,
-                    success = false,
-                    result = StringResultData(""),
-                    error = "Target memory not found with title: $targetTitle"
-                )
-            }
-            
-            // 创建链接
-            memoryRepository.linkMemories(
-                source = sourceMemory,
-                target = targetMemory,
-                type = linkType,
-                weight = validWeight,
-                description = description
-            )
-            
-            val resultData = MemoryLinkResultData(
-                sourceTitle = sourceTitle,
-                targetTitle = targetTitle,
-                linkType = linkType,
-                weight = validWeight,
-                description = description
-            )
-            
-            AppLogger.d(TAG, "Successfully linked memories: '$sourceTitle' -> '$targetTitle' (type: $linkType, weight: $validWeight)")
-            
-            ToolResult(
-                toolName = tool.name,
-                success = true,
-                result = resultData
-            )
-        } catch (e: Exception) {
-            AppLogger.e(TAG, "Failed to link memories", e)
-            ToolResult(
-                toolName = tool.name,
-                success = false,
-                result = StringResultData(""),
-                error = "Failed to link memories: ${e.message}"
-            )
-        }
-    }
-
-    private suspend fun executeQueryMemoryLinks(tool: AITool): ToolResult {
-        val memoryRepository = getMemoryRepository(resolveActiveProfileId(tool))
-        val linkIdRaw = tool.parameters.find { it.name == "link_id" }?.value
-        val linkId = linkIdRaw?.toLongOrNull()
-        if (!linkIdRaw.isNullOrBlank() && linkId == null) {
-            return ToolResult(
-                toolName = tool.name,
-                success = false,
-                result = StringResultData(""),
-                error = "Invalid link_id. Expected integer."
-            )
-        }
-
-        val sourceTitle = tool.parameters.find { it.name == "source_title" }?.value?.trim()
-        val targetTitle = tool.parameters.find { it.name == "target_title" }?.value?.trim()
-        val linkType = tool.parameters.find { it.name == "link_type" }?.value?.trim()?.takeIf { it.isNotEmpty() }
-        val limitRaw = tool.parameters.find { it.name == "limit" }?.value
-        val parsedLimit = limitRaw?.toIntOrNull()
-        if (!limitRaw.isNullOrBlank() && parsedLimit == null) {
-            return ToolResult(
-                toolName = tool.name,
-                success = false,
-                result = StringResultData(""),
-                error = "Invalid limit. Expected integer."
-            )
-        }
-        val limit = (parsedLimit ?: 20).coerceIn(1, 200)
-
-        return try {
-            val sourceMemoryId = if (!sourceTitle.isNullOrBlank()) {
-                memoryRepository.findMemoryByTitle(sourceTitle)?.id ?: return ToolResult(
-                    toolName = tool.name,
-                    success = false,
-                    result = StringResultData(""),
-                    error = "Source memory not found with title: $sourceTitle"
-                )
-            } else {
-                null
-            }
-
-            val targetMemoryId = if (!targetTitle.isNullOrBlank()) {
-                memoryRepository.findMemoryByTitle(targetTitle)?.id ?: return ToolResult(
-                    toolName = tool.name,
-                    success = false,
-                    result = StringResultData(""),
-                    error = "Target memory not found with title: $targetTitle"
-                )
-            } else {
-                null
-            }
-
-            val links = memoryRepository.queryMemoryLinks(
-                linkId = linkId,
-                sourceMemoryId = sourceMemoryId,
-                targetMemoryId = targetMemoryId,
-                linkType = linkType,
-                limit = limit
-            )
-
-            val linkInfos = links.mapNotNull { link ->
-                val source = link.source.target
-                val target = link.target.target
-                if (source == null || target == null) {
-                    null
-                } else {
-                    MemoryLinkQueryResultData.LinkInfo(
-                        linkId = link.id,
-                        sourceTitle = source.title,
-                        targetTitle = target.title,
-                        linkType = link.type,
-                        weight = link.weight,
-                        description = link.description
-                    )
-                }
-            }
-
-            ToolResult(
-                toolName = tool.name,
-                success = true,
-                result = MemoryLinkQueryResultData(
-                    totalCount = linkInfos.size,
-                    links = linkInfos
-                )
-            )
-        } catch (e: Exception) {
-            AppLogger.e(TAG, "Failed to query memory links", e)
-            ToolResult(
-                toolName = tool.name,
-                success = false,
-                result = StringResultData(""),
-                error = "Failed to query memory links: ${e.message}"
-            )
-        }
-    }
-
-    private suspend fun executeMoveMemory(tool: AITool): ToolResult {
-        val memoryRepository = getMemoryRepository(resolveActiveProfileId(tool))
-        val targetFolderPath = tool.parameters.find { it.name == "target_folder_path" }?.value
-        val sourceFolderPath = tool.parameters.find { it.name == "source_folder_path" }?.value
-        val hasSourceFolderParam = tool.parameters.any { it.name == "source_folder_path" }
-        val titlesRaw = tool.parameters.find { it.name == "titles" }?.value
-        val titles = parseTitlesParam(titlesRaw)
-
-        if (targetFolderPath == null) {
-            return ToolResult(
-                toolName = tool.name,
-                success = false,
-                result = StringResultData(""),
-                error = "target_folder_path parameter is required"
-            )
-        }
-
-        if (titles.isEmpty() && !hasSourceFolderParam) {
-            return ToolResult(
-                toolName = tool.name,
-                success = false,
-                result = StringResultData(""),
-                error = "Provide titles and/or source_folder_path to select memories to move"
-            )
-        }
-
-        AppLogger.d(
-            TAG,
-            "Moving memories. target_folder_path='$targetFolderPath', source_folder_path='${sourceFolderPath ?: ""}', has_source_folder_param=$hasSourceFolderParam, titles_count=${titles.size}"
-        )
-
-        return try {
-            val selectedByTitle = if (titles.isNotEmpty()) {
-                titles.flatMap { title -> memoryRepository.findMemoriesByTitle(title) }
-            } else {
-                emptyList()
-            }
-            val selectedByFolder = if (hasSourceFolderParam) {
-                memoryRepository.getMemoriesByFolderPath(sourceFolderPath ?: "")
-            } else {
-                emptyList()
-            }
-
-            val selected = when {
-                titles.isNotEmpty() && hasSourceFolderParam -> {
-                    val folderIds = selectedByFolder.map { it.id }.toHashSet()
-                    selectedByTitle.filter { folderIds.contains(it.id) }
-                }
-                titles.isNotEmpty() -> selectedByTitle
-                else -> selectedByFolder
-            }
-
-            val uniqueMemories = LinkedHashMap<Long, Memory>()
-            selected.forEach { uniqueMemories[it.id] = it }
-            val memoryIds = uniqueMemories.keys.toList()
-
-            if (memoryIds.isEmpty()) {
-                return ToolResult(
-                    toolName = tool.name,
-                    success = false,
-                    result = StringResultData(""),
-                    error = "No matching memories found to move"
-                )
-            }
-
-            val moved = memoryRepository.moveMemoriesToFolder(memoryIds, targetFolderPath)
-            if (!moved) {
-                return ToolResult(
-                    toolName = tool.name,
-                    success = false,
-                    result = StringResultData(""),
-                    error = "Failed to move selected memories"
-                )
-            }
-
-            val destination = if (targetFolderPath.isBlank()) "uncategorized" else targetFolderPath
-            ToolResult(
-                toolName = tool.name,
-                success = true,
-                result = StringResultData("Successfully moved ${memoryIds.size} memories to '$destination'")
-            )
-        } catch (e: Exception) {
-            AppLogger.e(TAG, "Failed to move memories", e)
-            ToolResult(
-                toolName = tool.name,
-                success = false,
-                result = StringResultData(""),
-                error = "Failed to move memories: ${e.message}"
-            )
-        }
-    }
-
-    private fun parseTitlesParam(raw: String?): List<String> {
-        if (raw.isNullOrBlank()) return emptyList()
-        return raw
-            .split(',', '\n', '|')
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-            .distinct()
-    }
-
-    private suspend fun executeUpdateMemoryLink(tool: AITool): ToolResult {
-        val memoryRepository = getMemoryRepository(resolveActiveProfileId(tool))
-        val linkId = tool.parameters.find { it.name == "link_id" }?.value?.toLongOrNull()
-        val sourceTitle = tool.parameters.find { it.name == "source_title" }?.value
-        val targetTitle = tool.parameters.find { it.name == "target_title" }?.value
-        val locatorLinkType = tool.parameters.find { it.name == "link_type" }?.value
-
-        val newLinkType = tool.parameters.find { it.name == "new_link_type" }?.value
-        val newWeightParam = tool.parameters.find { it.name == "weight" }?.value
-        val newWeight = newWeightParam?.toFloatOrNull()
-        val newDescription = tool.parameters.find { it.name == "description" }?.value
-
-        if (newLinkType.isNullOrBlank() && newWeight == null && newDescription == null) {
-            return ToolResult(
-                toolName = tool.name,
-                success = false,
-                result = StringResultData(""),
-                error = "At least one of new_link_type, weight, description must be provided"
-            )
-        }
-
-        return try {
-            val link = if (linkId != null) {
-                memoryRepository.findLinkById(linkId)
-            } else {
-                if (sourceTitle.isNullOrBlank() || targetTitle.isNullOrBlank()) {
-                    return ToolResult(
-                        toolName = tool.name,
-                        success = false,
-                        result = StringResultData(""),
-                        error = "Provide link_id, or provide both source_title and target_title"
-                    )
-                }
-
-                val sourceMemory = memoryRepository.findMemoryByTitle(sourceTitle)
-                    ?: return ToolResult(
-                        toolName = tool.name,
-                        success = false,
-                        result = StringResultData(""),
-                        error = "Source memory not found with title: $sourceTitle"
-                    )
-                val targetMemory = memoryRepository.findMemoryByTitle(targetTitle)
-                    ?: return ToolResult(
-                        toolName = tool.name,
-                        success = false,
-                        result = StringResultData(""),
-                        error = "Target memory not found with title: $targetTitle"
-                    )
-
-                val candidates = sourceMemory.links.filter {
-                    it.target.target?.id == targetMemory.id &&
-                        (locatorLinkType.isNullOrBlank() || it.type == locatorLinkType)
-                }
-                when {
-                    candidates.isEmpty() -> null
-                    candidates.size > 1 -> {
-                        return ToolResult(
-                            toolName = tool.name,
-                            success = false,
-                            result = StringResultData(""),
-                            error = "Multiple links matched. Provide link_id or a more specific link_type."
-                        )
-                    }
-                    else -> candidates.first()
-                }
-            }
-
-            if (link == null) {
-                return ToolResult(
-                    toolName = tool.name,
-                    success = false,
-                    result = StringResultData(""),
-                    error = if (linkId != null) "Link not found with id: $linkId" else "No matching link found"
-                )
-            }
-
-            val updated = memoryRepository.updateLink(
-                linkId = link.id,
-                type = newLinkType ?: link.type,
-                weight = (newWeight ?: link.weight).coerceIn(0.0f, 1.0f),
-                description = newDescription ?: link.description
-            )
-
-            if (updated == null) {
-                return ToolResult(
-                    toolName = tool.name,
-                    success = false,
-                    result = StringResultData(""),
-                    error = "Failed to update memory link"
-                )
-            }
-
-            val source = updated.source.target?.title ?: sourceTitle ?: ""
-            val target = updated.target.target?.title ?: targetTitle ?: ""
-
-            ToolResult(
-                toolName = tool.name,
-                success = true,
-                result = MemoryLinkResultData(
-                    sourceTitle = source,
-                    targetTitle = target,
-                    linkType = updated.type,
-                    weight = updated.weight,
-                    description = updated.description
-                )
-            )
-        } catch (e: Exception) {
-            AppLogger.e(TAG, "Failed to update memory link", e)
-            ToolResult(
-                toolName = tool.name,
-                success = false,
-                result = StringResultData(""),
-                error = "Failed to update memory link: ${e.message}"
-            )
-        }
-    }
-
-    private suspend fun executeDeleteMemoryLink(tool: AITool): ToolResult {
-        val memoryRepository = getMemoryRepository(resolveActiveProfileId(tool))
-        val linkId = tool.parameters.find { it.name == "link_id" }?.value?.toLongOrNull()
-        val sourceTitle = tool.parameters.find { it.name == "source_title" }?.value
-        val targetTitle = tool.parameters.find { it.name == "target_title" }?.value
-        val locatorLinkType = tool.parameters.find { it.name == "link_type" }?.value
-
-        return try {
-            val resolvedLinkId = if (linkId != null) {
-                linkId
-            } else {
-                if (sourceTitle.isNullOrBlank() || targetTitle.isNullOrBlank()) {
-                    return ToolResult(
-                        toolName = tool.name,
-                        success = false,
-                        result = StringResultData(""),
-                        error = "Provide link_id, or provide both source_title and target_title"
-                    )
-                }
-
-                val sourceMemory = memoryRepository.findMemoryByTitle(sourceTitle)
-                    ?: return ToolResult(
-                        toolName = tool.name,
-                        success = false,
-                        result = StringResultData(""),
-                        error = "Source memory not found with title: $sourceTitle"
-                    )
-                val targetMemory = memoryRepository.findMemoryByTitle(targetTitle)
-                    ?: return ToolResult(
-                        toolName = tool.name,
-                        success = false,
-                        result = StringResultData(""),
-                        error = "Target memory not found with title: $targetTitle"
-                    )
-
-                val candidates = sourceMemory.links.filter {
-                    it.target.target?.id == targetMemory.id &&
-                        (locatorLinkType.isNullOrBlank() || it.type == locatorLinkType)
-                }
-
-                when {
-                    candidates.isEmpty() -> {
-                        return ToolResult(
-                            toolName = tool.name,
-                            success = false,
-                            result = StringResultData(""),
-                            error = "No matching link found"
-                        )
-                    }
-                    candidates.size > 1 -> {
-                        return ToolResult(
-                            toolName = tool.name,
-                            success = false,
-                            result = StringResultData(""),
-                            error = "Multiple links matched. Provide link_id or a more specific link_type."
-                        )
-                    }
-                    else -> candidates.first().id
-                }
-            }
-
-            val deleted = memoryRepository.deleteLink(resolvedLinkId)
-            if (!deleted) {
-                return ToolResult(
-                    toolName = tool.name,
-                    success = false,
-                    result = StringResultData(""),
-                    error = "Failed to delete memory link with id: $resolvedLinkId"
-                )
-            }
-
-            ToolResult(
-                toolName = tool.name,
-                success = true,
-                result = StringResultData("Successfully deleted memory link: $resolvedLinkId")
-            )
-        } catch (e: Exception) {
-            AppLogger.e(TAG, "Failed to delete memory link", e)
-            ToolResult(
-                toolName = tool.name,
-                success = false,
-                result = StringResultData(""),
-                error = "Failed to delete memory link: ${e.message}"
-            )
-        }
+    private fun excerpt(text: String, terms: List<String>, size: Int): String {
+        if (text.length <= size) return text
+        val match = terms.firstNotNullOfOrNull { term ->
+            text.indexOf(term, ignoreCase = true).takeIf { it >= 0 }
+        } ?: 0
+        val start = (match - size / 3).coerceIn(0, text.length - size)
+        val end = start + size
+        return (if (start > 0) "…" else "") + text.substring(start, end) + (if (end < text.length) "…" else "")
     }
 
     private suspend fun buildResultData(
@@ -1290,6 +726,7 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
         memories: List<Memory>,
         query: String,
         limit: Int,
+        terms: List<String> = emptyList(),
         snapshotId: String? = null,
         snapshotCreated: Boolean = false,
         excludedBySnapshotCount: Int = 0
@@ -1297,7 +734,8 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
         val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
         val isWildcardQuery = query.trim() == "*"
         
-        val memoryInfos = memories.map { memory ->
+        val memoryInfos = memories.mapIndexed { rank, memory ->
+            val brief = isWildcardQuery || limit > 20 || rank > 0
             val content: String
             val chunkInfo: String?
             val chunkIndices: List<Int>?
@@ -1305,7 +743,12 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
             if (memory.isDocumentNode) {
                 // 对于文档节点，执行"二次探查"，获取匹配的区块内容
                 AppLogger.d(TAG, "Memory result is a document ('${memory.title}'). Fetching specific matching chunks for query: '$query'")
-                val matchingChunks = memoryRepository.searchChunksInDocument(memory.id, query, limit)
+                val matchingChunks = when {
+                    isWildcardQuery || limit > 20 -> emptyList()
+                    memory.title.equals(query, ignoreCase = true) ->
+                        memoryRepository.searchChunksInDocument(memory.id, "", minOf(limit, 5))
+                    else -> memoryRepository.searchChunksInDocument(memory.id, query, if (brief) 1 else minOf(limit, 5))
+                }
                 val totalChunks = memoryRepository.getTotalChunkCount(memory.id)
 
                 if (matchingChunks.isNotEmpty()) {
@@ -1341,20 +784,14 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
                     }
                 }
             } else {
-                // 对于普通记忆，只有通配查询时返回短摘要，其余始终返回完整内容
                 chunkInfo = null
                 chunkIndices = null
-                content = if (isWildcardQuery) {
-                    val summary = memory.content.take(10)
-                    if (memory.content.length > 10) "$summary..." else summary
-                } else {
-                    memory.content
-                }
+                content = memory.content
             }
 
             MemoryQueryResultData.MemoryInfo(
                 title = memory.title,
-                content = content,
+                content = if (brief) excerpt(content, terms, if (isWildcardQuery || limit > 20) 100 else 360) else content,
                 source = memory.source,
                 tags = memory.tags.map { it.name },
                 createdAt = sdf.format(memory.createdAt),

@@ -12,19 +12,7 @@ object SystemToolPromptsInternal {
                 categoryName = "Internal Tools",
                 tools =
                     listOf(
-                        ToolPrompt(
-                            name = "execute_shell",
-                            description = "Execute a device shell command.",
-                            parametersStructured =
-                                listOf(
-                                    ToolParameterSchema(
-                                        name = "command",
-                                        type = "string",
-                                        description = "shell command to execute",
-                                        required = true
-                                    )
-                                )
-                        ),
+                        shellToolPrompt(chinese = false),
                         ToolPrompt(
                             name = "apply_file",
                             description = "Applies edits to a file by finding and replacing/deleting a matched content block.",
@@ -94,8 +82,13 @@ object SystemToolPromptsInternal {
                                 )
                         ),
                         ToolPrompt(
+                            name = "wait_hidden_terminal",
+                            description = "Wait up to 20s for a pending hidden command. Poll again if RUNNING. Never resubmit it.",
+                            parametersStructured = listOf(ToolParameterSchema(name = "task_id", description = "RUNNING task_id", required = true))
+                        ),
+                        ToolPrompt(
                             name = "execute_hidden_terminal_command",
-                            description = "Execute a command in a hidden non-PTY terminal executor. Commands using the same executor_key reuse the same hidden login context and are not shown in the visible terminal UI.",
+                            description = "Execute a command in a hidden non-PTY terminal executor. Commands using the same executor_key reuse the same hidden login context and are not shown in the visible terminal UI. Batch independent absolute-path reads (ls, cat, head, tail, wc, stat) using distinct executor_key values read1/read2. If RUNNING after 20s in chat, use wait_hidden_terminal.",
                             parametersStructured =
                                 listOf(
                                     ToolParameterSchema(
@@ -635,62 +628,6 @@ object SystemToolPromptsInternal {
                 categoryName = "Extended Memory Tools",
                 tools =
                     listOf(
-                        ToolPrompt(
-                            name = "create_memory",
-                            description = "Creates a new memory node in the library. Use this when you want to save important information for future reference.",
-                            parametersStructured = listOf(
-                                ToolParameterSchema(name = "title", type = "string", description = "required, string", required = true),
-                                ToolParameterSchema(name = "content", type = "string", description = "required, string", required = true),
-                                ToolParameterSchema(name = "content_type", type = "string", description = "optional", required = false, default = "\"text/plain\""),
-                                ToolParameterSchema(name = "source", type = "string", description = "optional", required = false, default = "\"ai_created\""),
-                                ToolParameterSchema(name = "folder_path", type = "string", description = "optional", required = false, default = "\"\""),
-                                ToolParameterSchema(name = "tags", type = "string", description = "optional, comma-separated string", required = false)
-                            )
-                        ),
-                        ToolPrompt(
-                            name = "update_memory",
-                            description = "Updates an existing memory node by title. Use this to modify an existing memory's content or metadata.",
-                            parametersStructured = listOf(
-                                ToolParameterSchema(name = "old_title", type = "string", description = "required, string to identify the memory", required = true),
-                                ToolParameterSchema(name = "new_title", type = "string", description = "optional, string, new title if renaming", required = false),
-                                ToolParameterSchema(name = "content", type = "string", description = "optional, string", required = false),
-                                ToolParameterSchema(name = "content_type", type = "string", description = "optional, string", required = false),
-                                ToolParameterSchema(name = "source", type = "string", description = "optional, string", required = false),
-                                ToolParameterSchema(name = "credibility", type = "number", description = "optional, float 0-1", required = false),
-                                ToolParameterSchema(name = "importance", type = "number", description = "optional, float 0-1", required = false),
-                                ToolParameterSchema(name = "folder_path", type = "string", description = "optional, string", required = false),
-                                ToolParameterSchema(name = "tags", type = "string", description = "optional, comma-separated string", required = false)
-                            )
-                        ),
-                        ToolPrompt(
-                            name = "delete_memory",
-                            description = "Deletes a memory node from the library by title. Use with caution as this operation is irreversible.",
-                            parametersStructured = listOf(
-                                ToolParameterSchema(name = "title", type = "string", description = "required, string to identify the memory", required = true)
-                            )
-                        ),
-                        ToolPrompt(
-                            name = "link_memories",
-                            description = "Creates a semantic link between two memories in the library. Use this to establish relationships between related concepts, facts, or pieces of information. This helps build a knowledge graph structure for better memory retrieval and understanding.",
-                            parametersStructured = listOf(
-                                ToolParameterSchema(name = "source_title", type = "string", description = "required, string, the title of the source memory", required = true),
-                                ToolParameterSchema(name = "target_title", type = "string", description = "required, string, the title of the target memory", required = true),
-                                ToolParameterSchema(name = "link_type", type = "string", description = "optional, string, the type of relationship such as \"related\", \"causes\", \"explains\", \"part_of\", \"contradicts\", etc.", required = false, default = "\"related\""),
-                                ToolParameterSchema(name = "weight", type = "number", description = "optional, float 0.0-1.0, the strength of the link with 1.0 being strongest", required = false, default = "0.7"),
-                                ToolParameterSchema(name = "description", type = "string", description = "optional, string, additional context about the relationship", required = false, default = "\"\"")
-                            )
-                        ),
-                        ToolPrompt(
-                            name = "query_memory_links",
-                            description = "Queries links in the memory graph. Supports filtering by link_id, source_title, target_title, and link_type. Use this before updating/deleting links to precisely identify targets.",
-                            parametersStructured = listOf(
-                                ToolParameterSchema(name = "link_id", type = "integer", description = "optional, exact link id", required = false),
-                                ToolParameterSchema(name = "source_title", type = "string", description = "optional, exact source memory title", required = false),
-                                ToolParameterSchema(name = "target_title", type = "string", description = "optional, exact target memory title", required = false),
-                                ToolParameterSchema(name = "link_type", type = "string", description = "optional, relation type filter", required = false),
-                                ToolParameterSchema(name = "limit", type = "integer", description = "optional, int 1-200, maximum links to return", required = false, default = "20")
-                            )
-                        ),
                         ToolPrompt(
                             name = "update_user_profile",
                             description = "Replaces the active memory-space user.md profile after the user approves the tool call. Preserve useful existing content and write the complete Markdown document.",
@@ -2011,7 +1948,7 @@ object SystemToolPromptsInternal {
                                     ToolParameterSchema(
                                         name = "api_provider_type",
                                         type = "string",
-                                        description = "optional, provider enum name (e.g. OPENAI_GENERIC/OPENAI_LOCAL/OPENAI_RESPONSES_GENERIC/DEEPSEEK/MIMO/GEMINI_GENERIC/LMSTUDIO/OLLAMA/MNN/LLAMA_CPP)",
+                                        description = "optional, provider enum name (e.g. OPENAI_CODEX/GOOGLE)",
                                         required = false
                                     ),
                                     ToolParameterSchema(
@@ -2192,7 +2129,7 @@ object SystemToolPromptsInternal {
                                     ToolParameterSchema(
                                         name = "api_provider_type",
                                         type = "string",
-                                        description = "optional, provider enum name",
+                                        description = "optional, OPENAI_CODEX or GOOGLE",
                                         required = false
                                     ),
                                     ToolParameterSchema(
@@ -2376,45 +2313,9 @@ object SystemToolPromptsInternal {
                                         required = false
                                     ),
                                     ToolParameterSchema(
-                                        name = "enable_claude_1h_prompt_cache",
-                                        type = "boolean",
-                                        description = "optional, Claude 1-hour prompt cache switch",
-                                        required = false
-                                    ),
-                                    ToolParameterSchema(
                                         name = "enable_tool_call",
                                         type = "boolean",
                                         description = "optional, enable provider-native tool call",
-                                        required = false
-                                    ),
-                                    ToolParameterSchema(
-                                        name = "mnn_forward_type",
-                                        type = "integer",
-                                        description = "optional, MNN forward type",
-                                        required = false
-                                    ),
-                                    ToolParameterSchema(
-                                        name = "mnn_thread_count",
-                                        type = "integer",
-                                        description = "optional, MNN thread count",
-                                        required = false
-                                    ),
-                                    ToolParameterSchema(
-                                        name = "llama_thread_count",
-                                        type = "integer",
-                                        description = "optional, llama.cpp thread count",
-                                        required = false
-                                    ),
-                                    ToolParameterSchema(
-                                        name = "llama_context_size",
-                                        type = "integer",
-                                        description = "optional, llama.cpp context size",
-                                        required = false
-                                    ),
-                                    ToolParameterSchema(
-                                        name = "llama_gpu_layers",
-                                        type = "integer",
-                                        description = "optional, llama.cpp GPU layer count",
                                         required = false
                                     ),
                                     ToolParameterSchema(
@@ -3004,19 +2905,7 @@ object SystemToolPromptsInternal {
                 categoryName = "内部工具",
                 tools =
                     listOf(
-                        ToolPrompt(
-                            name = "execute_shell",
-                            description = "执行设备 Shell 命令。",
-                            parametersStructured =
-                                listOf(
-                                    ToolParameterSchema(
-                                        name = "command",
-                                        type = "string",
-                                        description = "要执行的命令",
-                                        required = true
-                                    )
-                                )
-                        ),
+                        shellToolPrompt(chinese = true),
                         ToolPrompt(
                             name = "apply_file",
                             description = "通过查找并替换/删除匹配的内容块来编辑文件。",
@@ -3086,8 +2975,13 @@ object SystemToolPromptsInternal {
                                 )
                         ),
                         ToolPrompt(
+                            name = "wait_hidden_terminal",
+                            description = "按任务号等待隐藏命令结果，每次最多等20秒。仍在运行时继续查询，切勿重复执行。",
+                            parametersStructured = listOf(ToolParameterSchema(name = "task_id", description = "RUNNING task_id", required = true))
+                        ),
+                        ToolPrompt(
                             name = "execute_hidden_terminal_command",
-                            description = "在隐藏的非 PTY 终端执行器中执行命令。使用相同 executor_key 的命令会复用同一个后台登录上下文，且不会显示在可见终端 UI 中。",
+                            description = "在隐藏的非 PTY 终端执行器中执行命令。使用相同 executor_key 的命令会复用同一个后台登录上下文，且不会显示在可见终端 UI 中。独立的绝对路径简单读取（ls、cat、head、tail、wc、stat）同轮使用不同 executor_key（read1、read2）可并行。聊天中等待20秒后若返回 RUNNING，使用 wait_hidden_terminal 查询。",
                             parametersStructured =
                                 listOf(
                                     ToolParameterSchema(
@@ -3627,62 +3521,6 @@ object SystemToolPromptsInternal {
                 categoryName = "拓展记忆工具",
                 tools =
                     listOf(
-                        ToolPrompt(
-                            name = "create_memory",
-                            description = "在记忆库中创建新的记忆节点。当你想保存重要信息供将来参考时使用。",
-                            parametersStructured = listOf(
-                                ToolParameterSchema(name = "title", type = "string", description = "必需, 字符串", required = true),
-                                ToolParameterSchema(name = "content", type = "string", description = "必需, 字符串", required = true),
-                                ToolParameterSchema(name = "content_type", type = "string", description = "可选", required = false, default = "\"text/plain\""),
-                                ToolParameterSchema(name = "source", type = "string", description = "可选", required = false, default = "\"ai_created\""),
-                                ToolParameterSchema(name = "folder_path", type = "string", description = "可选", required = false, default = "\"\""),
-                                ToolParameterSchema(name = "tags", type = "string", description = "可选, 逗号分隔的字符串", required = false)
-                            )
-                        ),
-                        ToolPrompt(
-                            name = "update_memory",
-                            description = "通过标题更新现有的记忆节点。用于修改现有记忆的内容或元数据。",
-                            parametersStructured = listOf(
-                                ToolParameterSchema(name = "old_title", type = "string", description = "必需, 字符串，用于识别记忆", required = true),
-                                ToolParameterSchema(name = "new_title", type = "string", description = "可选, 字符串, 重命名时的新标题", required = false),
-                                ToolParameterSchema(name = "content", type = "string", description = "可选, 字符串", required = false),
-                                ToolParameterSchema(name = "content_type", type = "string", description = "可选, 字符串", required = false),
-                                ToolParameterSchema(name = "source", type = "string", description = "可选, 字符串", required = false),
-                                ToolParameterSchema(name = "credibility", type = "number", description = "可选, 浮点数 0-1", required = false),
-                                ToolParameterSchema(name = "importance", type = "number", description = "可选, 浮点数 0-1", required = false),
-                                ToolParameterSchema(name = "folder_path", type = "string", description = "可选, 字符串", required = false),
-                                ToolParameterSchema(name = "tags", type = "string", description = "可选, 逗号分隔的字符串", required = false)
-                            )
-                        ),
-                        ToolPrompt(
-                            name = "delete_memory",
-                            description = "通过标题从记忆库中删除记忆节点。谨慎使用，此操作不可逆。",
-                            parametersStructured = listOf(
-                                ToolParameterSchema(name = "title", type = "string", description = "必需, 字符串，用于识别记忆", required = true)
-                            )
-                        ),
-                        ToolPrompt(
-                            name = "link_memories",
-                            description = "在记忆库中的两个记忆之间创建语义链接。用于建立相关概念、事实或信息片段之间的关系。这有助于构建知识图谱结构，以便更好地检索和理解记忆。",
-                            parametersStructured = listOf(
-                                ToolParameterSchema(name = "source_title", type = "string", description = "必需, 字符串, 源记忆的标题", required = true),
-                                ToolParameterSchema(name = "target_title", type = "string", description = "必需, 字符串, 目标记忆的标题", required = true),
-                                ToolParameterSchema(name = "link_type", type = "string", description = "可选, 字符串, 关系类型，如\"related\"（相关）、\"causes\"（导致）、\"explains\"（解释）、\"part_of\"（部分）、\"contradicts\"（矛盾）等", required = false, default = "\"related\""),
-                                ToolParameterSchema(name = "weight", type = "number", description = "可选, 浮点数 0.0-1.0, 链接强度，1.0表示最强", required = false, default = "0.7"),
-                                ToolParameterSchema(name = "description", type = "string", description = "可选, 字符串, 关于关系的额外上下文", required = false, default = "\"\"")
-                            )
-                        ),
-                        ToolPrompt(
-                            name = "query_memory_links",
-                            description = "查询记忆图谱中的链接。支持按 link_id、source_title、target_title、link_type 过滤。适合在更新/删除链接前先精确定位目标。",
-                            parametersStructured = listOf(
-                                ToolParameterSchema(name = "link_id", type = "integer", description = "可选, 精确链接ID", required = false),
-                                ToolParameterSchema(name = "source_title", type = "string", description = "可选, 源记忆精确标题", required = false),
-                                ToolParameterSchema(name = "target_title", type = "string", description = "可选, 目标记忆精确标题", required = false),
-                                ToolParameterSchema(name = "link_type", type = "string", description = "可选, 关系类型过滤", required = false),
-                                ToolParameterSchema(name = "limit", type = "integer", description = "可选, 整数 1-200, 返回链接数量上限", required = false, default = "20")
-                            )
-                        ),
                         ToolPrompt(
                             name = "update_user_profile",
                             description = "在用户批准工具调用后替换当前记忆空间的 user.md。保留仍然有用的现有内容，并写入完整的 Markdown 文档。",
@@ -5003,7 +4841,7 @@ object SystemToolPromptsInternal {
                                     ToolParameterSchema(
                                         name = "api_provider_type",
                                         type = "string",
-                                        description = "可选，提供商枚举名（如 OPENAI_GENERIC/OPENAI_LOCAL/OPENAI_RESPONSES_GENERIC/DEEPSEEK/MIMO/GEMINI_GENERIC/LMSTUDIO/OLLAMA/MNN/LLAMA_CPP）",
+                                        description = "可选，提供商枚举名（如 OPENAI_CODEX/GOOGLE）",
                                         required = false
                                     ),
                                     ToolParameterSchema(
@@ -5184,7 +5022,7 @@ object SystemToolPromptsInternal {
                                     ToolParameterSchema(
                                         name = "api_provider_type",
                                         type = "string",
-                                        description = "可选，提供商枚举名",
+                                        description = "可选，OPENAI_CODEX 或 GOOGLE",
                                         required = false
                                     ),
                                     ToolParameterSchema(
@@ -5368,45 +5206,9 @@ object SystemToolPromptsInternal {
                                         required = false
                                     ),
                                     ToolParameterSchema(
-                                        name = "enable_claude_1h_prompt_cache",
-                                        type = "boolean",
-                                        description = "可选，Claude 1 小时提示缓存开关",
-                                        required = false
-                                    ),
-                                    ToolParameterSchema(
                                         name = "enable_tool_call",
                                         type = "boolean",
                                         description = "可选，是否开启模型原生 Tool Call",
-                                        required = false
-                                    ),
-                                    ToolParameterSchema(
-                                        name = "mnn_forward_type",
-                                        type = "integer",
-                                        description = "可选，MNN 前向类型",
-                                        required = false
-                                    ),
-                                    ToolParameterSchema(
-                                        name = "mnn_thread_count",
-                                        type = "integer",
-                                        description = "可选，MNN 线程数",
-                                        required = false
-                                    ),
-                                    ToolParameterSchema(
-                                        name = "llama_thread_count",
-                                        type = "integer",
-                                        description = "可选，llama.cpp 线程数",
-                                        required = false
-                                    ),
-                                    ToolParameterSchema(
-                                        name = "llama_context_size",
-                                        type = "integer",
-                                        description = "可选，llama.cpp 上下文大小",
-                                        required = false
-                                    ),
-                                    ToolParameterSchema(
-                                        name = "llama_gpu_layers",
-                                        type = "integer",
-                                        description = "可选，llama.cpp GPU 层数",
                                         required = false
                                     ),
                                     ToolParameterSchema(

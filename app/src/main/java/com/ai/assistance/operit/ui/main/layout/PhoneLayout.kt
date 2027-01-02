@@ -73,7 +73,6 @@ fun PhoneLayout(
         onScreenChange: (Screen) -> Unit,
         onDrawerItemSelected: (Screen) -> Unit,
         onNavigationEntrySelected: (NavigationEntrySpec) -> Unit,
-        navigateToTokenConfig: () -> Unit,
         canGoBack: Boolean,
         onGoBack: () -> Unit,
         isNavigatingBack: Boolean = false,
@@ -108,6 +107,8 @@ fun PhoneLayout(
         val isDrawerOpen =
                 drawerState.currentValue == DrawerValue.Open ||
                         drawerState.targetValue == DrawerValue.Open
+        // 聊天页选字时不要拦截拖动，已展开的侧边栏仍可滑动关闭。
+        val drawerDragEnabled = currentScreen !is Screen.AiChat || isDrawerOpen
 
         val contentTranslationX =
                 if (enableNavigationAnimation) {
@@ -184,6 +185,7 @@ fun PhoneLayout(
                 modifier =
                         Modifier.fillMaxSize()
                                 .draggable(
+                                        enabled = drawerDragEnabled,
                                         state = draggableState,
                                         orientation = Orientation.Horizontal,
                                         onDragStarted = {
@@ -196,6 +198,7 @@ fun PhoneLayout(
                                         }
                                 )
                                 .draggable(
+                                        enabled = drawerDragEnabled,
                                         state =
                                                 rememberDraggableState { delta ->
                                                         verticalDrag += delta
@@ -239,7 +242,6 @@ fun PhoneLayout(
                         navigationTransitionSource = navigationTransitionSource,
                         onScreenChange = onScreenChange,
                         onToggleSidebar = { /* Not used in phone layout */},
-                        navigateToTokenConfig = navigateToTokenConfig,
                         canGoBack = canGoBack,
                         onGoBack = onGoBack,
                         isNavigatingBack = isNavigatingBack,

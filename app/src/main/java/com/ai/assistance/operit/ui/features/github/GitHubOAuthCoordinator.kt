@@ -13,7 +13,7 @@ class GitHubOAuthCoordinator(context: Context) {
     private val oauthBrokerService = GitHubOAuthBrokerService()
 
     suspend fun startEmbeddedLogin(): Result<GitHubOAuthBrokerStartResponse> =
-        startLogin(EMBEDDED_COMPLETION_REDIRECT_URI)
+        Result.failure(UnsupportedOperationException("Official OAuth broker disabled in this local build."))
 
     suspend fun startLogin(completionRedirectUri: String): Result<GitHubOAuthBrokerStartResponse> {
         return try {
@@ -87,6 +87,5 @@ class GitHubOAuthCoordinator(context: Context) {
 
     companion object {
         private const val TAG = "GitHubOAuthCoordinator"
-        private const val EMBEDDED_COMPLETION_REDIRECT_URI = "https://api.operit.app/oauth/github/complete"
     }
 }

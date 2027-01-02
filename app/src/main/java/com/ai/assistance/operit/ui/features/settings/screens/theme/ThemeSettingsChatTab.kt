@@ -46,11 +46,6 @@ private data class NinePatchBubbleAutoParams(
     val repeatYEndRatio: Float,
 )
 
-private enum class ThemeSettingsBubbleTarget {
-    USER,
-    AI,
-}
-
 private enum class ThemeSettingsAvatarPickerMode(val uniqueName: String) {
     USER("user_avatar"),
     AI("ai_avatar"),
@@ -77,9 +72,7 @@ internal data class ThemeSettingsChatRuntimeState(
 
 internal data class ThemeSettingsChatRuntime(
     val onPickBubbleUserImage: () -> Unit,
-    val onPickBubbleAiImage: () -> Unit,
     val onClearBubbleUserImage: () -> Unit,
-    val onClearBubbleAiImage: () -> Unit,
     val avatarImagePicker: ManagedActivityResultLauncher<String, Uri?>,
     val onAvatarPickerModeChange: (String) -> Unit,
 )
@@ -172,43 +165,25 @@ internal fun rememberThemeSettingsChatRuntime(
     state: ThemeSettingsChatRuntimeState,
 ): ThemeSettingsChatRuntime {
     val context = state.context
-    var bubbleImagePickerTarget by remember { mutableStateOf(ThemeSettingsBubbleTarget.USER) }
     val bubbleImageCropLauncher =
         rememberLauncherForActivityResult(CropImageContract()) { result ->
             if (result.isSuccessful) {
                 val croppedUri = result.uriContent
                 if (croppedUri != null) {
                     state.scope.launch {
-                        val uniqueName =
-                            when (bubbleImagePickerTarget) {
-                                ThemeSettingsBubbleTarget.AI -> "bubble_ai"
-                                ThemeSettingsBubbleTarget.USER -> "bubble_user"
-                            }
                         val internalUri =
-                            FileUtils.copyFileToInternalStorage(context, croppedUri, uniqueName)
+                            FileUtils.copyFileToInternalStorage(context, croppedUri, "bubble_user")
                         if (internalUri != null) {
                             val internalUriString = internalUri.toString()
                             state.editorSession.registerStagedAsset(internalUriString)
                             state.editorSession.update { values ->
-                                when (bubbleImagePickerTarget) {
-                                    ThemeSettingsBubbleTarget.AI ->
-                                        values
-                                            .withString("bubble_ai_image_uri", internalUriString)
-                                            .withBoolean(
-                                                "bubble_ai_use_image",
-                                                !values.requiredBoolean("bubble_ai_bubble_liquid_glass") &&
-                                                    !values.requiredBoolean("bubble_ai_bubble_water_glass"),
-                                            )
-
-                                    ThemeSettingsBubbleTarget.USER ->
-                                        values
-                                            .withString("bubble_user_image_uri", internalUriString)
-                                            .withBoolean(
-                                                "bubble_user_use_image",
-                                                !values.requiredBoolean("bubble_user_bubble_liquid_glass") &&
-                                                    !values.requiredBoolean("bubble_user_bubble_water_glass"),
-                                            )
-                                }
+                                values
+                                    .withString("bubble_user_image_uri", internalUriString)
+                                    .withBoolean(
+                                        "bubble_user_use_image",
+                                        !values.requiredBoolean("bubble_user_bubble_liquid_glass") &&
+                                            !values.requiredBoolean("bubble_user_bubble_water_glass"),
+                                    )
                             }
                             Toast.makeText(
                                 context,
@@ -262,13 +237,8 @@ internal fun rememberThemeSettingsChatRuntime(
                 }
 
                 state.scope.launch {
-                    val uniqueName =
-                        when (bubbleImagePickerTarget) {
-                            ThemeSettingsBubbleTarget.AI -> "bubble_ai"
-                            ThemeSettingsBubbleTarget.USER -> "bubble_user"
-                        }
                     val internalUri =
-                        FileUtils.copyFileToInternalStorage(context, uri, uniqueName)
+                        FileUtils.copyFileToInternalStorage(context, uri, "bubble_user")
                     if (internalUri == null) {
                         Toast.makeText(
                             context,
@@ -296,43 +266,22 @@ internal fun rememberThemeSettingsChatRuntime(
                     val renderMode = UserPreferencesManager.BUBBLE_IMAGE_RENDER_MODE_NINE_PATCH
                     state.editorSession.update { values ->
                         val updated = values.withString("bubble_image_render_mode", renderMode)
-                        when (bubbleImagePickerTarget) {
-                            ThemeSettingsBubbleTarget.AI ->
-                                updated
-                                    .withString("bubble_ai_image_uri", internalUriString)
-                                    .withBoolean(
-                                        "bubble_ai_use_image",
-                                        !values.requiredBoolean("bubble_ai_bubble_liquid_glass") &&
-                                            !values.requiredBoolean("bubble_ai_bubble_water_glass"),
-                                    )
-                                    .withFloat("bubble_ai_image_crop_left", autoParams.cropLeftRatio)
-                                    .withFloat("bubble_ai_image_crop_top", autoParams.cropTopRatio)
-                                    .withFloat("bubble_ai_image_crop_right", autoParams.cropRightRatio)
-                                    .withFloat("bubble_ai_image_crop_bottom", autoParams.cropBottomRatio)
-                                    .withFloat("bubble_ai_image_repeat_start", autoParams.repeatXStartRatio)
-                                    .withFloat("bubble_ai_image_repeat_end", autoParams.repeatXEndRatio)
-                                    .withFloat("bubble_ai_image_repeat_y_start", autoParams.repeatYStartRatio)
-                                    .withFloat("bubble_ai_image_repeat_y_end", autoParams.repeatYEndRatio)
-                                    .withFloat("bubble_ai_image_scale", 1f)
-
-                            ThemeSettingsBubbleTarget.USER ->
-                                updated
-                                    .withString("bubble_user_image_uri", internalUriString)
-                                    .withBoolean(
-                                        "bubble_user_use_image",
-                                        !values.requiredBoolean("bubble_user_bubble_liquid_glass") &&
-                                            !values.requiredBoolean("bubble_user_bubble_water_glass"),
-                                    )
-                                    .withFloat("bubble_user_image_crop_left", autoParams.cropLeftRatio)
-                                    .withFloat("bubble_user_image_crop_top", autoParams.cropTopRatio)
-                                    .withFloat("bubble_user_image_crop_right", autoParams.cropRightRatio)
-                                    .withFloat("bubble_user_image_crop_bottom", autoParams.cropBottomRatio)
-                                    .withFloat("bubble_user_image_repeat_start", autoParams.repeatXStartRatio)
-                                    .withFloat("bubble_user_image_repeat_end", autoParams.repeatXEndRatio)
-                                    .withFloat("bubble_user_image_repeat_y_start", autoParams.repeatYStartRatio)
-                                    .withFloat("bubble_user_image_repeat_y_end", autoParams.repeatYEndRatio)
-                                    .withFloat("bubble_user_image_scale", 1f)
-                        }
+                        updated
+                            .withString("bubble_user_image_uri", internalUriString)
+                            .withBoolean(
+                                "bubble_user_use_image",
+                                !values.requiredBoolean("bubble_user_bubble_liquid_glass") &&
+                                    !values.requiredBoolean("bubble_user_bubble_water_glass"),
+                            )
+                            .withFloat("bubble_user_image_crop_left", autoParams.cropLeftRatio)
+                            .withFloat("bubble_user_image_crop_top", autoParams.cropTopRatio)
+                            .withFloat("bubble_user_image_crop_right", autoParams.cropRightRatio)
+                            .withFloat("bubble_user_image_crop_bottom", autoParams.cropBottomRatio)
+                            .withFloat("bubble_user_image_repeat_start", autoParams.repeatXStartRatio)
+                            .withFloat("bubble_user_image_repeat_end", autoParams.repeatXEndRatio)
+                            .withFloat("bubble_user_image_repeat_y_start", autoParams.repeatYStartRatio)
+                            .withFloat("bubble_user_image_repeat_y_end", autoParams.repeatYEndRatio)
+                            .withFloat("bubble_user_image_scale", 1f)
                     }
 
                     Toast.makeText(
@@ -437,20 +386,11 @@ internal fun rememberThemeSettingsChatRuntime(
 
     return ThemeSettingsChatRuntime(
         onPickBubbleUserImage = {
-            bubbleImagePickerTarget = ThemeSettingsBubbleTarget.USER
-            bubbleImagePickerLauncher.launch("image/*")
-        },
-        onPickBubbleAiImage = {
-            bubbleImagePickerTarget = ThemeSettingsBubbleTarget.AI
             bubbleImagePickerLauncher.launch("image/*")
         },
         onClearBubbleUserImage = {
             state.editorSession.setOptionalString("bubble_user_image_uri", null)
             state.editorSession.setBoolean("bubble_user_use_image", false)
-        },
-        onClearBubbleAiImage = {
-            state.editorSession.setOptionalString("bubble_ai_image_uri", null)
-            state.editorSession.setBoolean("bubble_ai_use_image", false)
         },
         avatarImagePicker = avatarImagePicker,
         onAvatarPickerModeChange = {
@@ -469,10 +409,8 @@ internal fun ThemeSettingsChatTab(
     val values by editorSession.values.collectAsState()
     val defaultCursorUserBubbleColor = MaterialTheme.colorScheme.primaryContainer.toArgb()
     val defaultBubbleUserBubbleColor = MaterialTheme.colorScheme.primaryContainer.toArgb()
-    val defaultBubbleAiBubbleColor = MaterialTheme.colorScheme.surface.toArgb()
 
     val chatStyleInput = values.requiredString("chat_style")
-    val inputStyleInput = values.requiredString("input_style")
     val bubbleShowAvatarInput = values.requiredBoolean("bubble_show_avatar")
     val bubbleWideLayoutEnabledInput = values.requiredBoolean("bubble_wide_layout_enabled")
     val cursorUserBubbleFollowThemeInput = values.requiredBoolean("cursor_user_bubble_follow_theme")
@@ -480,17 +418,14 @@ internal fun ThemeSettingsChatTab(
     val cursorUserBubbleWaterGlassInput = values.requiredBoolean("cursor_user_bubble_water_glass")
     val bubbleUserBubbleLiquidGlassInput = values.requiredBoolean("bubble_user_bubble_liquid_glass")
     val bubbleUserBubbleWaterGlassInput = values.requiredBoolean("bubble_user_bubble_water_glass")
-    val bubbleAiBubbleLiquidGlassInput = values.requiredBoolean("bubble_ai_bubble_liquid_glass")
-    val bubbleAiBubbleWaterGlassInput = values.requiredBoolean("bubble_ai_bubble_water_glass")
     val cursorUserBubbleColorInput = values.int("cursor_user_bubble_color") ?: defaultCursorUserBubbleColor
     val bubbleUserBubbleColorInput = values.int("bubble_user_bubble_color") ?: defaultBubbleUserBubbleColor
-    val bubbleAiBubbleColorInput = values.int("bubble_ai_bubble_color") ?: defaultBubbleAiBubbleColor
     val bubbleUserTextColorInput =
         values.int("bubble_user_text_color")
             ?: getTextColorForBackground(Color(bubbleUserBubbleColorInput)).toArgb()
     val bubbleAiTextColorInput =
         values.int("bubble_ai_text_color")
-            ?: getTextColorForBackground(Color(bubbleAiBubbleColorInput)).toArgb()
+            ?: MaterialTheme.colorScheme.onSurface.toArgb()
     val bubbleUserUseCustomFontInput = values.requiredBoolean("bubble_user_use_custom_font")
     val bubbleUserFontTypeInput = values.requiredString("bubble_user_font_type")
     val bubbleUserSystemFontNameInput = values.requiredString("bubble_user_system_font_name")
@@ -500,9 +435,7 @@ internal fun ThemeSettingsChatTab(
     val bubbleAiSystemFontNameInput = values.requiredString("bubble_ai_system_font_name")
     val bubbleAiCustomFontPathInput = values.string("bubble_ai_custom_font_path")
     val bubbleUserUseImageInput = values.requiredBoolean("bubble_user_use_image")
-    val bubbleAiUseImageInput = values.requiredBoolean("bubble_ai_use_image")
     val bubbleUserImageUriInput = values.string("bubble_user_image_uri")
-    val bubbleAiImageUriInput = values.string("bubble_ai_image_uri")
     val bubbleUserImageCropLeftInput = values.requiredFloat("bubble_user_image_crop_left")
     val bubbleUserImageCropTopInput = values.requiredFloat("bubble_user_image_crop_top")
     val bubbleUserImageCropRightInput = values.requiredFloat("bubble_user_image_crop_right")
@@ -512,22 +445,10 @@ internal fun ThemeSettingsChatTab(
     val bubbleUserImageRepeatYStartInput = values.requiredFloat("bubble_user_image_repeat_y_start")
     val bubbleUserImageRepeatYEndInput = values.requiredFloat("bubble_user_image_repeat_y_end")
     val bubbleUserImageScaleInput = values.requiredFloat("bubble_user_image_scale")
-    val bubbleAiImageCropLeftInput = values.requiredFloat("bubble_ai_image_crop_left")
-    val bubbleAiImageCropTopInput = values.requiredFloat("bubble_ai_image_crop_top")
-    val bubbleAiImageCropRightInput = values.requiredFloat("bubble_ai_image_crop_right")
-    val bubbleAiImageCropBottomInput = values.requiredFloat("bubble_ai_image_crop_bottom")
-    val bubbleAiImageRepeatStartInput = values.requiredFloat("bubble_ai_image_repeat_start")
-    val bubbleAiImageRepeatEndInput = values.requiredFloat("bubble_ai_image_repeat_end")
-    val bubbleAiImageRepeatYStartInput = values.requiredFloat("bubble_ai_image_repeat_y_start")
-    val bubbleAiImageRepeatYEndInput = values.requiredFloat("bubble_ai_image_repeat_y_end")
-    val bubbleAiImageScaleInput = values.requiredFloat("bubble_ai_image_scale")
     val bubbleImageRenderModeInput = values.requiredString("bubble_image_render_mode")
     val bubbleUserRoundedCornersEnabledInput = values.requiredBoolean("bubble_rounded_corners_enabled")
-    val bubbleAiRoundedCornersEnabledInput = values.requiredBoolean("bubble_ai_rounded_corners_enabled")
     val bubbleUserContentPaddingLeftInput = values.requiredFloat("bubble_content_padding_left")
     val bubbleUserContentPaddingRightInput = values.requiredFloat("bubble_content_padding_right")
-    val bubbleAiContentPaddingLeftInput = values.requiredFloat("bubble_ai_content_padding_left")
-    val bubbleAiContentPaddingRightInput = values.requiredFloat("bubble_ai_content_padding_right")
     val userAvatarUriInput = values.string("custom_user_avatar_uri")
     val aiAvatarUriInput = values.string("custom_ai_avatar_uri")
     val globalUserAvatarUri by displayPreferencesManager.globalUserAvatarUri.collectAsState(initial = null)
@@ -568,7 +489,6 @@ internal fun ThemeSettingsChatTab(
         cardColors = cardColors,
         editorSession = editorSession,
         chatStyleInput = chatStyleInput,
-        inputStyleInput = inputStyleInput,
         bubbleShowAvatarInput = bubbleShowAvatarInput,
         bubbleWideLayoutEnabledInput = bubbleWideLayoutEnabledInput,
         cursorUserBubbleFollowThemeInput = cursorUserBubbleFollowThemeInput,
@@ -576,11 +496,8 @@ internal fun ThemeSettingsChatTab(
         cursorUserBubbleWaterGlassInput = cursorUserBubbleWaterGlassInput,
         bubbleUserBubbleLiquidGlassInput = bubbleUserBubbleLiquidGlassInput,
         bubbleUserBubbleWaterGlassInput = bubbleUserBubbleWaterGlassInput,
-        bubbleAiBubbleLiquidGlassInput = bubbleAiBubbleLiquidGlassInput,
-        bubbleAiBubbleWaterGlassInput = bubbleAiBubbleWaterGlassInput,
         cursorUserBubbleColorInput = cursorUserBubbleColorInput,
         bubbleUserBubbleColorInput = bubbleUserBubbleColorInput,
-        bubbleAiBubbleColorInput = bubbleAiBubbleColorInput,
         bubbleUserTextColorInput = bubbleUserTextColorInput,
         bubbleAiTextColorInput = bubbleAiTextColorInput,
         bubbleUserUseCustomFontInput = bubbleUserUseCustomFontInput,
@@ -600,13 +517,9 @@ internal fun ThemeSettingsChatTab(
             showColorPicker = true
         },
         bubbleUserUseImageInput = bubbleUserUseImageInput,
-        bubbleAiUseImageInput = bubbleAiUseImageInput,
         bubbleUserImageUriInput = bubbleUserImageUriInput,
-        bubbleAiImageUriInput = bubbleAiImageUriInput,
         onPickBubbleUserImage = runtime.onPickBubbleUserImage,
-        onPickBubbleAiImage = runtime.onPickBubbleAiImage,
         onClearBubbleUserImage = runtime.onClearBubbleUserImage,
-        onClearBubbleAiImage = runtime.onClearBubbleAiImage,
         bubbleUserImageCropLeftInput = bubbleUserImageCropLeftInput,
         bubbleUserImageCropTopInput = bubbleUserImageCropTopInput,
         bubbleUserImageCropRightInput = bubbleUserImageCropRightInput,
@@ -616,23 +529,10 @@ internal fun ThemeSettingsChatTab(
         bubbleUserImageRepeatYStartInput = bubbleUserImageRepeatYStartInput,
         bubbleUserImageRepeatYEndInput = bubbleUserImageRepeatYEndInput,
         bubbleUserImageScaleInput = bubbleUserImageScaleInput,
-        bubbleAiImageCropLeftInput = bubbleAiImageCropLeftInput,
-        bubbleAiImageCropTopInput = bubbleAiImageCropTopInput,
-        bubbleAiImageCropRightInput = bubbleAiImageCropRightInput,
-        bubbleAiImageCropBottomInput = bubbleAiImageCropBottomInput,
-        bubbleAiImageRepeatStartInput = bubbleAiImageRepeatStartInput,
-        bubbleAiImageRepeatEndInput = bubbleAiImageRepeatEndInput,
-        bubbleAiImageRepeatYStartInput = bubbleAiImageRepeatYStartInput,
-        bubbleAiImageRepeatYEndInput = bubbleAiImageRepeatYEndInput,
-        bubbleAiImageScaleInput = bubbleAiImageScaleInput,
         bubbleImageRenderModeInput = bubbleImageRenderModeInput,
         bubbleUserRoundedCornersEnabledInput = bubbleUserRoundedCornersEnabledInput,
-        bubbleAiRoundedCornersEnabledInput = bubbleAiRoundedCornersEnabledInput,
         bubbleUserContentPaddingLeftInput = bubbleUserContentPaddingLeftInput,
         bubbleUserContentPaddingRightInput = bubbleUserContentPaddingRightInput,
-        bubbleAiContentPaddingLeftInput = bubbleAiContentPaddingLeftInput,
-        bubbleAiContentPaddingRightInput = bubbleAiContentPaddingRightInput,
-        showInputStyleControls = false,
     )
 
     ThemeSettingsAvatarSection(
@@ -682,17 +582,15 @@ internal fun ThemeSettingsChatTab(
             pipIconColorInput = Color.Gray.toArgb(),
             cursorUserBubbleColorInput = cursorUserBubbleColorInput,
             bubbleUserBubbleColorInput = bubbleUserBubbleColorInput,
-            bubbleAiBubbleColorInput = bubbleAiBubbleColorInput,
             bubbleUserTextColorInput = bubbleUserTextColorInput,
             bubbleAiTextColorInput = bubbleAiTextColorInput,
             recentColors = recentColors,
-            onColorSelected = { _, _, _, _, _, _, _, _, cursorUser, bubbleUser, bubbleAi, userText, aiText ->
+            onColorSelected = { _, _, _, _, _, _, _, _, cursorUser, bubbleUser, userText, aiText ->
                 setSelectedChatColor(
                     shared = shared,
                     currentColorPickerMode = currentColorPickerMode,
                     cursorUserBubbleColor = cursorUser,
                     bubbleUserBubbleColor = bubbleUser,
-                    bubbleAiBubbleColor = bubbleAi,
                     bubbleUserTextColor = userText,
                     bubbleAiTextColor = aiText,
                 )
@@ -777,11 +675,10 @@ private fun setSelectedChatColor(
     currentColorPickerMode: String,
     cursorUserBubbleColor: Int?,
     bubbleUserBubbleColor: Int?,
-    bubbleAiBubbleColor: Int?,
     bubbleUserTextColor: Int?,
     bubbleAiTextColor: Int?,
 ) {
-    val selectedColor = cursorUserBubbleColor ?: bubbleUserBubbleColor ?: bubbleAiBubbleColor
+    val selectedColor = cursorUserBubbleColor ?: bubbleUserBubbleColor
         ?: bubbleUserTextColor ?: bubbleAiTextColor
     selectedColor?.let { shared.scope.launch { shared.editorSession.addRecentColor(it) } }
     when (currentColorPickerMode) {
@@ -790,9 +687,6 @@ private fun setSelectedChatColor(
         }
         "bubbleUserBubble" -> bubbleUserBubbleColor?.let {
             shared.editorSession.setInt("bubble_user_bubble_color", it)
-        }
-        "bubbleAiBubble" -> bubbleAiBubbleColor?.let {
-            shared.editorSession.setInt("bubble_ai_bubble_color", it)
         }
         "bubbleUserText" -> bubbleUserTextColor?.let {
             shared.editorSession.setInt("bubble_user_text_color", it)

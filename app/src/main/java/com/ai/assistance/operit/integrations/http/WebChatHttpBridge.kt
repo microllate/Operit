@@ -145,9 +145,6 @@ class WebChatHttpBridge(
             session.uri == INPUT_SETTINGS_PATH && session.method == NanoHTTPD.Method.PATCH ->
                 handleUpdateInputSettings(session)
 
-            session.uri == MANUAL_MEMORY_UPDATE_PATH && session.method == NanoHTTPD.Method.POST ->
-                handleManualMemoryUpdate()
-
             session.uri == MANUAL_CONVERSATION_SUMMARY_PATH && session.method == NanoHTTPD.Method.POST ->
                 handleManualConversationSummary()
 
@@ -523,16 +520,6 @@ class WebChatHttpBridge(
         return jsonResponse(NanoHTTPD.Response.Status.OK, updated)
     }
 
-    private fun handleManualMemoryUpdate(): NanoHTTPD.Response {
-        actionBridge.manuallyUpdateMemory()
-        return jsonResponse(
-            NanoHTTPD.Response.Status.OK,
-            WebActionResponse(
-                success = true,
-                chatId = core.currentChatId.value
-            )
-        )
-    }
 
     private fun handleManualConversationSummary(): NanoHTTPD.Response {
         actionBridge.manuallySummarizeConversation()
@@ -2885,7 +2872,6 @@ class WebChatHttpBridge(
         private const val MODEL_SELECTOR_PATH = "/api/web/model-selector"
         private const val MEMORY_SELECTOR_PATH = "/api/web/memory-selector"
         private const val INPUT_SETTINGS_PATH = "/api/web/input-settings"
-        private const val MANUAL_MEMORY_UPDATE_PATH = "/api/web/actions/manual-memory-update"
         private const val MANUAL_CONVERSATION_SUMMARY_PATH =
             "/api/web/actions/manual-conversation-summary"
         private const val CHATS_PATH = "/api/web/chats"

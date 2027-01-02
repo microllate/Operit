@@ -1,0 +1,19 @@
+diff --git a/src/main/java/com/ai/assistance/operit/terminal/utils/SSHDServerManager.kt b/src/main/java/com/ai/assistance/operit/terminal/utils/SSHDServerManager.kt
+index 96431aa..78a331c 100644
+--- a/src/main/java/com/ai/assistance/operit/terminal/utils/SSHDServerManager.kt
++++ b/src/main/java/com/ai/assistance/operit/terminal/utils/SSHDServerManager.kt
+@@ -48,10 +48,10 @@ class SSHDServerManager private constructor(private val context: Context) {
+             System.setProperty("user.home", context.filesDir.absolutePath)
+             System.setProperty("user.dir", context.filesDir.absolutePath)
+             
+-            // Register BouncyCastle provider to avoid JMX issues on Android
+-            // see: https://issues.apache.org/jira/browse/SSHD-1236
+-            Security.removeProvider("BC")
+-            Security.addProvider(BouncyCastleProvider())
++            // Never remove Android's BC provider: the TLS trust manager needs BKS.
++            if (Security.getProvider("BC") == null) {
++                Security.addProvider(BouncyCastleProvider())
++            }
+         }
+     }
+     

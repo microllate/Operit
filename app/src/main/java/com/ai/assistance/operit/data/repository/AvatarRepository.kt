@@ -4,8 +4,6 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.net.Uri
 import android.provider.OpenableColumns
-import com.ai.assistance.fbx.FbxInspector
-import com.ai.assistance.fbx.FbxModelInfo
 import com.ai.assistance.operit.util.AppLogger
 import androidx.core.content.edit
 import com.ai.assistance.operit.core.avatar.common.factory.AvatarModelFactory
@@ -209,65 +207,6 @@ interface AvatarPersistenceDelegate {
 }
 
 /**
- * Persistence delegate for DragonBones models.
- */
-class DragonBonesPersistenceDelegate : AvatarPersistenceDelegate {
-    override val type = AvatarType.DRAGONBONES
-
-    override fun scanDirectory(directory: File, isBuiltIn: Boolean): List<AvatarConfig> {
-        val allConfigs = mutableListOf<AvatarConfig>()
-        if (!directory.exists() || !directory.isDirectory) {
-            AppLogger.d("AvatarRepository", "DragonBones scan skipped (not dir): ${directory.absolutePath}")
-            return allConfigs
-        }
-
-        val jsonFiles = directory.listFiles { file ->
-            file.isFile && file.extension.equals("json", ignoreCase = true)
-        } ?: emptyArray()
-
-        val skeletonFile = jsonFiles.firstOrNull { !it.name.endsWith("_tex.json", ignoreCase = true) }
-        if (skeletonFile == null) {
-            if (jsonFiles.isNotEmpty()) {
-                AppLogger.d(
-                    "AvatarRepository",
-                    "DragonBones scan no skeleton json in ${directory.absolutePath}, jsons=${jsonFiles.joinToString { it.name }}"
-                )
-            }
-            return allConfigs
-        }
-
-        val modelName = skeletonFile.nameWithoutExtension.removeSuffix("_ske")
-        val textureJsonFile = File(directory, "${modelName}_tex.json")
-        val textureImageFile = File(directory, "${modelName}_tex.png")
-
-        if (!textureJsonFile.exists() || !textureImageFile.exists()) {
-            AppLogger.d(
-                "AvatarRepository",
-                "DragonBones scan incomplete in ${directory.absolutePath}, expected=${textureJsonFile.name}, ${textureImageFile.name}"
-            )
-            return allConfigs
-        }
-
-        val config = AvatarConfig(
-            id = buildAvatarConfigId(AvatarType.DRAGONBONES, directory, isBuiltIn),
-            name = directory.name,
-            type = AvatarType.DRAGONBONES,
-            isBuiltIn = isBuiltIn,
-            data = mapOf(
-                "folderPath" to directory.absolutePath,
-                "skeletonFile" to skeletonFile.name,
-                "textureJsonFile" to textureJsonFile.name,
-                "textureImageFile" to textureImageFile.name,
-                "isBuiltIn" to isBuiltIn
-            )
-        )
-        AppLogger.i("AvatarRepository", "DragonBones config recognized: ${directory.absolutePath}")
-        allConfigs.add(config)
-        return allConfigs
-    }
-}
-
-/**
  * Persistence delegate for WebP models.
  */
 class WebPPersistenceDelegate : AvatarPersistenceDelegate {
@@ -344,151 +283,6 @@ class Mp4PersistenceDelegate : AvatarPersistenceDelegate {
     }
 }
 
-class MmdPersistenceDelegate : AvatarPersistenceDelegate {
-    override val type = AvatarType.MMD
-
-    override fun scanDirectory(directory: File, isBuiltIn: Boolean): List<AvatarConfig> {
-        val allConfigs = mutableListOf<AvatarConfig>()
-        if (!directory.exists() || !directory.isDirectory) {
-            AppLogger.d("AvatarRepository", "MMD scan skipped (not dir): ${directory.absolutePath}")
-            return allConfigs
-        }
-
-        val modelCandidates = directory.listFiles { file ->
-            file.isFile && (file.extension.equals("pmx", ignoreCase = true) || file.extension.equals("pmd", ignoreCase = true))
-        } ?: emptyArray()
-        val modelFile = modelCandidates.firstOrNull() ?: return allConfigs
-
-        val motionFiles = directory.listFiles { file ->
-            file.isFile && file.extension.equals("vmd", ignoreCase = true)
-        }?.sortedBy { it.name.lowercase() }.orEmpty()
-
-        val data = mutableMapOf<String, Any>(
-            "basePath" to directory.absolutePath,
-            "modelFile" to modelFile.name
-        )
-        if (motionFiles.isNotEmpty()) {
-            data["motionFile"] = motionFiles.first().name
-            data["motionFiles"] = motionFiles.map { it.name }
-        }
-
-        val config = AvatarConfig(
-            id = buildAvatarConfigId(AvatarType.MMD, directory, isBuiltIn),
-            name = directory.name,
-            type = AvatarType.MMD,
-            isBuiltIn = isBuiltIn,
-            data = data
-        )
-        AppLogger.i(
-            "AvatarRepository",
-            "MMD config recognized: ${directory.absolutePath}, model=${modelFile.name}, motions=${if (motionFiles.isEmpty()) "<none>" else motionFiles.joinToString { it.name }}"
-        )
-        allConfigs.add(config)
-        return allConfigs
-    }
-}
-
-class GltfPersistenceDelegate : AvatarPersistenceDelegate {
-    override val type = AvatarType.GLTF
-
-    override fun scanDirectory(directory: File, isBuiltIn: Boolean): List<AvatarConfig> {
-        val allConfigs = mutableListOf<AvatarConfig>()
-        if (!directory.exists() || !directory.isDirectory) {
-            AppLogger.d("AvatarRepository", "glTF scan skipped (not dir): ${directory.absolutePath}")
-            return allConfigs
-        }
-
-        val modelCandidates = directory.listFiles { file ->
-            file.isFile &&
-                !file.name.startsWith(".operit_", ignoreCase = true) &&
-                (file.extension.equals("glb", ignoreCase = true) || file.extension.equals("gltf", ignoreCase = true))
-        }?.sortedWith(
-            compareBy<File> { !it.extension.equals("glb", ignoreCase = true) }
-                .thenBy { it.name.lowercase() }
-        ).orEmpty()
-
-        val modelFile = modelCandidates.firstOrNull() ?: return allConfigs
-
-        val config = AvatarConfig(
-            id = buildAvatarConfigId(AvatarType.GLTF, directory, isBuiltIn),
-            name = directory.name,
-            type = AvatarType.GLTF,
-            isBuiltIn = isBuiltIn,
-            data = mapOf(
-                "basePath" to directory.absolutePath,
-                "modelFile" to modelFile.name
-            )
-        )
-        AppLogger.i(
-            "AvatarRepository",
-            "glTF config recognized: ${directory.absolutePath}, model=${modelFile.name}"
-        )
-        allConfigs.add(config)
-        return allConfigs
-    }
-}
-
-class FbxPersistenceDelegate(
-    private val inspectModel: (String) -> FbxModelInfo? = FbxInspector::inspectModel
-) : AvatarPersistenceDelegate {
-    override val type = AvatarType.FBX
-
-    override fun scanDirectory(directory: File, isBuiltIn: Boolean): List<AvatarConfig> {
-        val allConfigs = mutableListOf<AvatarConfig>()
-        if (!directory.exists() || !directory.isDirectory) {
-            AppLogger.d("AvatarRepository", "FBX scan skipped (not dir): ${directory.absolutePath}")
-            return allConfigs
-        }
-
-        val modelFile =
-            directory.listFiles { file ->
-                file.isFile &&
-                    !file.name.startsWith(".operit_", ignoreCase = true) &&
-                    file.extension.equals("fbx", ignoreCase = true)
-            }?.sortedBy { it.name.lowercase() }
-                ?.firstOrNull()
-                ?: return allConfigs
-
-        val modelInfo = inspectModel(modelFile.absolutePath)
-        if (modelInfo == null) {
-            AppLogger.w(
-                "AvatarRepository",
-                "FBX scan failed to inspect ${modelFile.absolutePath}: ${FbxInspector.getLastError()}"
-            )
-            return allConfigs
-        }
-
-        if (modelInfo.missingExternalFiles.isNotEmpty()) {
-            AppLogger.w(
-                "AvatarRepository",
-                "FBX scan skipped ${modelFile.absolutePath} due to missing resources: ${modelInfo.missingExternalFiles.joinToString()}"
-            )
-            return allConfigs
-        }
-
-        val data = buildMap<String, Any> {
-            put("basePath", directory.absolutePath)
-            put("modelFile", modelFile.name)
-            put("animationNames", modelInfo.animationNames)
-            modelInfo.defaultAnimation?.let { put("defaultAnimation", it) }
-        }
-
-        val config = AvatarConfig(
-            id = buildAvatarConfigId(AvatarType.FBX, directory, isBuiltIn),
-            name = directory.name,
-            type = AvatarType.FBX,
-            isBuiltIn = isBuiltIn,
-            data = data
-        )
-        AppLogger.i(
-            "AvatarRepository",
-            "FBX config recognized: ${directory.absolutePath}, model=${modelFile.name}, animations=${if (modelInfo.animationNames.isEmpty()) "<none>" else modelInfo.animationNames.joinToString()}"
-        )
-        allConfigs.add(config)
-        return allConfigs
-    }
-}
-
 /**
  * A generic repository for managing all types of virtual avatars.
  * It handles loading, saving, and managing avatar configurations from both
@@ -526,14 +320,11 @@ class AvatarRepository(
     private val gson = Gson()
 
     private val delegates: Map<AvatarType, AvatarPersistenceDelegate> = listOf(
-        DragonBonesPersistenceDelegate(),
         WebPPersistenceDelegate(),
         Mp4PersistenceDelegate(),
-        MmdPersistenceDelegate(),
-        GltfPersistenceDelegate(),
-        FbxPersistenceDelegate()
     ).associateBy { it.type }
 
+    private var inactiveConfigs: List<AvatarConfig> = emptyList()
     private val _configs = MutableStateFlow<List<AvatarConfig>>(emptyList())
     val configs: StateFlow<List<AvatarConfig>> = _configs.asStateFlow()
 
@@ -584,7 +375,8 @@ class AvatarRepository(
     }
 
     private fun loadAvatars() {
-        val configsFromPrefs = loadConfigsFromPrefs()
+        val (configsFromPrefs, inactive) = loadConfigsFromPrefs().partition { it.type in delegates }
+        inactiveConfigs = inactive
         val configsFromDisk = scanUserAvatarDirectory()
 
         val mergedFromDisk = configsFromDisk.map { disk ->
@@ -667,6 +459,11 @@ class AvatarRepository(
     }
 
     private fun updateCurrentAvatar(targetId: String?) {
+        // Keep an existing unsupported selection intact without activating another avatar.
+        if (targetId != null && inactiveConfigs.any { it.id == targetId }) {
+            _currentAvatar.value = null
+            return
+        }
         val config = _configs.value.find { it.id == targetId }
             ?: _configs.value.firstOrNull()
 
@@ -700,6 +497,13 @@ class AvatarRepository(
             return@withContext false
         }
         val modelDir = File(folderPath)
+        val protectedFolder = inactiveConfigs.any { old ->
+            old.getBasePath()?.let { File(it).absoluteFile.normalize().startsWith(modelDir.absoluteFile.normalize()) } == true
+        }
+        if (protectedFolder) {
+            AppLogger.w(TAG, "Cannot delete a folder shared with an inactive avatar.")
+            return@withContext false
+        }
 
         val deletionSucceeded = if (modelDir.exists()) {
             modelDir.deleteRecursively()
@@ -844,12 +648,7 @@ class AvatarRepository(
         if (fileName.endsWith(".zip")) {
             return AvatarImportKind.ZIP
         }
-        if (
-            fileName.endsWith(".glb") ||
-            fileName.endsWith(".gltf") ||
-            fileName.endsWith(".mp4") ||
-            fileName.endsWith(".fbx")
-        ) {
+        if (fileName.endsWith(".mp4")) {
             return AvatarImportKind.MODEL_FILE
         }
 
@@ -857,7 +656,7 @@ class AvatarRepository(
         if (mimeType.contains("zip")) {
             return AvatarImportKind.ZIP
         }
-        if (mimeType.contains("gltf") || mimeType.contains("mp4") || mimeType.contains("fbx")) {
+        if (mimeType.contains("mp4")) {
             return AvatarImportKind.MODEL_FILE
         }
 
@@ -931,11 +730,8 @@ class AvatarRepository(
             val mimeType = context.contentResolver.getType(uri)?.lowercase().orEmpty()
             val currentExt = File(safeFileName).extension.lowercase()
             val normalizedExt = when {
-                currentExt == "glb" || currentExt == "gltf" || currentExt == "mp4" || currentExt == "fbx" -> currentExt
-                mimeType.contains("gltf+json") -> "gltf"
-                mimeType.contains("gltf") -> "glb"
+                currentExt == "mp4" -> currentExt
                 mimeType.contains("mp4") -> "mp4"
-                mimeType.contains("fbx") -> "fbx"
                 else -> {
                     AppLogger.w(TAG, "Unable to determine model extension for uri=$uri mime=$mimeType name=$displayName")
                     return@withContext false
@@ -952,35 +748,6 @@ class AvatarRepository(
             } ?: run {
                 AppLogger.w(TAG, "Import failed: unable to open model stream for uri=$uri")
                 return@withContext false
-            }
-
-            if (normalizedExt == "fbx") {
-                val modelInfo = FbxInspector.inspectModel(targetFile.absolutePath)
-                if (modelInfo == null) {
-                    val reason = FbxInspector.getLastError()
-                    targetDir.deleteRecursively()
-                    AppLogger.w(
-                        TAG,
-                        "Imported FBX inspection failed: ${targetFile.absolutePath}, reason=${reason.ifBlank { "<unknown>" }}"
-                    )
-                    return@withContext false
-                }
-
-                if (modelInfo.requiredExternalFiles.isNotEmpty()) {
-                    targetDir.deleteRecursively()
-                    AppLogger.w(
-                        TAG,
-                        "Imported FBX requires external resources and must be packaged as ZIP: ${modelInfo.requiredExternalFiles.joinToString()}"
-                    )
-                    return@withContext false
-                }
-            }
-
-            if (normalizedExt == "gltf") {
-                AppLogger.w(
-                    TAG,
-                    "Imported a standalone .gltf file. If it references external .bin/textures, import as ZIP instead."
-                )
             }
 
             refreshAvatars()
@@ -1111,7 +878,7 @@ class AvatarRepository(
                 AppLogger.w(TAG, "No valid avatar configs found in the imported ZIP. topLevel=$topLevelEntries")
                 AppLogger.w(
                     TAG,
-                    "Import hints: DragonBones needs *_tex.json + *_tex.png; WebP needs .webp; MP4 needs .mp4; MMD needs .pmx/.pmd (optional .vmd); glTF needs .glb/.gltf (+ referenced resources); FBX supports direct .fbx only for self-contained assets, otherwise import ZIP with textures/resources."
+                    "Import MP4 directly or ZIP a WebP/MP4 folder."
                 )
                 return@withContext false
             }
@@ -1165,7 +932,8 @@ class AvatarRepository(
     }
 
     private fun saveConfigsToPrefs(configs: List<AvatarConfig>) {
-        val json = gson.toJson(configs)
+        // Keep older avatar metadata even though only media avatars are listed.
+        val json = gson.toJson(configs + inactiveConfigs)
         prefs.edit { putString(KEY_CONFIGS, json) }
     }
 

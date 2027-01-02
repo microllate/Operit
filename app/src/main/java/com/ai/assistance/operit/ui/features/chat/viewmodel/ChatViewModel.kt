@@ -22,8 +22,8 @@ import com.ai.assistance.operit.api.chat.EnhancedAIService
 import com.ai.assistance.operit.core.chat.AIMessageManager
 import com.ai.assistance.operit.core.tools.AIToolHandler
 import com.ai.assistance.operit.core.tools.FileOperationData
-import com.ai.assistance.operit.data.collects.ApiProviderConfigs
-import com.ai.assistance.operit.data.model.ApiKeyFormatValidator
+import com.ai.assistance.operit.api.chat.llmprovider.ChatConfigReadiness
+import com.ai.assistance.operit.data.api.CodexAuthManager
 import com.ai.assistance.operit.data.model.ApiProviderType
 import com.ai.assistance.operit.data.model.AttachmentInfo
 import com.ai.assistance.operit.data.model.AITool
@@ -93,6 +93,10 @@ import com.ai.assistance.operit.services.ChatServiceUiBridge
 import com.ai.assistance.operit.services.EmptyChatServiceUiBridge
 import com.ai.assistance.operit.ui.features.chat.util.MessageImageGenerator
 import com.ai.assistance.operit.ui.features.chat.components.CharacterSelectorTarget
+import com.ai.assistance.operit.ui.features.chat.components.style.input.common.ChatInputEvents
+import com.ai.assistance.operit.ui.features.chat.components.style.input.common.ChatInputHookContext
+import com.ai.assistance.operit.ui.features.chat.components.style.input.common.ChatInputHookRegistry
+import com.ai.assistance.operit.ui.features.chat.components.style.input.common.ChatInputSubmitActions
 import com.ai.assistance.operit.ui.features.chat.components.style.input.common.PendingQueueMessageItem
 enum class ChatHistoryDisplayMode {
     BY_CHARACTER_CARD,
@@ -386,10 +390,6 @@ class ChatViewModel(private val context: Context) : ViewModel() {
         }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     }
 
-    // 添加AI电脑显示状态的状态流
-    private val _showAiComputer = MutableStateFlow(false)
-    val showAiComputer: StateFlow<Boolean> = _showAiComputer
-
     // 添加WebView刷新控制流 - 使用Int计数器避免重复刷新问题
     private val _webViewRefreshCounter = MutableStateFlow(0)
     val webViewRefreshCounter: StateFlow<Int> = _webViewRefreshCounter
@@ -430,20 +430,17 @@ class ChatViewModel(private val context: Context) : ViewModel() {
                 isApiConfigInitialized,
                 activeChatModelConfig,
                 activeChatConfigId,
-                effectiveChatConfigTarget
-            ) { initialized, config, activeConfigId, effectiveConfigTarget ->
+                effectiveChatConfigTarget,
+                CodexAuthManager.getInstance(context).authState
+            ) { initialized, config, activeConfigId, effectiveConfigTarget, auth ->
                 initialized &&
                     config != null &&
                     config.id == activeConfigId &&
                     effectiveConfigTarget.isResolved &&
                     effectiveConfigTarget.configId == activeConfigId &&
-                    ApiProviderType.fromProviderTypeId(config.apiProviderTypeId) ==
-                        ApiProviderType.DEEPSEEK &&
-                    ApiProviderConfigs.requiresApiKey(
-                        ApiProviderType.DEEPSEEK,
-                        config.apiEndpoint
-                    ) &&
-                    !ApiKeyFormatValidator.hasUsableKey(config)
+                    !ChatConfigReadiness.evaluate(
+                        config, 0, codexAuthenticated = auth != null
+                    ).isReady
             }.collect { shouldShow ->
                 _shouldShowConfigDialog.value = shouldShow
             }
@@ -572,9 +569,6 @@ class ChatViewModel(private val context: Context) : ViewModel() {
 
     fun updateApiProviderType(providerType: ApiProviderType) = apiConfigDelegate.updateApiProviderType(providerType)
     fun saveApiSettings() = apiConfigDelegate.saveApiSettings()
-    suspend fun saveDeepSeekConfiguration(configId: String, apiKey: String) {
-        apiConfigDelegate.saveDeepSeekConfiguration(configId, apiKey)
-    }
     fun useDefaultConfig() {
         if (apiConfigDelegate.useDefaultConfig()) {
             uiStateDelegate.showToast(context.getString(R.string.chat_use_default_config_continue))
@@ -681,6 +675,9 @@ class ChatViewModel(private val context: Context) : ViewModel() {
         }
     }
 
+    internal suspend fun keepCodexConnected(chatId: String) =
+        messageCoordinationDelegate.keepCodexConnected(chatId)
+
     fun switchChat(chatId: String) {
         chatHistoryDelegate.switchChat(chatId)
         chatRuntimeHolder.syncMainChatSelectionToFloating(chatId)
@@ -707,17 +704,11 @@ class ChatViewModel(private val context: Context) : ViewModel() {
         }
     }
 
-    fun loadOlderMessagesForCurrentChat() {
-        viewModelScope.launch {
-            chatHistoryDelegate.loadOlderMessagesForCurrentChat()
-        }
-    }
+    suspend fun loadOlderMessagesForCurrentChat(visibleEdge: Long?): Boolean =
+        chatHistoryDelegate.loadOlderMessagesForCurrentChat(visibleEdge)
 
-    fun loadNewerMessagesForCurrentChat() {
-        viewModelScope.launch {
-            chatHistoryDelegate.loadNewerMessagesForCurrentChat()
-        }
-    }
+    suspend fun loadNewerMessagesForCurrentChat(visibleEdge: Long?): Boolean =
+        chatHistoryDelegate.loadNewerMessagesForCurrentChat(visibleEdge)
 
     fun showLatestMessagesForCurrentChat() {
         viewModelScope.launch {
@@ -899,14 +890,15 @@ class ChatViewModel(private val context: Context) : ViewModel() {
                 // 检查是否是群聊
                 val currentChat = chatHistoryDelegate.chatHistories.value.firstOrNull { it.id == currentChatId }
                 val isGroupChat = currentChat?.characterGroupId != null
-                val summaryConfig = messageCoordinationDelegate.readSummaryConfig()
 
                 val summaryMessage = AIMessageManager.summarizeMemory(
                     enhancedAiService!!,
                     messagesToSummarize,
                     autoContinue = false,
                     isGroupChat = isGroupChat,
-                    summaryConfig = summaryConfig
+                    sendHiddenSummary = { instruction ->
+                        messageCoordinationDelegate.sendManualSummaryThroughChat(currentChatId, instruction)
+                    }
                 )
 
                 if (summaryMessage != null) {
@@ -915,6 +907,7 @@ class ChatViewModel(private val context: Context) : ViewModel() {
                         summaryMessage = summaryMessage,
                         beforeTimestamp = beforeTimestamp,
                         afterTimestamp = afterTimestamp,
+                        chatIdOverride = currentChatId,
                     )
 
                     messageCoordinationDelegate.refreshStableContextWindow(chatId = currentChatId)
@@ -1017,8 +1010,6 @@ class ChatViewModel(private val context: Context) : ViewModel() {
         cursorUserBubbleWaterGlass: Boolean = false,
         bubbleUserBubbleLiquidGlass: Boolean = false,
         bubbleUserBubbleWaterGlass: Boolean = false,
-        bubbleAiBubbleLiquidGlass: Boolean = false,
-        bubbleAiBubbleWaterGlass: Boolean = false,
         initialThinkingExpanded: Boolean = false,
         expandThinkToolsGroups: Boolean = false,
         includeBackground: Boolean = true,
@@ -1063,8 +1054,6 @@ class ChatViewModel(private val context: Context) : ViewModel() {
                         cursorUserBubbleWaterGlass = cursorUserBubbleWaterGlass,
                         bubbleUserBubbleLiquidGlass = bubbleUserBubbleLiquidGlass,
                         bubbleUserBubbleWaterGlass = bubbleUserBubbleWaterGlass,
-                        bubbleAiBubbleLiquidGlass = bubbleAiBubbleLiquidGlass,
-                        bubbleAiBubbleWaterGlass = bubbleAiBubbleWaterGlass,
                         initialThinkingExpanded = initialThinkingExpanded,
                         expandThinkToolsGroups = expandThinkToolsGroups,
                         includeBackground = includeBackground,
@@ -1491,6 +1480,57 @@ class ChatViewModel(private val context: Context) : ViewModel() {
         pendingMessageQueueStore.enqueue(chatId, text, isQueueBlocked)
     }
 
+    fun prioritizePendingMessage(chatId: String, id: Long) {
+        pendingMessageQueueStore.prioritize(chatId, id)
+    }
+
+    fun attachPendingMessages(chatId: String, inputStyle: String): Boolean {
+        val service = EnhancedAIService.getChatInstance(context, chatId)
+        return service.attachPendingUpdates(chatId) { emit ->
+            pendingMessageQueueStore.deliverBatch(chatId) { pending ->
+                submitPendingMessage(chatId, pending, inputStyle, true) { text ->
+                    emit(text)
+                    true
+                }
+            }
+        }
+    }
+
+    internal suspend fun submitPendingMessage(
+        chatId: String,
+        item: PendingQueueMessageItem,
+        inputStyle: String,
+        processing: Boolean,
+        send: suspend (String) -> Boolean,
+    ): Boolean {
+        val hook = ChatInputHookContext(
+            context = context.applicationContext, eventName = ChatInputEvents.SUBMIT_REQUESTED,
+            chatId = chatId, text = item.text, selectionStart = item.text.length,
+            selectionEnd = item.text.length, isProcessing = processing, inputStyle = inputStyle,
+            source = "queue", submitSource = "queue"
+        )
+        val decision = withContext(Dispatchers.Main.immediate) {
+            ChatInputHookRegistry.dispatchSubmitRequested(hook).also { result ->
+                val notice = when (result.action) {
+                    ChatInputSubmitActions.BLOCK, ChatInputSubmitActions.CONSUME -> result.message
+                    else -> result.noticeMessage
+                }
+                if (!notice.isNullOrBlank()) showToast(notice)
+            }
+        }
+        when (decision.action) {
+            ChatInputSubmitActions.BLOCK -> return false
+            ChatInputSubmitActions.CONSUME -> return true
+        }
+        val text = decision.text ?: item.text
+        if (!send(text)) return false
+        ChatInputHookRegistry.dispatchNotification(hook.copy(
+            eventName = ChatInputEvents.SUBMITTED, text = text,
+            selectionStart = text.length, selectionEnd = text.length
+        ))
+        return true
+    }
+
     fun removePendingQueueMessage(chatId: String, messageId: Long): PendingQueueMessageItem? =
         pendingMessageQueueStore.remove(chatId, messageId)
 
@@ -1504,10 +1544,6 @@ class ChatViewModel(private val context: Context) : ViewModel() {
 
     fun consumePendingQueueAutoDequeueSignal(chatId: String, isQueueBlocked: Boolean): Boolean =
         pendingMessageQueueStore.consumeAutoDequeueSignal(chatId, isQueueBlocked)
-
-    fun suppressNextPendingQueueAutoDequeue(chatId: String) {
-        pendingMessageQueueStore.suppressNextAutoDequeue(chatId)
-    }
 
     suspend fun removeLastVisibleUserMessageFromCurrentChat(text: String): Boolean {
         val chatId = currentChatId.value ?: return false
@@ -1785,9 +1821,6 @@ class ChatViewModel(private val context: Context) : ViewModel() {
         val currentText = currentMessage.text
         val newText = "$currentText $attachmentRef "
         updateUserMessage(TextFieldValue(newText, selection = TextRange(newText.length)))
-
-        // Show a toast to confirm insertion
-        uiStateDelegate.showToast(context.getString(R.string.chat_inserted_attachment_ref, attachment.fileName))
     }
 
     /** 隐藏 @ mention 建议面板 */
@@ -2201,11 +2234,6 @@ class ChatViewModel(private val context: Context) : ViewModel() {
         workspaceOpenJob = viewModelScope.launch {
             _isWorkspacePreparing.value = true
             try {
-                if (_showAiComputer.value) {
-                    _showAiComputer.value = false
-                    AppLogger.d(TAG, "AI电脑已关闭（由于打开工作区）")
-                }
-
                 val chatId = awaitWorkspaceChatId()
                 if (chatId != null) {
                     prepareWorkspaceServerForCurrentChat(chatId)
@@ -2706,7 +2734,7 @@ class ChatViewModel(private val context: Context) : ViewModel() {
 
                 terminalInstance.executeCommand(dedicatedSessionId, "cd \"${workspaceDir.absolutePath}\"")
                 terminalInstance.sendInput(dedicatedSessionId, commandText + "\r")
-                openAiComputerForTerminalSession()
+                uiStateDelegate.showToast(context.getString(R.string.workspace_session_in_toolbox, sessionTitle))
 
                 AppLogger.d(
                     TAG,
@@ -2719,14 +2747,6 @@ class ChatViewModel(private val context: Context) : ViewModel() {
                 )
             }
         }
-    }
-
-    private fun openAiComputerForTerminalSession() {
-        if (_showWebView.value) {
-            _showWebView.value = false
-            AppLogger.d(TAG, "工作区已关闭（由于打开后台命令终端）")
-        }
-        _showAiComputer.value = true
     }
 
     fun dismissWorkspaceCommandExecutionDialog(workspacePath: String) {
@@ -2856,41 +2876,6 @@ class ChatViewModel(private val context: Context) : ViewModel() {
     fun onWorkspaceButtonClick() {
         toggleWebView()
     }
-
-    fun onAiComputerButtonClick() {
-        toggleAiComputer()
-    }
-
-    // AI电脑控制方法
-    fun toggleAiComputer() {
-        viewModelScope.launch {
-            // 如果要显示AI电脑，先关闭工作区
-            if (!_showAiComputer.value && _showWebView.value) {
-                _showWebView.value = false
-                AppLogger.d(TAG, "工作区已关闭（由于打开AI电脑）")
-            }
-            
-            val newShowState = !_showAiComputer.value
-            _showAiComputer.value = newShowState
-            
-            if (newShowState) {
-                // 初始化AI电脑管理器
-                try {
-                    AppLogger.d(TAG, "AI电脑已启动")
-                } catch (e: Exception) {
-                    AppLogger.e(TAG, "启动AI电脑失败", e)
-                    _showAiComputer.value = false
-                    uiStateDelegate.showErrorMessage(
-                        context.getString(R.string.chat_start_ai_computer_failed, e.message ?: "")
-                    )
-                }
-            } else {
-                AppLogger.d(TAG, "AI电脑已关闭")
-            }
-        }
-    }
-
-
 
     /** 初始化语音服务 */
     private fun initializeVoiceService() {
@@ -3023,8 +3008,8 @@ class ChatViewModel(private val context: Context) : ViewModel() {
                     return@launch
                 }
 
-                val cleanerRegexs = speechServiceProfiles.getCurrentTtsProfile().cleanerRegexs
-                val cleanedText = TtsCleaner.clean(message, cleanerRegexs)
+                val ttsProfile = speechServiceProfiles.getCurrentTtsProfile()
+                val cleanedText = TtsCleaner.clean(message, ttsProfile.cleanerRegexs)
                 val cleanMessage = WaifuMessageProcessor.cleanContentForWaifu(cleanedText)
                 AppLogger.d(
                     TAG,
@@ -3038,7 +3023,16 @@ class ChatViewModel(private val context: Context) : ViewModel() {
                     return@launch
                 }
 
-                val segments = TtsSegmenter.split(cleanMessage)
+                val readWholeMessage = when (ttsProfile.serviceType) {
+                    VoiceServiceFactory.VoiceServiceType.EDGE_TTS -> true
+                    VoiceServiceFactory.VoiceServiceType.HTTP_TTS -> ttsProfile.httpConfig.readWholeMessage
+                    else -> false
+                }
+                val segments = if (readWholeMessage) {
+                    listOf(cleanMessage)
+                } else {
+                    TtsSegmenter.split(cleanMessage)
+                }
                 AppLogger.d(TAG, "speech[segments] count=${segments.size} lengths=${segments.joinToString(prefix = "[", postfix = "]") { it.length.toString() }}")
                 var isFirstSegment = true
                 for ((index, segment) in segments.withIndex()) {
@@ -3182,14 +3176,6 @@ class ChatViewModel(private val context: Context) : ViewModel() {
     /** 清除回复状态 */
     fun clearReplyToMessage() {
         _replyToMessage.value = null
-    }
-
-    fun manuallyUpdateMemory() {
-        messageCoordinationDelegate.manuallyUpdateMemory()
-    }
-
-    fun enqueueSelectedMessagesForMemoryAutoSave(messages: List<ChatMessage>) {
-        messageCoordinationDelegate.enqueueSelectedMessagesForMemoryAutoSave(messages)
     }
 
     fun manuallySummarizeConversation() {

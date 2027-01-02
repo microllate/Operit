@@ -11,6 +11,38 @@ import com.ai.assistance.operit.data.model.MessageEntity
 /** 消息DAO接口，定义对消息表的数据访问方法 */
 @Dao
 interface MessageDao {
+    // An empty anchor allows alternatives or segmented terms to be ranked after cleaning.
+    @Query("""
+        SELECT * FROM messages
+        WHERE chatId = :chatId AND sender IN ('user','ai') AND displayMode != 'HIDDEN_PLACEHOLDER'
+          AND timestamp < :summaryTime
+          AND timestamp <= :beforeTime AND (timestamp < :beforeTime OR messageId < :beforeId)
+          AND (:query = '' OR INSTR(LOWER(content), LOWER(:query)) > 0)
+        ORDER BY timestamp DESC, messageId DESC LIMIT :batchSize
+    """)
+    suspend fun historyCandidates(
+        chatId: String, query: String, beforeTime: Long, beforeId: Long, batchSize: Int, summaryTime: Long
+    ): List<MessageEntity>
+
+    @Query("""
+        SELECT * FROM messages
+        WHERE chatId = :chatId AND sender IN ('user','ai') AND displayMode != 'HIDDEN_PLACEHOLDER'
+          AND timestamp < :summaryTime
+          AND messageId = :messageId
+    """)
+    suspend fun visibleHistoryMessage(chatId: String, messageId: Long, summaryTime: Long): MessageEntity?
+
+    @Query("""
+        SELECT * FROM messages
+        WHERE chatId = :chatId AND sender IN ('user','ai') AND displayMode != 'HIDDEN_PLACEHOLDER'
+          AND timestamp < :summaryTime
+          AND timestamp >= :afterTime AND (timestamp > :afterTime OR messageId > :afterId)
+        ORDER BY timestamp ASC, messageId ASC LIMIT :batchSize
+    """)
+    suspend fun historyAfter(
+        chatId: String, afterTime: Long, afterId: Long, batchSize: Int, summaryTime: Long
+    ): List<MessageEntity>
+
     /** 获取消息总数 */
     @Query("SELECT COUNT(*) FROM messages")
     suspend fun getTotalMessageCount(): Int
@@ -154,6 +186,7 @@ interface MessageDao {
             selectedVariantIndex,
             provider,
             modelName,
+            thinkingLevel,
             inputTokens,
             outputTokens,
             cachedInputTokens,
@@ -174,6 +207,7 @@ interface MessageDao {
             selectedVariantIndex,
             provider,
             modelName,
+            thinkingLevel,
             inputTokens,
             outputTokens,
             cachedInputTokens,

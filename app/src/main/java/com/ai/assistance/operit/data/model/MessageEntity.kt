@@ -29,6 +29,7 @@ data class MessageEntity(
         val selectedVariantIndex: Int = 0,
         val provider: String = "", // 供应商
         val modelName: String = "", // 模型名称
+        val thinkingLevel: String = "",
         val inputTokens: Long = 0L,
         val outputTokens: Long = 0L,
         val cachedInputTokens: Long = 0L,
@@ -49,6 +50,7 @@ data class MessageEntity(
             selectedVariantIndex = selectedVariantIndex,
             provider = provider,
             modelName = modelName,
+            thinkingLevel = thinkingLevel,
             inputTokens = inputTokens,
             outputTokens = outputTokens,
             cachedInputTokens = cachedInputTokens,
@@ -82,6 +84,7 @@ data class MessageEntity(
                     selectedVariantIndex = message.selectedVariantIndex,
                     provider = message.provider,
                     modelName = message.modelName,
+                    thinkingLevel = message.thinkingLevel,
                     inputTokens = message.inputTokens,
                     outputTokens = message.outputTokens,
                     cachedInputTokens = message.cachedInputTokens,

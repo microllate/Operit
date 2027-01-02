@@ -26,7 +26,6 @@ import com.ai.assistance.operit.data.model.FunctionType
 import com.ai.assistance.operit.data.preferences.GitHubAuthPreferences
 import com.ai.assistance.operit.data.repository.ChatHistoryManager
 import com.ai.assistance.operit.ui.features.github.GitHubLoginDialog
-import com.ai.assistance.operit.ui.theme.LocalThemePreferenceSnapshot
 import com.ai.assistance.operit.util.AppLogger
 import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.Color
@@ -54,6 +53,8 @@ fun SettingsScreen(
         navigateToWaifuModeSettings: () -> Unit,
         navigateToTokenUsageStatistics: () -> Unit,
         navigateToPerformanceMonitor: () -> Unit,
+        navigateToTerminalSetup: () -> Unit,
+        navigateToTerminalPreferences: () -> Unit,
         navigateToContextSummarySettings: () -> Unit,
         navigateToLayoutAdjustmentSettings: () -> Unit
 ) {
@@ -75,13 +76,7 @@ fun SettingsScreen(
                 }
         }
 
-        val hasBackgroundImage = LocalThemePreferenceSnapshot.current.useBackgroundImage
-        
-        val cardContainerColor = if (hasBackgroundImage) {
-                MaterialTheme.colorScheme.surface
-        } else {
-                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-        }
+        val cardContainerColor = MaterialTheme.colorScheme.surface
 
         Column(
                 modifier = Modifier.fillMaxSize()
@@ -213,22 +208,24 @@ fun SettingsScreen(
                                 icon = Icons.Default.ChatBubble,
                                 onClick = navigateToModelPrompts
                         )
-                        
-                        // 新增：人设卡生成
-                        CompactSettingsItem(
-                                title = stringResource(R.string.persona_card_generation),
-                                subtitle = stringResource(R.string.persona_card_generation_desc),
-                                icon = Icons.Default.Face,
-                                onClick = navigateToPersonaCardGeneration
-                        )
-                        
-                        // 新增：Waifu模式设置
-                        CompactSettingsItem(
-                                title = stringResource(R.string.waifu_mode_settings),
-                                subtitle = stringResource(R.string.waifu_mode_settings_desc),
-                                icon = Icons.Default.EmojiEmotions,
-                                onClick = navigateToWaifuModeSettings
-                        )
+                        var showExtras by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                        TextButton(onClick = { showExtras = !showExtras }) {
+                                Text(stringResource(if (showExtras) R.string.collapse else R.string.more))
+                        }
+                        if (showExtras) {
+                                CompactSettingsItem(
+                                        title = stringResource(R.string.persona_card_generation),
+                                        subtitle = stringResource(R.string.persona_card_generation_desc),
+                                        icon = Icons.Default.Face,
+                                        onClick = navigateToPersonaCardGeneration
+                                )
+                                CompactSettingsItem(
+                                        title = stringResource(R.string.waifu_mode_settings),
+                                        subtitle = stringResource(R.string.waifu_mode_settings_desc),
+                                        icon = Icons.Default.EmojiEmotions,
+                                        onClick = navigateToWaifuModeSettings
+                                )
+                        }
                 }
 
                 // ======= 上下文和总结设置 =======
@@ -284,6 +281,25 @@ fun SettingsScreen(
                                 subtitle = stringResource(id = R.string.settings_performance_monitor_subtitle),
                                 icon = Icons.Default.Speed,
                                 onClick = navigateToPerformanceMonitor
+                        )
+                }
+
+                SettingsSection(
+                        title = stringResource(R.string.settings_terminal_management),
+                        icon = Icons.Default.Terminal,
+                        containerColor = cardContainerColor
+                ) {
+                        CompactSettingsItem(
+                                title = stringResource(R.string.settings_terminal_setup),
+                                subtitle = stringResource(R.string.settings_terminal_setup_summary),
+                                icon = Icons.Default.Build,
+                                onClick = navigateToTerminalSetup
+                        )
+                        CompactSettingsItem(
+                                title = stringResource(R.string.settings_terminal_preferences),
+                                subtitle = stringResource(R.string.settings_terminal_preferences_summary),
+                                icon = Icons.Default.Tune,
+                                onClick = navigateToTerminalPreferences
                         )
                 }
 
@@ -389,6 +405,9 @@ private fun SettingsSection(
                 // 内容区域
                 Card(
                         modifier = Modifier.fillMaxWidth(),
+                        border = androidx.compose.foundation.BorderStroke(
+                                1.dp, MaterialTheme.colorScheme.outlineVariant
+                        ),
                         colors = CardDefaults.cardColors(
                                 containerColor = containerColor
                         )
@@ -411,9 +430,9 @@ private fun CompactSettingsItem(
         Row(
                 modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(MaterialTheme.shapes.small)
                         .clickable { onClick() }
-                        .padding(8.dp),
+                        .padding(horizontal = 8.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
         ) {
                 Icon(

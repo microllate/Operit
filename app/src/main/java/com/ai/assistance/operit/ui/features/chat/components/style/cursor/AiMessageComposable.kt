@@ -153,10 +153,10 @@ fun AiMessageComposable(
                 
                 if (showModel && showProvider) {
                     if (isNotEmpty()) append(" | ")
-                    append("${message.modelName} by ${message.provider}")
+                    append("${message.displayModelName} by ${message.provider}")
                 } else if (showModel) {
                     if (isNotEmpty()) append(" | ")
-                    append(message.modelName)
+                    append(message.displayModelName)
                 } else if (showProvider) {
                     if (isNotEmpty()) append(" | ")
                     append(message.provider)

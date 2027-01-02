@@ -8,6 +8,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.core.content.FileProvider
 import com.ai.assistance.operit.R
@@ -36,12 +37,14 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /** Configuration for the PhoneAgent. */
 data class AgentConfig(
-    val maxSteps: Int = 20
+    val maxSteps: Int = 20,
+    val fastVirtualCodex: Boolean = false
 )
 
 /** Result of a single agent step. */
@@ -124,6 +127,9 @@ class PhoneAgent(
     val agentId: String = "default",
     private val cleanupOnFinish: Boolean = (agentId != "default"),
 ) {
+    // Startup errors can be localized; the tool must not infer completion from their text.
+    internal var completedVirtualTask = false
+        private set
     private var _stepCount = 0
     val stepCount: Int
         get() = _stepCount
@@ -159,7 +165,7 @@ class PhoneAgent(
     private fun hasShowerDisplay(logMessageSuffix: String): Boolean {
         if (isMainScreenAgent) return false
         return try {
-            ShowerController.getDisplayId(agentId) != null || ShowerController.getVideoSize(agentId) != null
+            (ShowerController.getDisplayId(agentId) ?: 0) > 0
         } catch (e: Exception) {
             AppLogger.e("PhoneAgent", "[$agentId] $logMessageSuffix", e)
             false
@@ -225,7 +231,7 @@ class PhoneAgent(
             null
         }
 
-        if (!okDisplay || displayId == null) {
+        if (!okDisplay || displayId == null || displayId <= 0) {
             return context.getString(R.string.phone_agent_virtual_screen_create_failed)
         }
 
@@ -243,14 +249,13 @@ class PhoneAgent(
         targetApp: String?
     ): Pair<Boolean, String?> {
         if (isMainScreenAgent) return Pair(false, null)
-        if (hasShowerDisplayAtStart) return Pair(true, null)
-        val targetAppForPrewarm = targetApp?.takeIf { it.isNotBlank() } ?: return Pair(false, null)
+        val targetAppForPrewarm = targetApp?.takeIf { it.isNotBlank() } ?: return Pair(hasShowerDisplayAtStart, null)
 
         val permissionState = resolvePrivilegedExecutionState(
             context = context,
             androidPermissionPreferences = androidPermissionPreferences
         )
-        if (!permissionState.isAdbOrHigher) return Pair(false, null)
+        if (!permissionState.isAdbOrHigher) return Pair(false, context.getString(R.string.phone_agent_need_debug_permission))
         if (!permissionState.hasDebuggerShizukuAccess) {
             return Pair(false, context.getString(R.string.phone_agent_shizuku_unavailable))
         }
@@ -268,7 +273,8 @@ class PhoneAgent(
                         "action" to "Launch",
                         "app" to targetAppForPrewarm
                     )
-                )
+                ),
+                prewarmVirtual = true
             )
         } catch (e: Exception) {
             if (e is CancellationException) throw e
@@ -276,7 +282,7 @@ class PhoneAgent(
         }
 
         val hasShowerAfterPrewarm = hasShowerDisplay("Error checking Shower state after prewarm")
-        if (!hasShowerAfterPrewarm) {
+        if (!prewarmResult.success || !hasShowerAfterPrewarm) {
             return Pair(false, prewarmResult.message ?: context.getString(R.string.phone_agent_virtual_screen_not_started))
         }
 
@@ -360,6 +366,7 @@ class PhoneAgent(
         targetApp: String? = null
     ): String {
         val floatingService = FloatingChatService.getInstance()
+        completedVirtualTask = false
         val job = currentCoroutineContext()[Job]
 
         if (job != null) {
@@ -399,6 +406,9 @@ class PhoneAgent(
         } else null
 
         val pausedMutable = isPausedFlow as? MutableStateFlow<Boolean>
+        val session = if (config.fastVirtualCodex && requiresVirtualScreen) {
+            VirtualAgentSession(context, agentId, targetApp, task) { isPausedFlow?.value == true }
+        } else null
 
         try {
             // Setup UI for agent run: hide window, then choose indicator based on whether Shower virtual display is active
@@ -431,13 +441,15 @@ class PhoneAgent(
             }
 
             reset()
-            _contextHistory.add("system" to systemPrompt)
+            val extra = session?.prompt().orEmpty()
+            _contextHistory.add("system" to if (extra.isEmpty()) systemPrompt else "$systemPrompt\n$extra")
             pauseFlow = isPausedFlow
 
             // First step with user prompt
             AppLogger.d("PhoneAgent", "[$agentId] run: starting first step for task='$task', hasShowerDisplayAtStart=$hasShowerDisplayAtStart")
             awaitIfPaused()
-            var result = _executeStep(task, isFirst = true)
+            var result = _executeStep(task, isFirst = true, session = session)
+            if (session != null) completedVirtualTask = result.finished && result.success
             val firstAction = result.action
             val firstStatusText = when {
                 result.finished -> result.message ?: context.getString(R.string.phone_agent_completed)
@@ -506,7 +518,8 @@ class PhoneAgent(
             // Continue until finished or max steps reached
             while (_stepCount < config.maxSteps) {
                 awaitIfPaused()
-                result = _executeStep(null, isFirst = false)
+                result = _executeStep(null, isFirst = false, session = session)
+                if (session != null) completedVirtualTask = result.finished && result.success
                 val action = result.action
                 val statusText = when {
                     result.finished -> result.message ?: context.getString(R.string.phone_agent_completed)
@@ -565,6 +578,7 @@ class PhoneAgent(
 
             return "Max steps reached"
         } finally {
+            session?.close()
             AppLogger.d("PhoneAgent", "[$agentId] run: finishing, restoring UI")
             pauseFlow = null
             floatingService?.setFloatingWindowVisible(true)
@@ -599,12 +613,21 @@ class PhoneAgent(
     }
 
     /** Execute a single step of the agent loop. */
-    private suspend fun _executeStep(userPrompt: String?, isFirst: Boolean): StepResult {
+    private suspend fun _executeStep(userPrompt: String?, isFirst: Boolean, session: VirtualAgentSession?): StepResult {
         _stepCount++
         AppLogger.d("PhoneAgent", "[$agentId] _executeStep: begin, step=$_stepCount")
 
-        val screenshotLink = actionHandler.captureScreenshotForAgent()
+        val started = SystemClock.elapsedRealtime()
+        if (session != null && !session.awaitKeyframe()) {
+            return StepResult(false, true, null, null, "Virtual display frame unavailable")
+        }
+        val screenshotLink = if (session == null) actionHandler.captureScreenshotForAgent()
+            else actionHandler.captureVirtualFrame(session)
+        if (session != null && screenshotLink.isNullOrBlank()) {
+            return StepResult(false, true, null, null, "Virtual screenshot unavailable")
+        }
         val screenInfo = buildString {
+            session?.consumeFeedback()?.let { appendLine(it) }
             if (screenshotLink != null) {
                 appendLine("[SCREENSHOT] Below is the latest screen image:")
                 appendLine(screenshotLink)
@@ -621,24 +644,78 @@ class PhoneAgent(
 
         _contextHistory.add("user" to userMessage)
 
-        val responseStream = uiService.sendMessage(
-            context = context,
-            chatHistory = _contextHistory.toList().toPromptTurns(),
-            enableThinking = false,
-            stream = true,
-            preserveThinkInHistory = true
-        )
-
+        val requested = SystemClock.elapsedRealtime()
         val contentBuilder = StringBuilder()
-        responseStream.collect { chunk -> contentBuilder.append(chunk) }
+        var firstOutput: Long? = null
+        val allowBatch = session?.allowsBatch == true
+        var batchResult: StepResult? = null
+        suspend fun readAction() {
+            val responseStream = uiService.sendMessage(
+                context = context,
+                chatHistory = _contextHistory.toList().toPromptTurns(),
+                enableThinking = false,
+                stream = true,
+                // A lost steer acknowledgement or a committed keypad action must not be retried.
+                enableRetry = session == null,
+                preserveThinkInHistory = true
+            )
+            responseStream.collect { chunk ->
+                if (firstOutput == null && chunk.isNotBlank()) firstOutput = SystemClock.elapsedRealtime()
+                contentBuilder.append(chunk)
+                if (session != null && allowBatch && batchResult == null && '>' in chunk) {
+                    val keys = session.keys(contentBuilder.toString())
+                    if (keys != null) {
+                        val budget = config.maxSteps - _stepCount + 1
+                        val count = if (keys.size <= budget) session.tapKeys(keys, ::awaitIfPaused) else 0
+                        _stepCount += (count - 1).coerceAtLeast(0)
+                        val ok = count == keys.size
+                        batchResult = StepResult(ok, !ok, ParsedAgentAction("do", "Keys", emptyMap()), null,
+                            if (ok) null else "Stopped keypad batch after $count of ${keys.size} taps; check display or step budget.")
+                    }
+                }
+            }
+        }
+        if (session == null) readAction() else withContext(session.request) {
+            session.duringInference { readAction() }
+        }
+        if (session != null) {
+            val ttft = firstOutput?.minus(requested)
+            val elapsed = SystemClock.elapsedRealtime() - started
+            AppLogger.d("PhoneAgent", "[$agentId] frameMs=${requested - started} firstOutputMs=$ttft stepReadMs=$elapsed")
+        }
         val fullResponse = contentBuilder.toString().trim()
         AppLogger.d("PhoneAgent", "[$agentId] _executeStep: AI response collected, length=${fullResponse.length}")
 
+        batchResult?.let { result ->
+            actionHandler.removeImagesFromLastUserMessage(_contextHistory)
+            _contextHistory.add("assistant" to fullResponse)
+            return result
+        }
+        if (session != null && fullResponse.contains("<answer>keys(")) {
+            actionHandler.removeImagesFromLastUserMessage(_contextHistory)
+            return StepResult(false, true, null, null, "Keypad batch rejected: check format, target or frame stability")
+        }
         val (thinking, answer) = parseThinkingAndAction(fullResponse)
-        val historyEntry = "<think>$thinking</think><answer>$answer</answer>"
+        val parsedAction = parseAgentAction(answer)
+        val chain = session != null && parsedAction.metadata == "do" && parsedAction.actionName == "Type" &&
+            parsedAction.fields["role"] == "search_submit"
+        val query = parsedAction.fields["text"].orEmpty()
+        if (session != null) {
+            awaitIfPaused()
+            if (chain && (_stepCount >= config.maxSteps || !session.canChain(query))) {
+                actionHandler.removeImagesFromLastUserMessage(_contextHistory)
+                return StepResult(false, true, null, null, "Search chain rejected before typing: check field, query or budget")
+            }
+            if (!session.stillCurrent(parsedAction)) {
+                // Do not record a discarded model command as if it had executed.
+                actionHandler.removeImagesFromLastUserMessage(_contextHistory)
+                AppLogger.d("PhoneAgent", "[$agentId] stale action discarded; observing again")
+                return StepResult(false, false, null, null, "Screen changed; action discarded")
+            }
+        }
+        val historyEntry = if (session != null) fullResponse else "<think>$thinking</think><answer>$answer</answer>"
         _contextHistory.add("assistant" to historyEntry)
 
-        val parsedAction = parseAgentAction(answer)
         actionHandler.removeImagesFromLastUserMessage(_contextHistory)
 
         if (parsedAction.metadata == "finish") {
@@ -647,9 +724,23 @@ class PhoneAgent(
         }
 
         if (parsedAction.metadata == "do") {
-            awaitIfPaused()
-            val execResult = actionHandler.executeAgentAction(parsedAction)
-            if (execResult.shouldFinish) {
+            if (session == null) awaitIfPaused()
+            if (session != null && !session.sameDisplay()) {
+                return StepResult(false, true, parsedAction, thinking, "Virtual display changed during inference")
+            }
+            val execResult = actionHandler.executeAgentAction(parsedAction, adaptiveVirtual = session != null)
+            if (chain && session != null && execResult.success && !execResult.shouldFinish) {
+                val submit = session.verifiedSubmit(query)
+                    ?: return StepResult(false, true, parsedAction, thinking, "Typed only; search row not verified, stopped before submit")
+                if (!session.readyToSubmit()) return StepResult(false, true, parsedAction, thinking, "Search target changed")
+                _stepCount++
+                val result = actionHandler.executeAgentAction(submit, adaptiveVirtual = true)
+                AppLogger.d("PhoneAgent", "[$agentId] verified search chain dispatched=${result.success}")
+                return StepResult(result.success, !result.success || result.shouldFinish, submit, thinking, result.message)
+            }
+            val inputFailed = requiresVirtualScreen && !execResult.success &&
+                parsedAction.actionName in listOf("Tap", "Swipe", "Type", "Back", "Home")
+            if (execResult.shouldFinish || inputFailed) {
                  return StepResult(success = execResult.success, finished = true, action = parsedAction, thinking = thinking, message = execResult.message)
             }
             return StepResult(success = execResult.success, finished = false, action = parsedAction, thinking = thinking, message = execResult.message)
@@ -793,7 +884,6 @@ class ActionHandler(
         val isAdbOrHigher: Boolean,
         val showerDisplayId: Int?
     ) {
-        val hasShowerDisplay: Boolean get() = showerDisplayId != null
         val canUseShowerForInput: Boolean get() = isAdbOrHigher && showerDisplayId != null
     }
 
@@ -821,6 +911,33 @@ class ActionHandler(
             null
         }
         return ShowerUsageContext(isAdbOrHigher = permissionState.isAdbOrHigher, showerDisplayId = showerId)
+    }
+
+    internal suspend fun captureVirtualFrame(session: VirtualAgentSession): String? {
+        if (isMainScreenAgent() || !resolveShowerUsageContext().canUseShowerForInput) return null
+        return session.registerFrame { bitmap ->
+            val saveStart = SystemClock.elapsedRealtime()
+            val (link, dims) = saveCompressedScreenshotFromBitmap(
+                bitmap = bitmap,
+                optionsOverride = ImageRegistrationOptions(
+                    scalePercent = 100,
+                    outputFormat = ImageOutputFormat.JPEG,
+                    jpegQuality = 80,
+                    normalizeExif = true,
+                    maxLongEdge = 1280
+                )
+            )
+            val saveMs = SystemClock.elapsedRealtime() - saveStart
+            AppLogger.d(
+                "PhoneAgent",
+                "[$agentId] virtual upload image encode+save=${saveMs}ms src=${bitmap.width}x${bitmap.height} maxLongEdge=1280 jpegQ=80"
+            )
+            if (dims != null) {
+                screenWidth = dims.first
+                screenHeight = dims.second
+            }
+            link
+        }
     }
 
     suspend fun captureScreenshotForAgent(): String? {
@@ -909,14 +1026,23 @@ class ActionHandler(
         }
     }
 
-    private fun saveCompressedScreenshotFromBitmap(bitmap: Bitmap): Pair<String?, Pair<Int, Int>?> {
+    private fun saveCompressedScreenshotFromBitmap(
+        bitmap: Bitmap,
+        optionsOverride: ImageRegistrationOptions? = null,
+    ): Pair<String?, Pair<Int, Int>?> {
         return try {
             val originalWidth = bitmap.width
             val originalHeight = bitmap.height
+            val options = optionsOverride ?: buildScreenshotRegistrationOptions()
+            val mimeType = if (options.outputFormat == ImageOutputFormat.JPEG || !bitmap.hasAlpha()) {
+                "image/jpeg"
+            } else {
+                "image/png"
+            }
             val imageId = ImagePoolManager.addImageFromBitmap(
                 bitmap = bitmap,
-                mimeType = if (bitmap.hasAlpha()) "image/png" else "image/jpeg",
-                options = buildScreenshotRegistrationOptions()
+                mimeType = mimeType,
+                options = options
             )
             if (imageId == "error") {
                 Pair(null, null)
@@ -957,11 +1083,20 @@ class ActionHandler(
         }
     }
 
-    suspend fun executeAgentAction(parsed: ParsedAgentAction): ActionExecResult {
+    suspend fun executeAgentAction(
+        parsed: ParsedAgentAction,
+        adaptiveVirtual: Boolean = false,
+        prewarmVirtual: Boolean = false
+    ): ActionExecResult {
         val actionName = parsed.actionName ?: return fail(message = "Missing action name")
         val fields = parsed.fields
 
         val showerCtx = resolveShowerUsageContext()
+        val input = AgentDisplayInput(agentId, showerCtx.showerDisplayId)
+        if (((adaptiveVirtual || prewarmVirtual) && isMainScreenAgent()) || (!isMainScreenAgent() &&
+            (!showerCtx.canUseShowerForInput || (showerCtx.showerDisplayId ?: 0) <= 0))) {
+            return fail(shouldFinish = true, message = "Virtual display disconnected")
+        }
         return when (actionName) {
             "Launch" -> {
                 val app = fields["app"]?.takeIf { it.isNotBlank() } ?: return fail(message = "No app name specified for Launch")
@@ -976,22 +1111,16 @@ class ActionHandler(
                     }
 
                     if (showerCtx.isAdbOrHigher && !isMainScreenAgent()) {
-                        val pm = context.packageManager
-                        val hasLaunchableTarget = pm.getLaunchIntentForPackage(packageName) != null
-                        ensureVirtualDisplayIfAdbOrHigher()
-
-                        val metrics = context.resources.displayMetrics
-                        val width = metrics.widthPixels
-                        val height = metrics.heightPixels
-                        val dpi = metrics.densityDpi
-                        val bitrateKbps = try {
-                            DisplayPreferencesManager.getInstance(context).getVirtualDisplayBitrateKbps()
-                        } catch (e: Exception) { 3000 }
-
-                        val created = ShowerController.ensureDisplay(agentId, context, width, height, dpi, bitrateKbps = bitrateKbps)
-                        val launched = if (created && hasLaunchableTarget) ShowerController.launchApp(agentId, packageName) else false
-
-                        if (created && launched) {
+                        // Display creation alone does not launch an activity or produce a frame.
+                        // A reused session must not relaunch the same app and lose its navigation.
+                        val overlay = VirtualDisplayOverlay.getInstance(context, agentId)
+                        if (prewarmVirtual && overlay.agentTargetPackage() == packageName &&
+                            overlay.agentSurface()?.isValid == true) return ok()
+                        val hasLaunchableTarget = context.packageManager.getLaunchIntentForPackage(packageName) != null
+                        if (ShowerController.getDisplayId(agentId) != showerCtx.showerDisplayId) {
+                            return fail(shouldFinish = true, message = "Virtual display changed before launch")
+                        }
+                        if (hasLaunchableTarget && ShowerController.launchApp(agentId, packageName)) {
                             try {
                                 VirtualDisplayOverlay.getInstance(context, agentId).updateCurrentAppPackageName(packageName)
                             } catch (_: Exception) {}
@@ -999,6 +1128,7 @@ class ActionHandler(
                             delay(POST_LAUNCH_DELAY_MS)
                             ok()
                         } else {
+                            if (prewarmVirtual) return fail(shouldFinish = true, message = "Virtual launch failed: $packageName")
                             val desktopPackage = "com.ai.assistance.operit.desktop"
                             val desktopLaunched = ShowerController.launchApp(agentId, desktopPackage)
                             if (desktopLaunched) {
@@ -1033,7 +1163,8 @@ class ActionHandler(
                 val (x, y) = parseRelativePoint(element) ?: return fail(message = "Invalid coordinates for Tap: $element")
                 val exec = withAgentUiHiddenForAction(showerCtx) {
                     if (showerCtx.canUseShowerForInput) {
-                        val okTap = ShowerController.tap(agentId, x, y)
+                        if (adaptiveVirtual && fields["role"] == "search_field") AppLogger.d("PhoneAgent", "[$agentId] dispatch tap px=$x,$y size=${screenWidth}x$screenHeight")
+                        val okTap = input.tap(x, y)
                         if (okTap) ok() else fail(message = "Shower TAP failed at ($x,$y)")
                     } else {
                         val params = withDisplayParam(listOf(ToolParameter("x", x.toString()), ToolParameter("y", y.toString())))
@@ -1041,7 +1172,7 @@ class ActionHandler(
                         if (result.success) ok() else fail(message = result.error ?: "Tap failed")
                     }
                 }
-                if (exec.success && !exec.shouldFinish) delay(POST_NON_WAIT_ACTION_DELAY_MS)
+                if (!adaptiveVirtual && exec.success && !exec.shouldFinish) delay(POST_NON_WAIT_ACTION_DELAY_MS)
                 exec
             }
             "Type" -> {
@@ -1050,18 +1181,21 @@ class ActionHandler(
                     if (showerCtx.canUseShowerForInput) {
                         try {
                             var cleared = false
-                            val selectedAll = ShowerController.keyWithMeta(agentId, KeyEvent.KEYCODE_A, KeyEvent.META_CTRL_ON)
+                            val selectedAll = input.selectAll()
                             if (selectedAll) {
                                 delay(80)
-                                cleared = ShowerController.key(agentId, KeyEvent.KEYCODE_DEL)
+                                cleared = input.key(KeyEvent.KEYCODE_DEL)
+                            }
+                            if (!cleared && !isMainScreenAgent()) {
+                                return@withAgentUiHiddenForAction fail(shouldFinish = true, message = "Virtual selection or delete failed")
                             }
                             if (!cleared) {
-                                cleared = ShowerController.key(agentId, KeyEvent.KEYCODE_CLEAR)
+                                cleared = input.key(KeyEvent.KEYCODE_CLEAR)
                             }
                             if (!cleared) {
-                                ShowerController.key(agentId, KeyEvent.KEYCODE_MOVE_END)
+                                input.key(KeyEvent.KEYCODE_MOVE_END)
                                 repeat(200) {
-                                    ShowerController.key(agentId, KeyEvent.KEYCODE_DEL)
+                                    input.key(KeyEvent.KEYCODE_DEL)
                                 }
                             }
                             delay(300)
@@ -1070,7 +1204,7 @@ class ActionHandler(
                                 ?: return@withAgentUiHiddenForAction fail(message = "Clipboard unavailable")
                             clipboard.setPrimaryClip(ClipData.newPlainText("operit_input", text))
                             delay(100)
-                            val pasted = ShowerController.key(agentId, KeyEvent.KEYCODE_PASTE)
+                            val pasted = input.key(KeyEvent.KEYCODE_PASTE)
                             if (pasted) ok() else fail(message = "Shower PASTE failed")
                         } catch (e: Exception) {
                             if (e is CancellationException) throw e
@@ -1082,7 +1216,7 @@ class ActionHandler(
                         if (result.success) ok() else fail(message = result.error ?: "Type failed")
                     }
                 }
-                if (exec.success && !exec.shouldFinish) delay(POST_NON_WAIT_ACTION_DELAY_MS)
+                if (!adaptiveVirtual && exec.success && !exec.shouldFinish) delay(POST_NON_WAIT_ACTION_DELAY_MS)
                 exec
             }
             "Swipe" -> {
@@ -1092,7 +1226,7 @@ class ActionHandler(
                 val (ex, ey) = parseRelativePoint(end) ?: return fail(message = "Invalid swipe end")
                 val exec = withAgentUiHiddenForAction(showerCtx) {
                     if (showerCtx.canUseShowerForInput) {
-                        val okSwipe = ShowerController.swipe(agentId, sx, sy, ex, ey)
+                        val okSwipe = input.swipe(sx, sy, ex, ey)
                         if (okSwipe) ok() else fail(message = "Shower SWIPE failed")
                     } else {
                         val params = withDisplayParam(listOf(
@@ -1103,13 +1237,13 @@ class ActionHandler(
                         if (result.success) ok() else fail(message = result.error ?: "Swipe failed")
                     }
                 }
-                if (exec.success && !exec.shouldFinish) delay(POST_NON_WAIT_ACTION_DELAY_MS)
+                if (!adaptiveVirtual && exec.success && !exec.shouldFinish) delay(POST_NON_WAIT_ACTION_DELAY_MS)
                 exec
             }
             "Back" -> {
                 val exec = withAgentUiHiddenForAction(showerCtx) {
                     if (showerCtx.canUseShowerForInput) {
-                        val okKey = ShowerController.key(agentId, KeyEvent.KEYCODE_BACK)
+                        val okKey = input.key(KeyEvent.KEYCODE_BACK)
                         if (okKey) ok() else fail(message = "Shower BACK failed")
                     } else {
                         val params = withDisplayParam(listOf(ToolParameter("key_code", "KEYCODE_BACK")))
@@ -1117,13 +1251,13 @@ class ActionHandler(
                         if (result.success) ok() else fail(message = result.error ?: "Back failed")
                     }
                 }
-                if (exec.success && !exec.shouldFinish) delay(POST_NON_WAIT_ACTION_DELAY_MS)
+                if (!adaptiveVirtual && exec.success && !exec.shouldFinish) delay(POST_NON_WAIT_ACTION_DELAY_MS)
                 exec
             }
             "Home" -> {
                 val exec = withAgentUiHiddenForAction(showerCtx) {
                     if (showerCtx.canUseShowerForInput) {
-                        val okKey = ShowerController.key(agentId, KeyEvent.KEYCODE_HOME)
+                        val okKey = input.key(KeyEvent.KEYCODE_HOME)
                         if (okKey) ok() else fail(message = "Shower HOME failed")
                     } else {
                         val params = withDisplayParam(listOf(ToolParameter("key_code", "KEYCODE_HOME")))
@@ -1131,7 +1265,7 @@ class ActionHandler(
                         if (result.success) ok() else fail(message = result.error ?: "Home failed")
                     }
                 }
-                if (exec.success && !exec.shouldFinish) delay(POST_NON_WAIT_ACTION_DELAY_MS)
+                if (!adaptiveVirtual && exec.success && !exec.shouldFinish) delay(POST_NON_WAIT_ACTION_DELAY_MS)
                 exec
             }
             "Wait" -> {
@@ -1173,30 +1307,6 @@ class ActionHandler(
                 }
             }
             progressOverlay.setOverlayVisible(true)
-        }
-    }
-
-    private suspend fun ensureVirtualDisplayIfAdbOrHigher() {
-        if (isMainScreenAgent()) return
-        try {
-            val permissionState = resolvePrivilegedExecutionState(
-                context = context,
-                androidPermissionPreferences = androidPermissionPreferences,
-                checkDebuggerShizuku = false
-            )
-            if (!permissionState.isAdbOrHigher) return
-
-            val ok = ShowerServerManager.ensureServerStarted(context)
-            if (ok) {
-                try {
-                    VirtualDisplayOverlay.getInstance(context, agentId).show(0)
-                } catch (e: Exception) {
-                    AppLogger.e("ActionHandler", "[$agentId] Error showing Shower overlay", e)
-                }
-            }
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            AppLogger.e("ActionHandler", "[$agentId] Error ensuring Shower", e)
         }
     }
 

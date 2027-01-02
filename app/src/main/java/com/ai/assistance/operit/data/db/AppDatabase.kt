@@ -21,7 +21,7 @@ import com.ai.assistance.operit.util.AppLogger
 import java.io.File
 import java.util.UUID
 
-private const val APP_DATABASE_VERSION = 21
+private const val APP_DATABASE_VERSION = 22
 
 /** 应用数据库，包含聊天表和消息表 */
 @Database(
@@ -235,6 +235,27 @@ abstract class AppDatabase : RoomDatabase() {
                     db.execSQL("ALTER TABLE chats ADD COLUMN `pinned` INTEGER NOT NULL DEFAULT 0")
                 }
             }
+
+        internal val MIGRATION_21_22 = object : Migration(21, 22) {
+            private val statements = listOf("messages", "message_variants").map { table ->
+                "ALTER TABLE `$table` ADD COLUMN `thinkingLevel` TEXT NOT NULL DEFAULT ''"
+            }
+
+            override fun migrate(db: SupportSQLiteDatabase) {
+                statements.forEach { db.execSQL(it) }
+            }
+
+            override fun migrate(connection: androidx.sqlite.SQLiteConnection) {
+                statements.forEach { sql ->
+                    val statement = connection.prepare(sql)
+                    try {
+                        statement.step()
+                    } finally {
+                        statement.close()
+                    }
+                }
+            }
+        }
 
         /** v20 -> v21: token statistics schema and Room-declared message indexes. */
         internal val MIGRATION_20_21 =
@@ -533,7 +554,8 @@ abstract class AppDatabase : RoomDatabase() {
                     MIGRATION_17_18,
                     MIGRATION_18_19,
                     MIGRATION_19_20,
-                    MIGRATION_20_21
+                    MIGRATION_20_21,
+                    MIGRATION_21_22
                 )
                 .build()
 

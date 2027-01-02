@@ -39,9 +39,9 @@ fun rememberNavigationDrawerAppearance(): NavigationDrawerAppearance {
     val waterGlassEnabled = navigationDrawerWaterGlass && isWaterGlassSupported()
     val buttonLiquidGlassEnabled =
         navigationDrawerButtonLiquidGlass && isLiquidGlassSupported()
-    val defaultTitleColor = MaterialTheme.colorScheme.primary
+    val defaultTitleColor = MaterialTheme.colorScheme.onSurface
     val defaultStatusColor = MaterialTheme.colorScheme.primary
-    val defaultDividerColor = defaultTitleColor.copy(alpha = 0.42f)
+    val defaultDividerColor = MaterialTheme.colorScheme.outlineVariant
     val defaultAppearance =
         NavigationDrawerAppearance(
             containerColor = MaterialTheme.colorScheme.surface,
@@ -58,7 +58,7 @@ fun rememberNavigationDrawerAppearance(): NavigationDrawerAppearance {
                     defaultStatusColor
                 },
             itemColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            buttonContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+            buttonContainerColor = MaterialTheme.colorScheme.surfaceContainer,
             selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
             selectedContentColor = MaterialTheme.colorScheme.primary,
             dividerColor =

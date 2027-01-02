@@ -1,0 +1,89 @@
+diff --git a/src/main/java/com/ai/assistance/operit/terminal/provider/type/LocalTerminalProvider.kt b/src/main/java/com/ai/assistance/operit/terminal/provider/type/LocalTerminalProvider.kt
+index a38dd4f..adeae19 100644
+--- a/src/main/java/com/ai/assistance/operit/terminal/provider/type/LocalTerminalProvider.kt
++++ b/src/main/java/com/ai/assistance/operit/terminal/provider/type/LocalTerminalProvider.kt
+@@ -12,2 +12,3 @@ import kotlinx.coroutines.CoroutineScope
+ import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.NonCancellable
+ import kotlinx.coroutines.SupervisorJob
+@@ -59,3 +60,3 @@ class LocalTerminalProvider(
+         private const val TAG = "LocalTerminalProvider"
+-        private const val READY_MARKER = "TERMINAL_READY"
++        private const val READY_MARKER = "__OPERIT_HIDDEN_GUARDED_READY__"
+         private const val BEGIN_MARKER_PREFIX = "__OPERIT_HIDDEN_BEGIN__:"
+@@ -248,12 +249,27 @@ class LocalTerminalProvider(
+
+-        val readyResult = awaitHiddenExecReady(shell)
+-        if (!readyResult.isOk) {
+-            closeHiddenExecShell(executorKey)
+-            throw IllegalStateException(
++        var ready = false
++        try {
++            // login_ubuntu prints TERMINAL_READY before exec. Only trust the guarded
++            // shell after it checks for reparenting during the exec/prctl window.
++            withContext(Dispatchers.IO) {
++                shell.writer.write(
++                    "[[ \$PPID -gt 1 && \$PPID == \$OPERIT_PARENT_PID ]] || exit 125\n" +
++                        "unset OPERIT_PARENT_PID\n" +
++                        "echo $READY_MARKER\n"
++                )
++                shell.writer.flush()
++            }
++            val readyResult = awaitHiddenExecReady(shell)
++            check(readyResult.isOk) {
+                 readyResult.error.ifBlank { "Hidden exec shell did not become ready" }
+-            )
++            }
++            ready = true
++            Log.d(TAG, "Created hidden exec shell: $executorKey")
++            return shell
++        } finally {
++            // The shell is registered only after it emits the ready marker.
++            if (!ready) {
++                withContext(NonCancellable) { disposeHiddenExecShell(shell) }
++            }
+         }
+-
+-        Log.d(TAG, "Created hidden exec shell: $executorKey")
+-        return shell
+     }
+@@ -483,11 +499,13 @@ class LocalTerminalProvider(
+     private suspend fun closeHiddenExecShell(executorKey: String) {
+-        hiddenExecShells.remove(executorKey)?.let { shell ->
+-            withContext(Dispatchers.IO) {
+-                runCatching { shell.writer.close() }
+-                runCatching { shell.process.destroy() }
+-                runCatching { shell.readJob.cancel() }
+-                runCatching { shell.outputChannel.close() }
+-            }
+-            Log.d(TAG, "Closed hidden exec shell: $executorKey")
++        hiddenExecShells.remove(executorKey)?.let { disposeHiddenExecShell(it) }
++    }
++
++    private suspend fun disposeHiddenExecShell(shell: HiddenExecShell) {
++        withContext(Dispatchers.IO) {
++            runCatching { shell.process.destroy() }
++            shell.readJob.cancel()
++            shell.outputChannel.close()
++            runCatching { shell.writer.close() }
+         }
++        Log.d(TAG, "Closed hidden exec shell: ${shell.key}")
+     }
+@@ -502,3 +520,7 @@ class LocalTerminalProvider(
+         val bash = File(binDir, "bash").absolutePath
+-        val startScript = "source \$HOME/common.sh && login_ubuntu '/bin/bash --noprofile --norc'"
++        // Replace the login shell so PRoot is the direct parent. SIGKILL also
++        // works when Android kills the tracer without letting it run cleanup.
++        val startScript =
++            "source \$HOME/common.sh && login_ubuntu " +
++                "'exec /usr/bin/env OPERIT_PARENT_PID=\$PPID /usr/bin/setpriv --pdeathsig KILL /bin/bash --noprofile --norc'"
+         return arrayOf(bash, "-c", startScript)
+@@ -519,3 +541,7 @@ class LocalTerminalProvider(
+             append("$heredocMarker\n")
+-            append("setsid /bin/bash --noprofile --norc \"\$__operit_hidden_script\" </dev/null &\n")
++            // fork clears the parent's death signal. Arm it again for the job
++            // and check the original shell PID before executing user code.
++            append("setsid /usr/bin/setpriv --pdeathsig KILL /bin/bash --noprofile --norc -c '")
++            append("[[ \$PPID == \"\$1\" ]] || exit 125; exec /bin/bash --noprofile --norc \"\$2\"")
++            append("' operit-job \"\$\$\" \"\$__operit_hidden_script\" </dev/null &\n")
+             append("__operit_hidden_pid=\$!\n")

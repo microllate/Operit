@@ -339,10 +339,6 @@ export async function updateInputSettings(
   );
 }
 
-export async function runManualMemoryUpdate(token: string): Promise<void> {
-  await requestJson('/api/web/actions/manual-memory-update', token, { method: 'POST' });
-}
-
 export async function runManualConversationSummary(token: string): Promise<void> {
   await requestJson('/api/web/actions/manual-conversation-summary', token, { method: 'POST' });
 }

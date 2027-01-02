@@ -194,6 +194,11 @@ class MemoryRepository(private val context: Context, profileId: String) {
         }
     }
 
+    internal fun memoryExcerptTerms(query: String): List<String> {
+        val literal = query.replace('*', ' ')
+        return buildLexicalQueryTokens(literal, splitSearchKeywords(literal)).filter { it.length >= 2 }
+    }
+
     private fun buildLexicalQueryTokens(query: String, keywords: List<String>): List<String> {
         val merged = linkedSetOf<String>()
         if (keywords.isNotEmpty()) {
@@ -713,6 +718,14 @@ class MemoryRepository(private val context: Context, profileId: String) {
                 memoryById.putIfAbsent(memory.id, scopedMemory)
                 hitTokensByMemoryId.getOrPut(memory.id) { linkedSetOf() }.add(fragment)
             }
+
+            // Include ordinary memory body matches, even when the title does not match.
+            scopedMemories.forEach { memory ->
+                if (textMatchesLexicalToken(memory.content, fragment)) {
+                    memoryById.putIfAbsent(memory.id, memory)
+                    hitTokensByMemoryId.getOrPut(memory.id) { linkedSetOf() }.add(fragment)
+                }
+            }
         }
 
         return memoryById.values
@@ -873,6 +886,17 @@ class MemoryRepository(private val context: Context, profileId: String) {
     suspend fun findMemoryByTitle(title: String): Memory? = withContext(Dispatchers.IO) {
         memoryBox.query(Memory_.title.equal(title)).build().findFirst()
     }
+
+    /**
+     * Finds an exact-title memory only within the specified folder.
+     * This prevents memories in unrelated folders from being overwritten by title alone.
+     */
+    suspend fun findMemoryByTitleInFolder(title: String, folderPath: String?): Memory? =
+        withContext(Dispatchers.IO) {
+            val normalizedFolder = normalizeFolderPath(folderPath)
+            memoryBox.query(Memory_.title.equal(title)).build().find()
+                .firstOrNull { normalizeFolderPath(it.folderPath) == normalizedFolder }
+        }
 
     /**
      * Finds all memories with the exact title (case-sensitive).
@@ -1336,7 +1360,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
         }
 
 
-        // 1. Keyword-based search (DB title contains any fragment from the query)
+        // 1. Keyword-based search (title or memory content contains query fragments)
         val keywordResults = queryTitleCandidatesByFragments(
             fragments = keywordTokensForLexicalMatch,
             scopedMemories = memoriesToSearch
@@ -1345,7 +1369,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
         if (keywordResults.isNotEmpty()) {
             com.ai.assistance.operit.util.AppLogger.d(
                 "MemoryRepo",
-                "Keyword search (title fragments): ${keywordResults.size} matches"
+                "Keyword search (title/content fragments): ${keywordResults.size} matches"
             )
         }
         if (effectiveKeywordWeight > 0.0) {
@@ -2060,6 +2084,42 @@ class MemoryRepository(private val context: Context, profileId: String) {
             withContext(Dispatchers.IO) {
                 memoryBox.query(Memory_.uuid.equal(uuid)).build().findUnique()
             }
+
+    // This is a virtual ObjectBox folder, never a filesystem workspace.
+    private fun legacyWorkspaceRows() = memoryBox.all.filter { memory ->
+        val path = normalizeFolderPath(memory.folderPath)
+        path != null && (path == "工作区" || path.startsWith("工作区/")) &&
+            memory.source != com.ai.assistance.operit.api.chat.library.MemoryLibrary.COMMON_FACT_SOURCE
+    }
+
+    suspend fun legacyWorkspaceSnapshot(): Map<Long, String> = withContext(Dispatchers.IO) {
+        legacyWorkspaceRows().associate { it.id to it.uuid }
+    }
+
+    suspend fun clearLegacyWorkspace(confirmed: Map<Long, String>) = withContext(Dispatchers.IO) {
+        require(confirmed.isNotEmpty())
+        val removed = mutableListOf<Memory>()
+        store.runInTx {
+            removed.addAll(legacyWorkspaceRows())
+            check(removed.associate { it.id to it.uuid } == confirmed) { "Workspace changed; reopen the library." }
+            val links = collectLinkIdsForDeletion(confirmed.keys, includeDangling = false)
+            if (links.isNotEmpty()) linkBox.removeByIds(links)
+            val chunks = removed.filter { it.isDocumentNode }.flatMap { doc ->
+                doc.documentChunks.reset()
+                doc.documentChunks.map { it.id }
+            }
+            if (chunks.isNotEmpty()) chunkBox.removeByIds(chunks)
+            memoryBox.removeByIds(confirmed.keys.toList())
+        }
+        // Only remove generated index files, never paths supplied by imported records.
+        for (doc in removed.filter { it.isDocumentNode }) {
+            val file = doc.chunkIndexFilePath?.let(::File) ?: continue
+            val dimension = file.nameWithoutExtension.substringAfterLast('_').toIntOrNull() ?: continue
+            val generated = documentIndexFile(doc.id, dimension)
+            if (file.absolutePath == generated.absolutePath) deleteIndexFileIfExists(generated)
+        }
+        rebuildAffectedMemoryVectorIndices(removed.map { it.embedding?.vector?.size })
+    }
 
     /**
      * 获取所有唯一的文件夹路径。
