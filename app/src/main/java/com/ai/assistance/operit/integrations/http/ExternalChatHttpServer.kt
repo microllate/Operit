@@ -545,7 +545,7 @@ class ExternalChatHttpServer(
 
     companion object {
         private const val TAG = "ExternalChatHttpServer"
-        private const val LISTEN_HOST = "0.0.0.0"
+        private const val LISTEN_HOST = "127.0.0.1"
         private const val API_PREFIX = "/api"
         private const val CHAT_PATH = "/api/external-chat"
         private const val HEALTH_PATH = "/api/health"

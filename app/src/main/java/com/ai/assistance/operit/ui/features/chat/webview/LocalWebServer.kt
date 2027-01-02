@@ -50,7 +50,7 @@ private constructor(
     private val port: Int,
     initialRootPath: String,
     private val type: ServerType
-) : NanoHTTPD(port) {
+) : NanoHTTPD("127.0.0.1", port) {
 
     @Volatile
     private var rootPath: String = initialRootPath

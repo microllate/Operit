@@ -2,26 +2,9 @@ package com.ai.assistance.operit.core.tools.system
 
 import android.content.Context
 import android.content.pm.PackageManager
-import com.ai.assistance.operit.util.AppLogger
-import com.ai.assistance.operit.util.GithubReleaseUtil
-import com.google.gson.Gson
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import java.net.HttpURLConnection
-import java.net.URL
-import java.io.IOException
 
 object OperitTerminalManager {
     const val PACKAGE_NAME = "com.ai.assistance.operit.terminal"
-    private const val REPO_OWNER = "AAswordman"
-    private const val REPO_NAME = "OperitTerminal"
-    private const val TAG = "OperitTerminalManager"
-
-    data class ReleaseInfo(
-        val version: String,
-        val downloadUrl: String,
-        val releaseNotes: String
-    )
 
     fun isInstalled(context: Context): Boolean {
         return try {
@@ -41,11 +24,4 @@ object OperitTerminalManager {
         }
     }
 
-    suspend fun fetchLatestReleaseInfo(context: Context): ReleaseInfo? = withContext(Dispatchers.IO) {
-        val githubReleaseUtil = GithubReleaseUtil(context)
-        val releaseInfo = githubReleaseUtil.fetchLatestReleaseInfo(REPO_OWNER, REPO_NAME)
-        releaseInfo?.let {
-            ReleaseInfo(it.version, it.downloadUrl, it.releaseNotes)
-        }
-    }
-} 
+}

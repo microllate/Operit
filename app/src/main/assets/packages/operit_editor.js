@@ -118,7 +118,6 @@
 - 先调用 list_sandbox_packages 获取“内置+外部”包列表与当前 enabled 状态。
 - 再调用 set_sandbox_package_enabled(package_name, enabled) 执行启停。
 5) 制作包文档：
-- https://cdn.jsdelivr.net/gh/AAswordman/Operit@main/docs/SCRIPT_DEV_SKILL.md
 - 该地址可直接通过 HTTP GET 请求访问，用于拉取原始 Markdown 文档内容。
 6) 软件内调试烧录：
 - 普通 `.js` 沙盒包优先用 `debug_install_js_package`。
@@ -131,7 +130,6 @@
 - `ping_mcp` 工具是 `use_package` 的直通封装，用于快速探测指定包是否可被加载。
 
 【市场 Agent API（HTTP，只读）】
-- 基础前缀：`https://api.operit.app/market-stats`
 - 搜索：`/agent/search?q=<关键词>&type=mcp|skill|package|script&limit=10`
 - 详情：`/agent/items/<type>/<id>`
 - 安装计划：`/agent/items/<type>/<id>/install-plan`
@@ -377,7 +375,6 @@
 - Call list_sandbox_packages first to get built-in + external package list and current enabled state.
 - Then call set_sandbox_package_enabled(package_name, enabled) to apply changes.
 5) Package authoring guide:
-- https://cdn.jsdelivr.net/gh/AAswordman/Operit@main/docs/SCRIPT_DEV_SKILL.md
 - This URL can be accessed directly with an HTTP GET request to fetch the raw Markdown document.
 6) In-app debug install:
 - For plain `.js` sandbox packages, prefer `debug_install_js_package`.
@@ -390,7 +387,6 @@
 - `ping_mcp` is a thin wrapper over `use_package` for quick package availability probing.
 
 [Market agent API (HTTP, read-only)]
-- Base prefix: `https://api.operit.app/market-stats`
 - Search: `/agent/search?q=<query>&type=mcp|skill|package|script&limit=10`
 - Detail: `/agent/items/<type>/<id>`
 - Install plan: `/agent/items/<type>/<id>/install-plan`
